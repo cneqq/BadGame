@@ -1051,6 +1051,10 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 # Flying foes lower their hover when passing underneath a scaffold.
 # Positions for both collision and visuals use this clearance, not a ray launched in wood.
 func foe_hover(e: Dictionary) -> float:
+	# Active moth paths are physically clipped, so art and hits share that
+	# exact center rather than independently flattening it beneath a plank.
+	if e.has("creep_cast") and e.creep_cast.has("dive_center"):
+		return float(e.y)-35.0*float(e.get("body_scale",1.0))-Vector2(e.creep_cast.dive_center).y
 	var lift: float = e.hover
 	if lift>0.0 and e.has("creep_cast"): lift=maxf(0.0,lift+CreepActions.hover_bonus(e))
 	for r in combat_solids:

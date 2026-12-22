@@ -6,10 +6,12 @@ const KINDS := {
 	"creature_mole":["mole","dig"], "creature_bird":["bird","bolt"],
 	"creature_toad":["toad","slam"],
 }
+const MothDive := preload("res://game/moth_dive.gd")
 const SpitPath := preload("res://game/poison_spit_path.gd")
 const TELL := {"moth":.64,"ram":.65,"mole":.67,"bird":.62,"toad":.84}
 const MOVE := {"moth":.34,"ram":.34,"mole":.30}
 const IMPACT_RADII := {"mole":42.0,"toad":51.0}
+const MOTH_MIN_RUN:=27.0
 const MOLE_BACK:=34.0
 const MOLE_FOOT:=17.0 # Same horizontal footprint as Run.foe_slide.
 const FAN := [-.19,0.0,.19]
@@ -32,10 +34,8 @@ static func _ratio(cast:Dictionary) -> float:
 
 static func hover_bonus(e:Dictionary) -> float:
 	var a:=session(e)
-	if a.get("kind")!="moth": return 0.0
-	if a.get("phase")=="tell": return 9.0*(1.0-cos(_ratio(a)*TAU))
-	if a.get("phase")=="recall": return 6.0*sin(_ratio(a)*PI)
-	return -float(e.hover)*sin(_ratio(a)*PI)*.93
+	if a.get("kind")!="moth" or a.get("phase")!="tell": return 0.0
+	return float(a.route.rise)*smoothstep(0.0,1.0,_ratio(a))
 
 static func _spot(r,e:Dictionary,x:float) -> Vector2:
 	# Ground creeps lock a readable footprint on their current level. A
@@ -99,9 +99,23 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 	if kind=="ram":
 		var reach:=float(430 if r.stage==0 else 470)*float(MOVE.ram)
 		spot=_spot(r,e,e.x+aim*reach)
+	var dive:Dictionary={}
+	if kind=="moth":
+		# Directly underneath a moth shouldn't quietly turn its attack into
+		# a vertical drop. Select a side once, with enough space to telegraph.
+		if absf(spot.x-e.x)<MOTH_MIN_RUN:
+			spot=_spot(r,e,e.x+aim*MOTH_MIN_RUN)
+			if absf(spot.x-e.x)<MOTH_MIN_RUN-.06: spot=_spot(r,e,e.x-aim*MOTH_MIN_RUN)
+		if absf(spot.x-e.x)>=MOTH_MIN_RUN-.06: dive=MothDive.plan(r,e,spot,target)
+		if dive.is_empty():
+			e.wind=0.0
+			e.cooldown=maxf(e.cooldown,e.windup+float(MOVE.moth)+float(e.recovery))
+			return true
+		spot=dive.feet
 	e.creep_cast={"kind":kind,"phase":"tell","age":0.0,"duration":e.windup,
 		"start":Vector2(e.x,e.y),"spot":spot,"aim":target,"spent":false,
 		"terrain":absf(e.y-r.floor_y_at(e.x))<=.08,"rear":rear}
+	if kind=="moth": e.creep_cast.route=dive
 	if kind=="toad":
 		var cast:Dictionary=e.creep_cast
 		var origin:Vector2=r.foe_center(e)+Vector2(aim*7.0,-6.0)
@@ -178,6 +192,15 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 				_end(r,e)
 				return true
 		if t<1.0: return true
+		if kind=="moth":
+			if absf(e.x-Vector2(a.route.from).x)>.12 or MothDive.limit(r,a.route.origin,a.route.from)<1.0:
+				_end(r,e)
+				return true
+			a.phase="move"
+			a.age=0.0
+			a.duration=MOVE.moth
+			a.dive_center=a.route.from
+			return true
 		if kind=="bird":
 			_bird(r,e,a.aim)
 			_end(r,e)
@@ -204,44 +227,55 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 		if t>=1.0: _end(r,e)
 		return true
 
+	if kind=="moth": return _advance_moth(r,e,a,t,dt)
+
 	var start:Vector2=a.start
 	var spot:Vector2=a.spot
 	var at:=lerpf(start.x,spot.x,t)
 	var blocked:=_move_x(r,e,at,dt)
-	if a.phase=="recall":
-		if blocked or t>=1.0: _end(r,e)
-		return true
 	if kind=="ram": e.charge_timer=maxf(.0001,float(a.duration)-float(a.age))
 	if blocked or e.falling:
 		if kind in ["ram","mole"]: _effect(r,"creep_dust",Vector2(e.x,e.y),.33)
 		_end(r,e)
 		return true
-	if kind=="moth" or kind=="ram":
+	if kind=="ram":
 		var center:Vector2=r.foe_center(e)
 		var prev:Vector2=a.last
-		var reach:=30.0 if kind=="moth" else 33.0
 		var goal:Vector2=r.p-Vector2(0,30)
-		if not a.spent and _sweep_has(r,prev,center,goal,reach):
+		if not a.spent and _sweep_has(r,prev,center,goal,33.0):
 			a.spent=true
 			r.take_hit(e)
 		a.last=center
 	if t<1.0: return true
 	if kind=="ram" and _ram_retry(r,e,a): return true
-	if kind=="moth":
-		# Return to the launch space without a second hit. This consumes the
-		# ordinary recovery rather than stacking a second cooldown window.
-		a.phase="recall"
-		a.age=0.0
-		a.duration=.34
-		a.spot=start
-		a.start=Vector2(e.x,e.y)
-		e.cooldown=maxf(e.cooldown,e.recovery)
-		return true
 	if kind=="mole" and absf(e.x-spot.x)<=2.0 and absf(e.y-spot.y)<=2.5 and _mole_safe(r,e,spot):
 		_effect(r,"creep_dust",spot,.46)
 		if _ground_has(r,spot,float(IMPACT_RADII.mole),a.terrain):
 			r.take_hit(e)
 	_end(r,e)
+	return true
+
+static func _advance_moth(r,e:Dictionary,a:Dictionary,t:float,dt:float) -> bool:
+	if a.phase=="recall":
+		var from:Vector2=a.recall_from
+		if MothDive.fly(r,e,a,from.lerp(a.route.origin,t),dt) or t>=1.0: _end(r,e)
+		return true
+	var last:Vector2=a.dive_center
+	var from:Vector2=a.route.from
+	var want:=from.lerp(a.route.to,t)
+	var stopped:=MothDive.fly(r,e,a,want,dt)
+	var goal:Vector2=r.p-Vector2(0,30)
+	if not a.spent and _sweep_has(r,last,a.dive_center,goal,30.0):
+		a.spent=true
+		r.take_hit(e)
+	if t<1.0 and not stopped: return true
+	# Return to the launch side without another damaging sweep. Recovery
+	# is concurrent with recall, exactly as with the old moth dive.
+	a.phase="recall"
+	a.age=0.0
+	a.duration=.34
+	a.recall_from=a.dive_center
+	e.cooldown=maxf(e.cooldown,e.recovery)
 	return true
 
 static func _move_x(r,e:Dictionary,at:float,dt:float,track_ground:bool=true) -> bool:

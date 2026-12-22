@@ -47,9 +47,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 	if a.phase=="tell":
 		match a.kind:
 			"moth":
-				_warning(view,a,25.0,AMBER,t)
-				var spot:Vector2=a.spot
-				view.draw_line(toe-Vector2(0,18),spot-Vector2(view.cam,8.0),Color(AMBER,.26+.35*t),2.0,true)
+				_moth_guide(view,a,t)
 			"ram":
 				var start:Vector2=a.start
 				var stop:Vector2=a.spot
@@ -84,9 +82,26 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 				_sprite(view,DUST,toe-Vector2(0,5),Vector2(52.0,26.0),Color(EARTH,.58))
 			"ram": view.expansion_motion.cast(view,a,toe,view.cam)
 			"moth":
-				var aim:=Vector2(float(e.aim),.42).normalized()
-				_oriented(view,DIVE,toe-aim*12.0,aim,Vector2(80,51),Color(AMBER,.67-.16*t))
+				var aim:=(Vector2(a.route.to)-Vector2(a.route.from)).normalized()
+				var center:=Vector2(a.dive_center)-Vector2(view.cam,0.0)
+				_oriented(view,DIVE,center-aim*12.0,aim,Vector2(80,51),Color(AMBER,.78-.21*t))
 	return true
+
+static func _moth_guide(view,a:Dictionary,t:float) -> void:
+	var cam:=Vector2(view.cam,0.0)
+	var from:=Vector2(a.route.from)-cam
+	var to:=Vector2(a.route.to)-cam
+	var length:=from.distance_to(to)
+	var dir:=from.direction_to(to)
+	var side:=Vector2(-dir.y,dir.x)
+	view.draw_line(from,to,Color(AMBER,.19+.10*t),9,true)
+	var count:=maxi(2,ceili(length/11.0))
+	for i in range(0,count,2):
+		var start:=from.lerp(to,float(i)/count)
+		var end:=from.lerp(to,float(i+1)/count)
+		view.draw_line(start,end,Color(AMBER,.65+.30*t),2.4,true)
+	view.draw_colored_polygon(PackedVector2Array([to,to-dir*13.0+side*6.0,to-dir*13.0-side*6.0]),Color(AMBER,.83+.14*t))
+	if not a.route.blocked: _warning(view,a,25.0,AMBER,t)
 
 static func _spit_tell(view,a:Dictionary,t:float) -> void:
 	var preview:Dictionary=a.preview

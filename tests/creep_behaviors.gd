@@ -98,6 +98,132 @@ func test_moth() -> void:
 	ready(r,e)
 	ck(losses(r,32)==0,"dodge outside the moth's locked route")
 
+func test_moth_diagonal() -> void:
+	for side in [-1.0,1.0]:
+		var r:=fixture("moth",102.0*side)
+		var e:=commit(r,"moth")
+		var route:Dictionary=Move.session(e).get("route",{})
+		if route.is_empty():
+			ck(false,"moth locks a physical approach")
+			continue
+		var from:Vector2=route.from
+		var to:Vector2=route.to
+		ck((to.x-from.x)*side>100.0 and to.y-from.y>=50.0,"both mirrored starts establish a descending diagonal")
+		ready(r,e)
+		ck(r.foe_center(e).distance_to(from)<.1,"displayed/simulated body starts at the marked takeoff")
+		var last:=from
+		var diagonal:=true
+		var hits:=0
+		for i in range(46):
+			var hp:=r.hp
+			r.immunity=0.0
+			r.advance(STEP,0,false)
+			if r.hp<hp-.05: hits+=1
+			var a:=Move.session(e)
+			if a.get("phase")!="move": continue
+			var actual:=r.foe_center(e)
+			var expected:=from.lerp(to,float(a.age)/float(a.duration))
+			if actual.distance_to(expected)>.12 or (actual.x-last.x)*side<=0.0 or actual.y<=last.y:
+				diagonal=false
+			last=actual
+		ck(diagonal and last.distance_to(to)<8.0,"actual motion descends monotonically along the preview line")
+		ck(hits==1,"one contact in the dive and no damage in recall, even with no immunity")
+	var r:=fixture("moth",102.0)
+	var e:=commit(r,"moth")
+	var locked:Vector2=Move.session(e).route.to
+	place(r,r.p.x+84,Run.FLOOR)
+	r.face=-1
+	for i in range(17): r.advance(STEP,0,false)
+	ck(Move.session(e).route.to==locked,"stepping and turning during the tell never retarget the fixed dive")
+	ready(r,e)
+	ck(losses(r,48)==0,"a real retreat can dodge the fixed line")
+
+	r=fixture("moth",0.0)
+	e=commit(r,"moth")
+	var point:Dictionary=Move.session(e).get("route",{})
+	ck(not point.is_empty() and absf(Vector2(point.to).x-Vector2(point.from).x)>=Move.MOTH_MIN_RUN,"a hero immediately below still sees a diagonal instead of a vertical drop")
+	ready(r,e)
+	ck(losses(r,48)==1,"chosen same-X flank still threatens a hero who does not dodge")
+
+func test_moth_barriers() -> void:
+	var r:=fixture("moth",102.0)
+	var e:=commit(r,"moth")
+	var wall:=Rect2(1310.0,260.0,2.0,161.0)
+	r.rocks().append(wall)
+	r.combat_solids.append(wall)
+	ready(r,e)
+	var furthest:=float(e.x)
+	var hit:=false
+	for i in range(42):
+		var hp:=r.hp
+		r.advance(STEP,0,false)
+		furthest=maxf(furthest,e.x)
+		hit=hit or r.hp<hp-.05
+	ck(furthest<=wall.position.x-11.9 and not hit,"late thin wall clips flying body and prevents a hit behind it")
+	r=fixture("moth",102.0)
+	var deck:=Rect2(1291.0,336.0,78.0,14.0)
+	r.scaffolds().append(deck)
+	r.combat_solids.append(deck)
+	e=commit(r,"moth")
+	var route:Dictionary=Move.session(e).get("route",{})
+	ck(route.get("blocked",false) and Vector2(route.get("to",Vector2.INF)).x<r.p.x-32.0,"preview ends at the obstructing tier, not below or through it")
+	ready(r,e)
+	ck(losses(r,48)==0 and Move.session(e).is_empty(),"a deck that clips the preplanned arc cannot transmit a hit to the tier below")
+
+	r=fixture("moth",102.0)
+	var overhead:=Rect2(1190.0,335.0,280.0,15.0)
+	r.scaffolds().append(overhead)
+	r.combat_solids.append(overhead)
+	e=commit(r,"moth")
+	route=Move.session(e).get("route",{})
+	ck(not route.is_empty() and not route.blocked and route.rise<4.0 and Vector2(route.to).y>Vector2(route.from).y+20.0,"low cave roof limits the climb without preventing the real diagonal")
+	ready(r,e)
+	ck(losses(r,48)==1,"crouched route under the existing deck can reach a player in that same corridor")
+
+func moth_normal_scene(view) -> void:
+	view.menu()
+	tap(view,view.home_art.action_rect(0))
+	tap(view,view.HERO_PICK[0])
+	tap(view,view.SHOP_START)
+	var r:Run=view.model
+	ck(r.state=="combat" and r.stage==0,"moth test started through normal menu and shop inputs")
+	var e:Dictionary={}
+	for foe in r.foes:
+		if Move.mode(foe)=="moth":
+			e=foe
+			break
+	if e.is_empty():
+		ck(false,"the ordinary plains include a real moth")
+		return
+	r.foes.assign([e])
+	e.x=180.0
+	e.y=r.floor_y_at(e.x)
+	e.home=e.x
+	e.home_y=e.y
+	e.elite=""
+	e.cooldown=0.0
+	place(r,282.0,r.floor_y_at(282.0))
+	view.cam=0.0
+	view._physics_process(STEP)
+	var a:=Move.session(e)
+	ck(a.get("kind")=="moth" and a.get("phase")=="tell","actual arena prepares the visible diagonal guide")
+	var before:=draws
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	var right:Rect2=view.layout.rect_for("right")
+	input(view,right,true,1)
+	for i in range(18): view._physics_process(STEP)
+	input(view,right,false,1)
+	for i in range(32): view._physics_process(STEP)
+	a=Move.session(e)
+	ck(a.get("phase")=="move" and a.has("dive_center"),"actual arena plays the diagonal, not an instant ground hit")
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	for i in range(44): view._physics_process(STEP)
+	ck(draws>=before+2 and r.hp==r.max_hp,"both guide and motion render, and touch movement avoids the dive")
+
 func test_ram() -> void:
 	var r:=fixture("ram",94.0)
 	var wall:=Rect2(1390.0,320.0,26.0,101.0)
@@ -527,6 +653,8 @@ func exercise() -> void:
 	view.soundscape.set_muted(true)
 	view.draw.connect(func(): draws+=1)
 	test_moth()
+	test_moth_diagonal()
+	test_moth_barriers()
 	test_ram()
 	test_ram_retry()
 	test_mole()
@@ -538,6 +666,7 @@ func exercise() -> void:
 	await cave(view)
 	await ram_normal_scene(view)
 	await toad_normal_scene(view)
+	await moth_normal_scene(view)
 	view.queue_free()
 	await process_frame
 	print("Creep behaviors: ",checks," checks, ",draws," live draws, both bosses excluded; ",fails," failures.")
