@@ -26,14 +26,15 @@ static func _path(view,a:Dictionary,x0:float,x1:float,c:Color,wide:float,dashed:
 		var r:=lerpf(x0,x1,float(i+1)/n)
 		view.draw_line(Vector2(l-view.cam,_floor(view,a,l)-3.0),Vector2(r-view.cam,_floor(view,a,r)-3.0),c,wide,true)
 
-static func _warning(view,a:Dictionary,radius:float,color:Color,t:float) -> void:
+static func _warning(view,a:Dictionary,radius:float,color:Color,t:float, show_pointer:=true) -> void:
 	var spot:Vector2=a.spot
 	_path(view,a,spot.x-radius,spot.x+radius,Color(color,.20),11)
 	_path(view,a,spot.x-radius,spot.x+radius,Color(color,.68+.28*t),2.3,true)
 	var base:=Vector2(spot.x-view.cam,_floor(view,a,spot.x)-3.0)
 	var length:=10.0+5.0*t
-	view.draw_colored_polygon(PackedVector2Array([base,base+Vector2(-7,-length),base+Vector2(7,-length)]),
-		Color(color,.55+.40*t))
+	if show_pointer:
+		view.draw_colored_polygon(PackedVector2Array([base,base+Vector2(-7,-length),base+Vector2(7,-length)]),
+			Color(color,.55+.40*t))
 	for side in [-1,1]:
 		var edge:float=spot.x+side*radius
 		var point:=Vector2(edge-view.cam,_floor(view,a,edge)-2.5)
@@ -62,7 +63,9 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 						var back:=Vector2(float(e.aim)*7.0,0.0)
 						view.draw_line(tip-back-Vector2(0,5),tip,Color(AMBER,.61+.37*t),2.2,true)
 						view.draw_line(tip,tip-back+Vector2(0,5),Color(AMBER,.61+.37*t),2.2,true)
-			"mole": _warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,t)
+			"mole":
+				_warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,t,false)
+				view.expansion_motion.cast(view,a,toe,view.cam)
 			"toad": _spit_tell(view,a,t)
 			"bird":
 				var origin:Vector2=view.model.foe_center(e)
@@ -79,6 +82,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 			"mole":
 				_warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,.92)
 				_sprite(view,DUST,toe-Vector2(0,5),Vector2(52.0,26.0),Color(EARTH,.58))
+			"ram": view.expansion_motion.cast(view,a,toe,view.cam)
 			"moth":
 				var aim:=Vector2(float(e.aim),.42).normalized()
 				_oriented(view,DIVE,toe-aim*12.0,aim,Vector2(80,51),Color(AMBER,.67-.16*t))

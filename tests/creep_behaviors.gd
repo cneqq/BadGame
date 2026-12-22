@@ -239,12 +239,12 @@ func test_mole() -> void:
 func test_mole_rear_fallback() -> void:
 	var r:=fixture("mole",63.0)
 	r.face=-1
-	var wall:=Rect2(1343.0,345.0,27.0,76.0)
+	var wall:=Rect2(1372.0,345.0,27.0,76.0)
 	r.rocks().append(wall)
 	r.combat_solids.append(wall)
 	var e:=commit(r,"mole")
 	var warning:=Move.session(e)
-	ck(not warning.rear and warning.spot==r.p,"rear obstructed by a solid wall falls back to the marked reachable point")
+	ck(not warning.rear and warning.spot==r.p,"rear center clear but the body clips a wall; fall back to the marked reachable point")
 	ready(r,e)
 	ck(losses(r,25)==1 and e.x<wall.position.x,"fallback erupts once, never on the other side of the wall")
 

@@ -54,7 +54,7 @@ static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
 	return result
 
 static func _add(into: Array[Dictionary],kind: String,x: float,y: float,gold: int,tier: int) -> void:
-	into.append({"id":into.size(),"kind":kind,"foot":Vector2(x,y),"gold":gold,"tier":tier,"state":"ready","fuse":0.0})
+	into.append({"id":into.size(),"kind":kind,"foot":Vector2(x,y),"gold":gold,"tier":tier,"state":"ready","fuse":0.0,"motion_at":-1.0})
 
 static func _clear(world,stage:int,s:Dictionary,result:Array[Dictionary],kind:String,x:float,y:float) -> bool:
 	var size:Vector2=SIZES[kind]
@@ -101,6 +101,7 @@ func open_nearby(r) -> bool:
 	var obj:=nearby_chest(r)
 	if obj.is_empty(): return false
 	obj.state="open"
+	obj.motion_at=r.elapsed
 	_pay(r,obj)
 	return true
 
@@ -118,7 +119,7 @@ func _hit(r,obj:Dictionary) -> void:
 		obj.fuse=FUSE
 	else:
 		obj.state="spent"
-		r.effects.append({"pos":middle(obj),"kind":"loot_wood","life":.35,"amount":0})
+		obj.motion_at=r.elapsed
 		_pay(r,obj)
 
 func melee(r,origin:Vector2,facing:int,behind:float,reach:float,height:float) -> void:
@@ -164,8 +165,8 @@ func tick(r,dt:float) -> void:
 		obj.fuse=maxf(0.0,float(obj.fuse)-dt)
 		if obj.fuse>.000001: continue
 		obj.state="spent"
+		obj.motion_at=r.elapsed
 		var center:=middle(obj)
-		r.effects.append({"pos":center,"kind":"loot_blast","life":.42,"amount":0})
 		r.audio_cue.emit("night_slam")
 		for e: Dictionary in r.foes:
 			if e.hp<=0 or e.get("is_boss",false): continue

@@ -11,7 +11,7 @@ const TELL := {"moth":.64,"ram":.65,"mole":.67,"bird":.62,"toad":.84}
 const MOVE := {"moth":.34,"ram":.34,"mole":.30}
 const IMPACT_RADII := {"mole":42.0,"toad":51.0}
 const MOLE_BACK:=34.0
-const MOLE_FOOT:=13.0
+const MOLE_FOOT:=17.0 # Same horizontal footprint as Run.foe_slide.
 const FAN := [-.19,0.0,.19]
 const POOL_TIME := 2.4
 const POOL_DELAY := .20
@@ -58,7 +58,7 @@ static func _mole_safe(r,e:Dictionary,spot:Vector2) -> bool:
 		if spot.x-MOLE_FOOT<deck.position.x or spot.x+MOLE_FOOT>deck.end.x: return false
 	# Match solid-body clearance at the footprint, in addition to the burrow ray.
 	for rock:Rect2 in r.rocks():
-		if spot.x+MOLE_FOOT>rock.position.x and spot.x-MOLE_FOOT<rock.end.x and spot.y>rock.position.y+.06 and spot.y-28.0<rock.end.y:
+		if spot.x+MOLE_FOOT>rock.position.x and spot.x-MOLE_FOOT<rock.end.x and spot.y>rock.position.y+.06 and spot.y-45.0<rock.end.y:
 			return false
 	return r.clear_line(start-Vector2(0,18),spot-Vector2(0,18))
 
