@@ -125,17 +125,30 @@ func weather(c:CanvasItem, stage:int, cam:float, time:float) -> void:
 			2: c.draw_circle(Vector2(x,y),1+i%3*.45,Color(.85,.96,1,.52))
 			3: c.draw_circle(Vector2(x,470-y*.7),1.6,Color(1,.7,.32,.35+.3*sin(phase)))
 
-func scenery(c:CanvasItem, stage:int, cam:float, time:float) -> void:
+# Decoration is sampled from world coordinates, not screen coordinates.
+# Ask for the same ground height as collision/terrain at every blade stem.
+static func grass_roots(cam:float, world_width:float, floor_at:Callable) -> PackedVector2Array:
+	var roots:=PackedVector2Array()
+	const STRIDE:=176
+	var first:=maxi(0,floori((cam-120.0)/STRIDE))
+	var last:=mini(ceili(world_width/STRIDE),ceili((cam+1020.0)/STRIDE))
+	for cell in range(first,last):
+		if cell%5==2: continue # leave open patches between clumps
+		var clump_x:=float(cell*STRIDE+36+(cell*53)%83)
+		for blade in range(6):
+			var x:=clump_x+blade*3.0-7.5
+			if x<12 or x>world_width-12 or x<cam-24 or x>cam+984: continue
+			roots.append(Vector2(x,float(floor_at.call(x))+.75))
+	return roots
+
+func scenery(c:CanvasItem, stage:int, cam:float, time:float, world_width:float, floor_at:Callable) -> void:
 	match stage:
 		0:
-			for x in [340,677,800,1020]:
-				var foot:=Vector2(x-cam,469 if x==677 or x==800 else 421)
-				if foot.x< -24 or foot.x>984: continue
-				for i in 8:
-					var wind:=sin(time*2.7+x*.07+i*.21)
-					var stem:=foot+Vector2.RIGHT*(i*3-11)
-					var tip:=stem+Vector2(4+wind*5,-8-(i*11)%16)
-					c.draw_colored_polygon(PackedVector2Array([stem,stem+Vector2.RIGHT*3,tip]),Color("#929953"))
+			for world_foot in grass_roots(cam,world_width,floor_at):
+				var stem:=world_foot-Vector2(cam,0)
+				var wind:=sin(time*2.7+world_foot.x*.07)
+				var tip:=stem+Vector2(3.0+wind*5.0,-7.0-fposmod(world_foot.x*11,12.0))
+				c.draw_colored_polygon(PackedVector2Array([stem,stem+Vector2.RIGHT*2,tip]),Color("#929953"))
 		1:
 			var x:=fposmod(time*55-cam*.52,1100)-70
 			var center:=Vector2(x,139+14*sin(time*2.4))
@@ -144,7 +157,8 @@ func scenery(c:CanvasItem, stage:int, cam:float, time:float) -> void:
 				c.draw_colored_polygon(PackedVector2Array([center,center+Vector2(13*side,10*flap),center+Vector2(6*side,5*flap+4),center+Vector2(0,4)]),Color("#142033"))
 			c.draw_circle(center,3,Color("#142033"))
 		2:
-			var foot:=Vector2(594-cam,393)
+			if 594-cam < -28 or 594-cam > 988: return
+			var foot:=Vector2(594-cam,float(floor_at.call(594.0))+.5)
 			sprite(c,"ice",10,foot,41,.76)
 			var pulse:=.5+.5*sin(time*3)
 			c.draw_circle(foot-Vector2(0,14),14+6*pulse,Color(.42,.91,1,.1*pulse))

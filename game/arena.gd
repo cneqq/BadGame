@@ -1433,7 +1433,7 @@ func draw_world() -> void:
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props()
-	expansion_motion.scenery(self,model.stage,cam,model.elapsed)
+	expansion_motion.scenery(self,model.stage,cam,model.elapsed,model.width(),model.floor_y_at)
 	var floor_y: float = Run.FLOOR
 	if model.stage==0:
 		ForestInk.terrain(self,cam,model.width(),tex.get("grass"),tex.get("underlay_plain"))
