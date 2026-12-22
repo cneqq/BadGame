@@ -36,7 +36,7 @@ func stand(m,x:float,y:float):
 	m.ascent_rail=Rect2()
 	m.dropping_through=false
 func landed_under(m,pt:Vector2)->float:
-	var target:float=Run.FLOOR
+	var target:float=m.floor_y_at(pt.x)
 	for support in m.rocks()+m.scaffolds():
 		if support.position.y>pt.y+0.5 and pt.x+Run.PLAYER_HALF>support.position.x+.02 and pt.x-Run.PLAYER_HALF<support.end.x-.02:
 			target=minf(target,support.position.y)

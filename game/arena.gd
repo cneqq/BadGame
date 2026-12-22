@@ -1,6 +1,7 @@
 extends Node2D
 
 const WorldInk = preload("res://game/world_ink.gd")
+const ForestInk = preload("res://game/forest_slice_ink.gd")
 const CreepInk = preload("res://game/creep_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
@@ -1285,13 +1286,17 @@ func draw_world() -> void:
 		draw_rect(Rect2(0,0,960,540),Color("#384f5c"))
 		draw_rect(Rect2(0,311,960,100),Color("#586551"))
 		draw_rect(Rect2(0,374,960,55),Color("#54624b"))
+	if model.stage==0: ForestInk.distant(self,cam)
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
+	if model.stage==0: ForestInk.structures(self,cam)
 	draw_props()
 	var floor_y: float = Run.FLOOR
 	var earth := Color("#304555") if ice else (Color("#273647") if model.stage==1 else Color("#473a42"))
-	draw_rect(Rect2(0,floor_y,960,540-floor_y),earth)
-	if ice and tex.has("ice_floor"):
+	if model.stage!=0: draw_rect(Rect2(0,floor_y,960,540-floor_y),earth)
+	if model.stage==0:
+		ForestInk.terrain(self,cam,model.width(),tex.get("grass"),tex.get("underlay_plain"))
+	elif ice and tex.has("ice_floor"):
 		var first_x := -fposmod(cam,256.0)
 		for i in range(5): draw_texture_rect(tex["ice_floor"],Rect2(first_x+256.0*i,floor_y,256,120),false)
 	else:
@@ -1313,6 +1318,9 @@ func draw_world() -> void:
 		elif tex.has("rock"): draw_texture_rect(tex["rock"],PropContact.rock_rect(rr,false),false)
 		else: panel(rr,Color("#5d6467"),Color("#c1c4b8"))
 	for r in model.ladders():
+		if model.stage==0 and Run.World.Forest.is_ladder(r):
+			ForestInk.ladder(self,r,cam)
+			continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < 0 or rr.position.x > 960: continue
@@ -1331,6 +1339,9 @@ func draw_world() -> void:
 			draw_line(rr.position+Vector2(rr.size.x-6,0),rr.end-Vector2(6,0),Color("#ac8857"),4)
 			for i in range(ceili(rr.size.y/15.0)): draw_line(rr.position+Vector2(6,i*15),rr.position+Vector2(rr.size.x-6,i*15),Color("#b89262"),3)
 	for r in model.scaffolds():
+		if model.stage==0 and r==Run.World.Forest.DECK:
+			ForestInk.decks(self,cam)
+			continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < 0 or rr.position.x > 960: continue

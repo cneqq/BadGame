@@ -19,7 +19,8 @@ func fixture(face:int=1):
 	r.rocks().clear()
 	r.scaffolds().clear()
 	r.combat_solids.clear()
-	r.p=Vector2(650,r.FLOOR)
+	# Use the level section beyond the fixed ravine for this range fixture.
+	r.p=Vector2(1300,r.FLOOR)
 	r.face=face
 	r.foes=r.foes.slice(0,3)
 	for j in range(r.foes.size()):

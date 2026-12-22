@@ -49,7 +49,19 @@ func supports(stage: int) -> void:
 		check(meets_deck and grounded and p.h >= 27.0,"support does not rest on stage "+str(stage))
 		count_posts += 1
 	for d in decks:
-		check(by_deck[d] >= 2,"insufficient posts under deck "+str(d))
+		if stage==0 and d==World.Forest.DECK:
+			# The fixed crossing uses the tower's two integral legs plus
+			# explicit slope-based brace sprites, not generated posts.
+			var route=World.Forest
+			var foot_y=route.TOWER_ART.end.y - 2*0.60
+			check(absf(foot_y-route.BOTTOM)<=1.0,"watchtower posts miss the ravine floor")
+			check(route.SUPPORT_X.size()==2,"extension posts missing")
+			for x in route.SUPPORT_X:
+				var brace: Rect2=route.support_rect(x)
+				check(x>d.position.x and x<d.end.x and is_equal_approx(brace.position.y,d.position.y+7.0)
+					and is_equal_approx(brace.end.y,world.floor_y_at(stage,x)+1.0),"ravine brace not seated on the slope")
+		else:
+			check(by_deck[d] >= 2,"insufficient posts under deck "+str(d))
 
 func lights(stage: int) -> void:
 	var expected := {}

@@ -33,8 +33,9 @@ func exercise()->void:
 		m.rocks().clear()
 		m.scaffolds().clear()
 		m.face=side
-		m.p.x=500.
-		arena.cam=145.
+		# Preserve a genuinely flat gameplay line after adding the ravine.
+		m.p.x=1300.
+		arena.cam=900.
 		foe.x=m.p.x+180.0*side
 		foe.home=foe.x
 		foe.y=m.p.y

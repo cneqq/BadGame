@@ -1,6 +1,7 @@
 extends RefCounted
 
-const FLOOR := 421.0
+const Forest := preload("res://game/forest_slice.gd")
+const FLOOR := Forest.FLOOR
 const NAMES := ["Равнина", "Пещера", "Ледяная пещера", "Ночная равнина"]
 const MODULE_WIDTH := 660.0
 
@@ -105,11 +106,12 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	var s := _empty_stage()
 	var catalog: Array = PLAINS if stage == 0 else CAVES
 	var order := _room_order(catalog.size(),rng)
-	var x := 475.0
+	var x := Forest.ROOMS_FROM if stage==0 else 475.0
 	# Quiet arrival. The first neutral remains on the ground, outside aggro range.
 	_add_prop(s,"camp" if stage == 0 else "cave_arch",113,FLOOR)
 	_add_prop(s,"campfire" if stage == 0 else "lantern",217,FLOOR)
 	s.enemies.append([SPECIES[stage][0],370.0,FLOOR,0.0,0.0])
+	if stage==0: Forest.add_layout(s)
 	for k in range(4):
 		var room: Dictionary = catalog[order[k]]
 		var mirror := rng.randi_range(0,1) != 0
@@ -307,6 +309,7 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 		"campfire": _add_light(s,x,y-18.0,173.0,Color("#ffb066"))
 		"ice_crystal": _add_light(s,x+4.0,y-42.0,132.0,Color("#80d9ff"))
 
+func floor_y_at(stage: int,x: float) -> float: return Forest.height(x) if stage==0 else FLOOR
 func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
 func rocks(stage: int) -> Array: return _stages[stage].rocks

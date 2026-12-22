@@ -41,7 +41,7 @@ func snapshot(stage: int) -> String:
 # -1 = no support; 0 = ground, 1..n = platforms. Horizontal paths on level
 # floor only have climbable rocks; use exact pre-existing jump/physics envelope.
 func support(stage: int, x: float, y: float) -> int:
-	if is_equal_approx(y,World.FLOOR):
+	if is_equal_approx(y,world.floor_y_at(stage,x)):
 		for rock in world.rocks(stage):
 			if x+19 > rock.position.x and x-19 < rock.end.x: return -1
 		return 0

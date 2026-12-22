@@ -168,6 +168,7 @@ func volley_damage(rank: int) -> float: return VOLLEY_DAMAGE+VOLLEY_RANK_DAMAGE*
 func hp_regen() -> float: return stats().hp_regen
 func mana_regen() -> float: return stats().mana_regen
 func width() -> float: return world.width(stage)
+func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
 func rocks() -> Array: return world.rocks(stage)
 func scaffolds() -> Array: return world.scaffolds(stage)
 func ladders() -> Array: return world.ladders(stage)
@@ -177,7 +178,12 @@ func near_ladder() -> bool: return world.ladder_for(stage,p) != null
 func ascent_candidate():
 	if state!="combat" or not grounded or dropping_through: return null
 	for rail in ladders():
-		if absf(p.x-rail.get_center().x)<=27.0 and absf(p.y-rail.end.y)<=1.0:
+		var rail_x: float = rail.get_center().x
+		if absf(p.x-rail_x)>27.0: continue
+		# An angled footing is still enterable from the whole reach of the
+		# current jump button, not only the few pixels of matching altitude.
+		var on_joined_ground := absf(rail.end.y-floor_y_at(rail_x))<=.08 and absf(p.y-floor_y_at(p.x))<=.08
+		if absf(p.y-rail.end.y)<=1.0 or on_joined_ground:
 			return rail
 	return null
 
@@ -203,7 +209,7 @@ func _feet_touch_top(r:Rect2) -> bool:
 
 func can_drop() -> bool:
 	if state!="combat" or night_controls_locked() or dropping_through: return false
-	if p.y>=FLOOR-.08: return false
+	if p.y>=floor_y_at(p.x)-.08: return false
 	# A solid lip under the feet wins even if a scaffold shares its edge.
 	for rock in rocks():
 		if _feet_touch_top(rock): return false
@@ -690,7 +696,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		a.pos += a.vel*dt
 		a.life -= dt
 		var point: Vector2 = a.pos
-		var delete: bool = a.life <= 0 or a.pos.y > FLOOR or a.pos.x < 0 or a.pos.x > width()
+		var delete: bool = a.life <= 0 or a.pos.y > floor_y_at(a.pos.x) or a.pos.x < 0 or a.pos.x > width()
 		var travel := segment_limit(start,point)
 		if not delete:
 			var hit_index := -1
@@ -776,7 +782,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		elif goal.distance_to(Geometry2D.get_closest_point_to_segment(goal,tail,bolt.pos)) < 24 and clear_line(tail,goal):
 			take_hit(bolt.source)
 			bolts.remove_at(i)
-		elif bolt.life <= 0 or bolt.pos.y > FLOOR: bolts.remove_at(i)
+		elif bolt.life <= 0 or bolt.pos.y > floor_y_at(bolt.pos.x): bolts.remove_at(i)
 
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].life -= dt
@@ -831,13 +837,18 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 				p.x = r.position.x-PLAYER_HALF
 			elif old_x-PLAYER_HALF >= r.end.x-0.05 and p.x-PLAYER_HALF < r.end.x:
 				p.x = r.end.x+PLAYER_HALF
+	var local_floor := floor_y_at(p.x)
+	# Continuous terrain does not turn a short walk downhill into a fall,
+	# and a leap (or walking off a raised deck) still follows gravity.
+	if grounded and v.y>=0.0 and absf(p.y-floor_y_at(old_x))<.08:
+		p.y=local_floor
 	var old_y := p.y
 	var fall_speed := v.y
 	var was_grounded := grounded
 	p.y = maxf(69.0,p.y+v.y*dt)
 	if p.y == 69.0 and v.y < 0: v.y = 0.0
 	grounded = false
-	var landing := FLOOR
+	var landing := local_floor
 	if v.y >= 0:
 		var solids := rocks() + scaffolds()
 		for r in solids:
@@ -888,6 +899,7 @@ func segment_limit(a: Vector2, b: Vector2) -> float:
 				break
 		if not impossible and hit_end >= 0.0 and hit_start < near:
 			near = hit_start
+	if stage==0: near=minf(near,World.Forest.segment_limit(a,b))
 	return near
 
 func clear_line(a: Vector2,b: Vector2) -> bool:
@@ -910,6 +922,8 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 			next = r.position.x-left_right_gap
 		elif old-left_right_gap >= r.end.x-0.06 and next-left_right_gap < r.end.x:
 			next = r.end.x+left_right_gap
+	if not e.falling and absf(e.y-floor_y_at(old))<=.08:
+		e.y = floor_y_at(next)
 	e.x = next
 	e.motion_vx = (next-old)/maxf(dt,0.001)
 	return absf(next-old)+0.04 < absf(dx)*0.82
@@ -923,7 +937,7 @@ func foe_walk(e: Dictionary, dest: float, dt: float, speed_factor: float=1.0, ro
 		e.falling = true
 		e.motion_vy = -425.0
 		e.drop_y = NAN
-	elif e.y < FLOOR-0.06 and foe_support(e)==null:
+	elif e.y < floor_y_at(e.x)-0.06 and foe_support(e)==null:
 		e.falling = true
 		e.motion_vy = 0.0
 		e.drop_y = e.y
@@ -940,7 +954,7 @@ func foe_air(e: Dictionary, target_x: float, dt: float, steer:bool=true) -> void
 	e.motion_vy += 1040.0*dt
 	e.y += e.motion_vy*dt
 	if e.motion_vy < 0.0: return
-	var landing := FLOOR
+	var landing := floor_y_at(e.x)
 	for r in combat_solids:
 		if not is_nan(e.drop_y) and absf(r.position.y-e.drop_y)<0.06: continue
 		if e.x >= r.position.x and e.x <= r.end.x and old_y <= r.position.y+0.06 and e.y >= r.position.y:
@@ -954,7 +968,7 @@ func foe_air(e: Dictionary, target_x: float, dt: float, steer:bool=true) -> void
 		e.charge_timer = 0.0
 
 func support_id(x: float, y: float) -> int:
-	if absf(y-FLOOR)<0.08: return combat_solids.size()
+	if absf(y-floor_y_at(x))<0.08: return combat_solids.size()
 	for i in range(combat_solids.size()):
 		var r: Rect2 = combat_solids[i]
 		if absf(y-r.position.y)<0.08 and x>=r.position.x-0.01 and x<=r.end.x+0.01:
@@ -974,7 +988,7 @@ func build_foe_routes() -> Array[Dictionary]:
 		var r: Rect2 = combat_solids[i]
 		for edge in [r.position.x-19.0,r.end.x+19.0]:
 			if edge<18.0 or edge>width()-18.0: continue
-			var landing := FLOOR
+			var landing := floor_y_at(edge)
 			for below in combat_solids:
 				if below.position.y>r.position.y+2.0 and edge>=below.position.x and edge<=below.end.x:
 					landing=minf(landing,below.position.y)
@@ -1015,7 +1029,8 @@ func foe_ladder_route(e: Dictionary, dest_y: float, dest_x: float):
 		var mid: float = r.get_center().x
 		var start_y: float = r.position.y if down else r.end.y
 		var end_y: float = r.end.y if down else r.position.y
-		if absf(start_y-e.y)>1.0 or absf(end_y-dest_y)>=absf(start_y-dest_y): continue
+		var at_floor := not down and absf(e.y-floor_y_at(e.x))<=.08 and absf(start_y-floor_y_at(mid))<=.08
+		if (not at_floor and absf(start_y-e.y)>1.0) or absf(end_y-dest_y)>=absf(start_y-dest_y): continue
 		if support != null and (mid<support.position.x or mid>support.end.x): continue
 		if absf(e.x-mid)>(FOE_LEASH if e.returning else 460.0): continue
 		var score: float = absf(e.x-mid)+absf(dest_x-mid)*0.35+absf(end_y-dest_y)*0.4
@@ -1026,6 +1041,7 @@ func foe_ladder_route(e: Dictionary, dest_y: float, dest_x: float):
 
 func foe_change_tier(e: Dictionary, dest_x: float, dest_y: float, dt: float) -> bool:
 	if absf(dest_y-e.y) <= 34.0: return false
+	if absf(dest_y-floor_y_at(dest_x))<=.08 and absf(e.y-floor_y_at(e.x))<=.08: return false
 	var down: bool = dest_y>e.y
 	var support = foe_support(e)
 	var rung = foe_ladder_route(e,dest_y,dest_x)
@@ -1116,7 +1132,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 		var dash := 430.0 if stage==0 else 470.0
 		if foe_slide(e,e.aim*dash*dt*(0.6 if e.chill>0 else 1.0),dt):
 			e.charge_timer = 0.0
-		if e.y < FLOOR-0.06 and foe_support(e)==null:
+		if e.y < floor_y_at(e.x)-0.06 and foe_support(e)==null:
 			e.charge_timer = 0.0
 			e.falling = true
 			e.motion_vy = 0.0

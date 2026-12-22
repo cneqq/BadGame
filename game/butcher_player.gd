@@ -154,7 +154,7 @@ func tick_chain(r,dt:float) -> void:
 				if want>0 and x0+17.0<=solid.position.x+.06: dest=minf(dest,solid.position.x-17.0)
 				if want<0 and x0-17.0>=solid.end.x-.06: dest=maxf(dest,solid.end.x+17.0)
 			var blocked:bool=r.foe_slide(e,dest-x0,dt) or absf((dest-x0)-want)>.06
-			if e.y<r.FLOOR-.06 and r.foe_support(e)==null and not e.falling:
+			if e.y<r.floor_y_at(e.x)-.06 and r.foe_support(e)==null and not e.falling:
 				e.falling=true
 				e.motion_vy=0.0
 				e.drop_y=NAN
