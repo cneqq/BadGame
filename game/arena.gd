@@ -1435,20 +1435,25 @@ func draw_world() -> void:
 		var tint := Color("#adf0ff") if frost>0.0 else (Color("#b6edff") if e.chill>0 else Color.WHITE)
 		if e.flash>0.0: tint = tint.lerp(Color(1.55,1.30,1.36),clampf(float(e.flash)/.17,0.0,1.0))
 		var boss: bool = e.get("is_boss",false)
+		var miniature: bool = e.get("mini_boss",false)
+		if miniature and frost<=0.0:
+			tint=tint*Color("#ffe0bd" if e.style=="charge" else "#e2d9bf")
 		if e.style=="night_butcher": NightPainter.area(self,e)
 		elif e.wind>0 and e.style=="seeker_boss": seeker_telegraph(e)
 		elif e.wind>0 and e.style=="archer_boss": boss_telegraph(e)
 		elif CreepCombatInk.before_actor(self,e,toe): pass
 		elif e.wind>0:
-			var start := x-12 if e.aim > 0 else x-float(e.range)
-			draw_rect(Rect2(start,e.y-5,e.range+12,4),Color("#f5a85a"))
+			var reach: float = float(e.range)
+			if miniature: reach=(172.0 if model.stage==0 else 185.0) if e.style=="charge" else reach+9.0
+			var start := x-12 if e.aim > 0 else x-reach
+			draw_rect(Rect2(start,e.y-5,reach+12,4),Color("#f5a85a"))
 			if e.style == "charge":
 				for i in range(4):
 					var dust := Vector2(x-e.aim*(19+i*7),e.y-3-i*2-sin(clock*32+i)*3.0)
 					draw_circle(dust,2+i*.55,Color(.94,.76,.53,.6))
 			elif e.style == "bolt":
 				draw_circle(toe-Vector2(0,ink_h*.46),8+4*sin(clock*19),Color(.95,.83,.50,.55))
-			txt(toe-Vector2(4,ink_h+40),"!",22,GOLD)
+			if not miniature: txt(toe-Vector2(4,ink_h+40),"!",22,GOLD)
 		var ground_body:=CreepInk.ground(e)
 		var climbing:=not is_nan(float(e.get("ladder_exit",NAN)))
 		if not e.get("falling",false) and not (ground_body and climbing):
@@ -1460,7 +1465,7 @@ func draw_world() -> void:
 		var bar_w := 105.0 if boss else 74.0
 		var bar_clearance:=CreepInk.bar_offset(e.sprite,ink_h,tex.get(str(e.sprite)+"_motion")) if ground_body else ink_h+9.0
 		var bar := Rect2(x-bar_w*.5,toe.y-bar_clearance,bar_w,8 if boss else 7)
-		strip(bar,e.hp,e.max_hp,FX.ICE_EDGE if boss else RED)
+		strip(bar,e.hp,e.max_hp,GOLD if miniature else (FX.ICE_EDGE if boss else RED))
 		if e.max_mana>0 and not boss: strip(Rect2(bar.position+Vector2(0,8),Vector2(bar.size.x,3)),e.mana,e.max_mana,BLUE)
 		FX.status_badge(self,bar.position+Vector2(-11,3.5),mark,false)
 		FX.status_badge(self,bar.position+Vector2(bar_w+11,3.5),frost,true)
@@ -1469,8 +1474,10 @@ func draw_world() -> void:
 			var danger := ""
 			if e.wind>0.0 and e.style=="night_butcher": danger=Run.Night.LABEL.get(e.boss_mode,"")
 			elif e.wind>0.0 and e.style=="seeker_boss": danger = "Яростный удар" if Run.Mine.enraged(e) else "Замах"
+			elif e.wind>0.0 and miniature: danger = "Рывок" if e.style=="charge" else "Удар когтями"
 			elif e.wind>0.0: danger = "Шквал" if e.boss_mode=="volley" else "Прицел"
-			middle(Rect2(x-85,bar.position.y-25,170,23),e.name if danger=="" else danger,16,Run.Mine.TELL if e.style=="seeker_boss" else FX.ICE_CORE)
+			var name_color:Color=GOLD if miniature else (Run.Mine.TELL if e.style=="seeker_boss" else FX.ICE_CORE)
+			middle(Rect2(x-85,bar.position.y-25,170,23),e.name if danger=="" else danger,16,name_color)
 		elif EliteInk.shown(e):
 			middle(Rect2(x-92,bar.position.y-24,184,21),EliteInk.label(e),13,EliteInk.tone(e))
 		elif absf(e.x-model.p.x)<=235:

@@ -65,19 +65,24 @@ static func vitals(v) -> void:
 	counter(v,p+Vector2(63,7),"heart",m.hp,m.max_hp,CORAL)
 	counter(v,p+Vector2(149,7),"drop",m.mana,m.max_mana,CYAN)
 	var center:Vector2=(v.hud_left_offset()+v.hud_right_offset())*.5
-	var boss_bar:=false
-	if m.stage>=1:
-		for e in m.foes:
-			if not e.get("is_boss",false) or absf(float(e.x)-float(m.p.x))>540: continue
-			boss_bar=true
-			var br:=Rect2(Vector2(365,15)+center,Vector2(230,32))
-			panel(v,br)
-			v.ui_heading(Rect2(br.position+Vector2(3,0),br.size-Vector2(6,6)),"%s   %d" % [e.name,ceili(e.hp)],15,CREAM)
-			var full:=Rect2(br.position+Vector2(10,25),Vector2(210,3))
-			v.draw_rect(full,Color("#47525a"))
-			full.size.x*=clampf(float(e.hp)/maxf(1,e.max_hp),0,1)
-			v.draw_rect(full,CYAN if m.stage==2 else CORAL)
-			break
+	var boss:Dictionary={}
+	var best:=INF
+	for e in m.foes:
+		var distance:=absf(float(e.x)-float(m.p.x))
+		if not e.get("is_boss",false) or distance>540.0: continue
+		var priority := distance+(550.0 if e.get("mini_boss",false) else 0.0)
+		if priority<best:
+			boss=e
+			best=priority
+	var boss_bar:=not boss.is_empty()
+	if boss_bar:
+		var br:=Rect2(Vector2(365,15)+center,Vector2(230,32))
+		panel(v,br)
+		v.ui_heading(Rect2(br.position+Vector2(3,0),br.size-Vector2(6,6)),"%s   %d" % [boss.name,ceili(boss.hp)],15,CREAM)
+		var full:=Rect2(br.position+Vector2(10,25),Vector2(210,3))
+		v.draw_rect(full,Color("#47525a"))
+		full.size.x*=clampf(float(boss.hp)/maxf(1,boss.max_hp),0,1)
+		v.draw_rect(full,GOLD if boss.get("mini_boss",false) else (CYAN if m.stage==2 else CORAL))
 	var y:=52.0 if boss_bar else 19.0
 	if m.night_stun_left>0.0:
 		var r:=Rect2(Vector2(428,y)+center,Vector2(104,24))

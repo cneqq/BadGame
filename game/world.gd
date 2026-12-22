@@ -87,6 +87,10 @@ const SPECIES := [[0,1,2,3,4,2,1,0,3], [2,0,1,3,2,4,1,4,0], [1,2,0,4,2,3,1,4], [
 const ICE_BOSS_SPECIES := 5
 const NIGHT_BOSS_SPECIES := 6
 const CAVE_BOSS_SPECIES := 7
+const PLAINS_MINIBOSS_SPECIES := 8
+const CAVE_MINIBOSS_SPECIES := 9
+const EARLY_MINIBOSSES := [PLAINS_MINIBOSS_SPECIES,CAVE_MINIBOSS_SPECIES]
+const EARLY_EXTRA_SPECIES := [[1,3],[2,0]]
 
 var run_seed := 0
 var _stages: Array[Dictionary] = []
@@ -121,6 +125,9 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 		var mirror := rng.randi_range(0,1) != 0
 		_emit(s,room,x,mirror,stage)
 		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
+	# Extra optional encounters stay in seeded rooms. Nothing new can spawn
+	# in the authored arrival/ravine or in the clear shaft guardian court.
+	_add_early_optionals(s,stage)
 	# The shaft has a clear fighting floor before the guardian's portal.
 	# Keep the plains, previous seeded rooms and ordinary enemies unchanged.
 	if stage==1:
@@ -138,6 +145,42 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	_add_prop(s,"lantern",s.gate_x+73.0,FLOOR)
 	if stage==1: Cave.add_layout(s)
 	return s
+
+func _open_ground(s: Dictionary, room_order:Array, pad:float, spread:float) -> float:
+	for room_index: int in room_order:
+		var origin: float = s.chunks[room_index].origin
+		# Favor the center and thirds, sampling the full room between its ornaments.
+		var offsets: Array[float]=[315.0,155.0,480.0,236.0,405.0,95.0,565.0,355.0,255.0,445.0,128.0,515.0,195.0]
+		# Two-body rooms can fill up on the surface; the clear joins between
+		# plains rooms are a deterministic fallback for the smaller newcomers.
+		if pad<40.0:
+			if room_index>0: offsets.append(-49.0)
+			if room_index<s.chunks.size()-1: offsets.append(715.0)
+		for offset in offsets:
+			var x:=origin+offset
+			var body:=Rect2(x-pad,FLOOR-63.0,pad*2.0,63.0)
+			var blocked:=false
+			for r:Rect2 in s.rocks+s.scaffolds:
+				if r.intersects(body): blocked=true;break
+			if blocked: continue
+			for f: Array in s.enemies:
+				if absf(x-f[1])<spread and absf(FLOOR-f[2])<66.0: blocked=true;break
+			if not blocked: return x
+	return -1.0
+
+func _add_early_optionals(s: Dictionary, stage:int) -> void:
+	var elite_x:=_open_ground(s,[1,2,0,3],79.0,170.0)
+	var elite:Array=[]
+	if elite_x>0.0:
+		elite=[EARLY_MINIBOSSES[stage],elite_x,FLOOR,0.0,0.0]
+		s.enemies.append(elite)
+	for i in range(2):
+		var x:=_open_ground(s,[0,2,1,3] if i==0 else [3,1,2,0],32.0,108.0)
+		if x>0.0: s.enemies.append([EARLY_EXTRA_SPECIES[stage][i],x,FLOOR,0.0,0.0,true])
+	# Preserve the original encounter list prefix for progression/fixture compatibility.
+	if not elite.is_empty():
+		s.enemies.erase(elite)
+		s.enemies.append(elite)
 
 func _empty_stage() -> Dictionary:
 	return {"rocks":[], "scaffolds":[], "ladders":[], "enemies":[], "props":[],

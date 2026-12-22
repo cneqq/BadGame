@@ -101,7 +101,7 @@ func _initialize():
 		r.enter_stage()
 		var rows:Array=r.world.enemies(location)
 		for e in r.foes:
-			var base:Dictionary=Run.Mine.SPEC if e.style=="seeker_boss" else Run.STATS.NEUTRALS[rows[e.combat_id][0]]
+			var base:Dictionary=Run.Mine.SPEC if e.style=="seeker_boss" else (Run.Mini.SPECS[location] if e.mini_boss else Run.STATS.NEUTRALS[rows[e.combat_id][0]])
 			var hp0:float=base.hp*Run.FOE_HP_SCALE[location]
 			var low0:float=base.damage_min*Run.FOE_DAMAGE_SCALE[location]
 			var high0:float=base.damage_max*Run.FOE_DAMAGE_SCALE[location]

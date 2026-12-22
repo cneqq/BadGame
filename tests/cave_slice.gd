@@ -125,7 +125,7 @@ func art_and_topology(run) -> void:
 		ck(paired,"decor fixture missing the production light source")
 		fixtures+=1
 	ck(fixtures==6,"light reaches the cave floor, both decks and both slopes")
-	ck(run.foes.size()==10 and run.foes.back().style=="seeker_boss" and run.world.chunks(1).size()==4,"authored terrace preserves nine regulars and the one separate boss")
+	ck(run.foes.size()==13 and run.foes.back().style=="seeker_boss" and run.world.chunks(1).size()==4,"authored terrace preserves the original nine encounters, three optional extras, and one separate boss")
 
 func combat_clearance(view) -> void:
 	var run=view.model

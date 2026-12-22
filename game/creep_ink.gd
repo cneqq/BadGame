@@ -28,7 +28,7 @@ static func _painted(atlas:Texture2D)->bool:
 	return atlas.resource_path.begins_with("res://assets/creep_motion/")
 
 static func ground(e:Dictionary)->bool:
-	return not e.get("is_boss",false) and e.hover<=0.0 and PAINTED.has(e.sprite)
+	return (not e.get("is_boss",false) or e.get("mini_boss",false)) and e.hover<=0.0 and PAINTED.has(e.sprite)
 
 static func atlas_rect(sprite:String, h:float, frame:Vector2i, atlas:Texture2D, floor_contact:bool)->Rect2:
 	var s:=h/96.0

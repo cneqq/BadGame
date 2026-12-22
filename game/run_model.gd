@@ -8,6 +8,7 @@ const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const Night = preload("res://game/night_butcher.gd")
 const Mine = preload("res://game/mine_seeker.gd")
+const Mini = preload("res://game/optional_minibosses.gd")
 const Butcher = preload("res://game/butcher_player.gd")
 const Passives = preload("res://game/hero_passives.gd")
 const FLOOR := World.FLOOR
@@ -407,6 +408,7 @@ func enter_stage() -> void:
 		match spawn[0]:
 			World.NIGHT_BOSS_SPECIES: e = Night.SPEC.duplicate()
 			World.CAVE_BOSS_SPECIES: e = Mine.SPEC.duplicate()
+			World.PLAINS_MINIBOSS_SPECIES,World.CAVE_MINIBOSS_SPECIES: e = Mini.SPECS[stage].duplicate()
 			_: e = STATS.NEUTRALS[spawn[0]].duplicate()
 		e.x = float(spawn[1])
 		e.y = float(spawn[2])
@@ -415,7 +417,9 @@ func enter_stage() -> void:
 		e.gold = int(e.get("gold",9+spawn[0]*2))
 		e.xp *= STAGE_XP_MULTIPLIERS[stage]
 		e.chill = 0.0
-		e.is_boss = spawn[0] in [World.CAVE_BOSS_SPECIES,World.ICE_BOSS_SPECIES,World.NIGHT_BOSS_SPECIES]
+		e.mini_boss = spawn[0] in World.EARLY_MINIBOSSES
+		e.optional_spawn = e.mini_boss or (spawn.size()>5 and spawn[5]==true)
+		e.is_boss = e.mini_boss or spawn[0] in [World.CAVE_BOSS_SPECIES,World.ICE_BOSS_SPECIES,World.NIGHT_BOSS_SPECIES]
 		e.mist_life = 0.0
 		e.mist_tick = 0.0
 		e.boss_mode = "aim"
@@ -1166,7 +1170,10 @@ func update_foe(e: Dictionary, dt: float) -> void:
 		# Don't bounce back into combat while the target remains beyond the inner ring.
 		if p_home_gap < FOE_REENGAGE_RANGE: e.returning = false
 	var memory_allowed: bool = not too_far and not e.returning
-	if memory_allowed and absf(gap) <= e.range+105 and absf(p.y-e.y) <= 144 and (line or absf(p.y-e.y)<=62 or absf(gap)<=82.0):
+	# Optional additions form small local encounters, not a second pack
+	# pulled from the next room by ordinary fights. Being hit still aggroes.
+	var notice: float = minf(float(e.range)+105.0,125.0) if e.get("optional_spawn",false) else float(e.range)+105.0
+	if memory_allowed and absf(gap)<=notice and absf(p.y-e.y)<=144 and (line or absf(p.y-e.y)<=62 or absf(gap)<=82.0):
 		e.aggro_time = maxf(e.aggro_time,3.8)
 	e.alert = memory_allowed and e.aggro_time > 0.0
 	var dest: float = p.x if e.alert else e.home

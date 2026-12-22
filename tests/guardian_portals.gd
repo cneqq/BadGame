@@ -34,7 +34,7 @@ func layout()->void:
 				if foes[i][0] in [Run.World.CAVE_BOSS_SPECIES,Run.World.ICE_BOSS_SPECIES,Run.World.NIGHT_BOSS_SPECIES]: n+=1
 				if i<Run.World.SPECIES[st].size(): ck(foes[i][0]==Run.World.SPECIES[st][i],"Every optional enemy remains unchanged")
 			ck(n==(0 if st==0 else 1),"No plains boss; Seeker, Drow and Pudge are the only mandatory boss species")
-			ck(foes.size()==[9,10,9,7][st],"No ordinary entrants lost; one new shaft guardian")
+			ck(foes.size()==[12,13,9,7][st],"Optional encounters grow, but only the shaft adds a required guardian")
 			if st==1:
 				var guard:Array=foes.back()
 				ck(guard[0]==Run.World.CAVE_BOSS_SPECIES and guard[2]==w.floor_y_at(st,guard[1]),"Seeker stands on the shaft floor")
@@ -67,7 +67,7 @@ func routes(a)->void:
 		ck(r.hero==hero and r.shop.gold==Run.START_GOLD and not r.mine_boss_defeated and not r.boss_defeated and not r.final_boss_defeated,"Replay resets per-run state for each hero")
 		ck(r.buy("edge"),"Starting gold buys core damage")
 		tap(a,a.GUIDEBACK)
-		ck(r.stage==0 and r.foes.size()==9 and r.kills==0 and r.gate_open(),"The plains can be left without killing anyone")
+		ck(r.stage==0 and r.foes.size()==12 and r.kills==0 and r.gate_open(),"The plains can be left without killing anyone")
 		if hero==0:
 			var optional:Dictionary=r.foes[0]
 			var loot:int=r.shop.gold
@@ -85,7 +85,7 @@ func routes(a)->void:
 		var coins:int=r.shop.gold
 		var lv:int=r.level
 		ck(duel_seeker(r),"Every hero can defeat the actual Seeker with only the starter item")
-		ck(r.foes.size()==9 and r.shop.gold==coins+60 and r.level>lv and r.skill_ranks[0]>1 and r.skill_ranks[1]>1,"Only the boss was defeated; reward can fund the boss-only route")
+		ck(r.foes.size()==12 and r.shop.gold==coins+60 and r.level>lv and r.skill_ranks[0]>1 and r.skill_ranks[1]>1,"Only the boss was defeated; reward can fund the boss-only route")
 		enter_with_survivors(a,2)
 		ck(r.upgrade_item("edge") and r.buy("health_potion") and r.buy("mana_potion"),"Seeker purse pays for Tier II and two supplies")
 		tap(a,a.GUIDEBACK)

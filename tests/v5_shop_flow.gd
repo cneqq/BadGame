@@ -45,14 +45,14 @@ func exercise() -> void:
 	tap(view,view.item_rect(1).get_center())
 	check(r.shop.equipment==["edge"],"Cannot buy gear without the gold")
 	tap(view,view.GUIDEBACK.get_center())
-	check(r.state=="combat" and r.stage==0 and r.pending_stage==-1 and r.foes.size()==9 and view.overlay=="","Continue button spawns first level and keeps the item")
+	check(r.state=="combat" and r.stage==0 and r.pending_stage==-1 and r.foes.size()==12 and view.overlay=="","Continue button spawns first level and keeps the item")
 	r.shop.add_gold(80)
 	var money: int = r.shop.gold
 	key(view,KEY_B)
 	tap(view,Vector2(760,33)) # old combat shop region, now inert gold text
 	check(view.overlay=="" and not r.buy("heart") and r.shop.gold==money,"Combat rejects former shop controls and direct purchase")
 	r.p=Vector2(r.gate_x(),Run.FLOOR)
-	check(r.gate_open() and r.foes.size()==9 and r.state=="combat","Plains portal is usable with the optional encounters still alive")
+	check(r.gate_open() and r.foes.size()==12 and r.state=="combat","Plains portal is usable with the optional encounters still alive")
 	r.gain_xp(35)
 	var level: int = r.level
 	tap(view,view.GATE.get_center())
