@@ -11,6 +11,8 @@ const BLAST := 92.0
 const BLAST_FOE := 110.0
 const BLAST_HERO := 40.0
 const GEOMETRY_REACH := 112.0
+const LEVER_REACH := 56.0
+const LEVER_LEVEL := 9.0
 
 var per_stage: Dictionary = {}
 var objects: Array[Dictionary] = []
@@ -51,7 +53,22 @@ static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
 			var reward := 0 if kind==BARREL else (random.randi_range(7+3*tier,11+3*tier) if kind==CHEST else random.randi_range(2,4))
 			_add(result,kind,x,y,reward,tier if kind==CHEST else 0)
 			break
+	if stage==1: _attach_mine_cache(world,s,result)
 	return result
+
+static func _attach_mine_cache(world,s:Dictionary,result:Array[Dictionary]) -> void:
+	# Reuse the already rolled chest and its payout; this room never creates
+	# a second chest or advances the placement/reward RNG.
+	for room:Dictionary in s.chunks:
+		if room.id!=world.OptionalRoutes.MINE.id: continue
+		for obj in result:
+			if obj.kind!=CHEST: continue
+			obj.foot=_room_foot(world,room,world.OptionalRoutes.MINE_CACHE)
+			obj.cache={"lever":_room_foot(world,room,world.OptionalRoutes.MINE_LEVER),"opened_at":-1.0}
+			return
+
+static func _room_foot(world,room:Dictionary,local:Vector2) -> Vector2:
+	return Vector2(float(room.origin)+(world.MODULE_WIDTH-local.x if room.mirrored else local.x),world.FLOOR-local.y)
 
 static func _add(into: Array[Dictionary],kind: String,x: float,y: float,gold: int,tier: int) -> void:
 	into.append({"id":into.size(),"kind":kind,"foot":Vector2(x,y),"gold":gold,"tier":tier,"state":"ready","fuse":0.0,"motion_at":-1.0})
@@ -84,7 +101,7 @@ func enter(stage:int,spec: Array[Dictionary]) -> void:
 static func middle(obj:Dictionary) -> Vector2:
 	return obj.foot-Vector2(0,float(SIZES[obj.kind].y)*.55)
 
-func nearby_chest(r) -> Dictionary:
+func _nearby_chest(r) -> Dictionary:
 	if r.state!="combat" or r.night_controls_locked(): return {}
 	var chosen: Dictionary={}
 	var nearest:=INF
@@ -96,6 +113,37 @@ func nearby_chest(r) -> Dictionary:
 		if not r.clear_line(r.p-Vector2(0,30),middle(obj)): continue
 		nearest=sq; chosen=obj
 	return chosen
+
+static func locked(obj:Dictionary) -> bool:
+	return obj.has("cache") and float(obj.cache.opened_at)<0.0
+
+func nearby_chest(r) -> Dictionary:
+	var obj:=_nearby_chest(r)
+	return {} if locked(obj) else obj
+
+func near_locked_chest(r) -> bool:
+	return locked(_nearby_chest(r))
+
+func _nearby_lever(r) -> Dictionary:
+	if r.state!="combat" or r.night_controls_locked() or not r.grounded or r.climbing: return {}
+	for obj in objects:
+		if not locked(obj): continue
+		var lever:Vector2=obj.cache.lever
+		var delta:Vector2=lever-r.p
+		if absf(delta.x)>LEVER_REACH or absf(delta.y)>LEVER_LEVEL: continue
+		if r.clear_line(r.p-Vector2(0,30),lever-Vector2(0,20)): return obj
+	return {}
+
+func interaction(r) -> String:
+	if not _nearby_lever(r).is_empty(): return "lever"
+	return "chest" if not nearby_chest(r).is_empty() else ""
+
+func interact(r) -> bool:
+	var obj:=_nearby_lever(r)
+	if obj.is_empty(): return open_nearby(r)
+	obj.cache.opened_at=r.elapsed
+	r.audio_cue.emit("rung")
+	return true
 
 func open_nearby(r) -> bool:
 	var obj:=nearby_chest(r)

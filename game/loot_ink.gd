@@ -17,7 +17,14 @@ static func visible(x:float) -> bool: return x>=-Loot.BLAST and x<=960.0+Loot.BL
 static func objects(v) -> void:
 	for obj: Dictionary in v.model.loot.objects:
 		var pos: Vector2=obj.foot-Vector2(v.cam,0)
+		var cache:Dictionary=obj.get("cache",{})
+		var gate_age:float=-1.0
+		if not cache.is_empty():
+			var lever:Vector2=cache.lever-Vector2(v.cam,0)
+			if not Loot.locked(obj): gate_age=maxf(0.0,float(v.model.elapsed)-float(cache.opened_at))
+			if visible(lever.x): v.expansion_motion.play(v,"lever",lever,gate_age)
 		if not visible(pos.x): continue
+		if not cache.is_empty() and gate_age>=0.0: v.expansion_motion.play(v,"gate",pos,gate_age)
 		if obj.kind==Loot.BARREL and obj.state=="live":
 			var progress:=1.0-clampf(float(obj.fuse)/Loot.FUSE,0,1)
 			# Continuous glow, not a strobe. The always-visible arc carries time and radius.
@@ -27,6 +34,9 @@ static func objects(v) -> void:
 			# The real loot_gold event is the only coin burst; gallery samples
 			# still demonstrate chest + coins by default independently.
 			v.expansion_motion.play(v,clip(obj),pos,age(obj,v.model.elapsed),false)
+		if not cache.is_empty() and gate_age<0.0:
+			# The short grate belongs to the chest, not to the hallway geometry.
+			v.expansion_motion.play(v,"gate",pos,gate_age)
 
 static func warnings(v) -> void:
 	# Above ambient darkness, below the fighters and other combat tells.

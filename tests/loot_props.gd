@@ -44,6 +44,11 @@ func placement() -> void:
 				if stage==3 and obj.kind==Loot.CHEST:
 					var box: Rect2=Run.World.NightRoute.PIERS[1]
 					check(p==Vector2(box.get_center().x,box.position.y) and obj.tier==2,"epic chest is seated on upper route")
+				elif obj.has("cache"):
+					var supported:=false
+					for deck:Rect2 in w.scaffolds(stage):
+						if deck.has_point(p+Vector2.DOWN): supported=true;break
+					check(stage==1 and obj.tier==0 and supported and Loot.locked(obj),"mine cache reuses the ordinary chest, seated on its platform")
 				else:
 					check(is_equal_approx(p.y,w.floor_y_at(stage,p.x)),"object rests on actual floor")
 					if obj.kind==Loot.CHEST: check(obj.tier==(1 if stage==2 else 0),"chest tier tied to region")
@@ -52,7 +57,7 @@ func placement() -> void:
 					for bounds: Rect2 in w.rocks(stage)+w.scaffolds(stage)+w.ladders(stage):
 						check(not body.intersects(bounds),"loot cannot intersect platform or climb route")
 				for before: Vector2 in existing:
-					check(absf(before.x-p.x)>=Loot.GEOMETRY_REACH,"placed items do not overlap one another")
+					check(absf(before.x-p.x)>=Loot.GEOMETRY_REACH or absf(before.y-p.y)>65.0,"placed items do not overlap one another")
 				existing.append(p)
 			check(types.size()==3 and Loot.CHEST in types and Loot.CRATE in types and Loot.BARREL in types,"all three types in each stage, seed %d stage %d"%[seed_value,stage])
 			all.append(ops.duplicate(true))

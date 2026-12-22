@@ -8,8 +8,11 @@ const PLAINS := {"id":"hollow_oak",
 const MINE := {"id":"lift_gallery",
 	"rock":[],"deck":[[107,198,84],[241,302,159],[408,153,76]],
 	"rung":[[136,0,84],[270,84,159],[445,76,159],[530,0,76]],"foe":[[347,-1],[366,1]],
-	"prop":[["route_lift",386,0],["route_ore",594,0],["lantern",199,84],["lantern",486,159]]}
+	"prop":[["route_lift",386,0],["route_ore",594,0],["lantern",199,84],["lantern",469,159]]}
 const ROOMS := [PLAINS,MINE]
+# Local XY: X from the room origin, Y as height above the ground.
+const MINE_LEVER := Vector2(485,76)
+const MINE_CACHE := Vector2(502,159)
 
 # 1/3 of seeds per supported biome select one replacement in slot two or
 # three. Always consume the original room-order/mirror/gap stream separately.

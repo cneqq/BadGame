@@ -305,7 +305,7 @@ func _input(event: InputEvent) -> void:
 			KEY_DOWN, KEY_S: model.drop_one_level()
 			KEY_F:
 				if model.near_gate(): try_gate()
-				else: model.loot.open_nearby(model)
+				else: model.loot.interact(model)
 			KEY_Q, KEY_L: model.ability(0)
 			KEY_E, KEY_K: model.ability(1)
 			KEY_J: model.attack()
@@ -560,7 +560,7 @@ func back() -> void:
 func at(point: Vector2) -> String:
 	for name in HUD_ACTIONS:
 		if name == "gate" and not model.near_gate(): continue
-		if name == "loot" and (model.near_gate() or model.loot.nearby_chest(model).is_empty()): continue
+		if name == "loot" and (model.near_gate() or model.loot.interaction(model).is_empty()): continue
 		if hud_action_rect(name).has_point(point): return name
 	for i in range(Shop.CONSUMABLE_SLOTS):
 		if slot_rect(i).has_point(point): return "slot_%d" % i
@@ -834,7 +834,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		"mark": model.ability(1)
 		"pause": open_overlay("pause")
 		"gate": try_gate()
-		"loot": model.loot.open_nearby(model)
+		"loot": model.loot.interact(model)
 
 func txt(pos: Vector2,s: String,size: int,color: Color=LIGHT) -> void:
 	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
