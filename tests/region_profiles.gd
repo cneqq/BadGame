@@ -34,7 +34,9 @@ func _initialize() -> void:
 			2:
 				ck(low<=World.FLOOR-38.0 and high<=World.FLOOR+.01,"ice should rise over a crest rather than dip into another ravine")
 			3:
-				ck(is_equal_approx(low,World.FLOOR) and is_equal_approx(high,World.FLOOR),"night boss approach remains flat")
+				ck(is_equal_approx(low,World.FLOOR) and is_equal_approx(high,World.NightRoute.RAVINE),"night aqueduct has a traversable lower route")
+				for x in range(int(w.enemies(3).back()[1])-470,int(w.width(3)),8):
+					ck(is_equal_approx(w.floor_y_at(3,x),World.FLOOR),"night boss yard remains flat")
 	for failure in failures: push_error(failure)
-	print("Plains ravine, mine terraces, icy crest, flat night approach: %d failures." % failures.size())
+	print("Plains ravine, mine terraces, icy crest, night aqueduct and flat boss yard: %d failures." % failures.size())
 	quit(0 if failures.is_empty() else 1)

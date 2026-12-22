@@ -894,6 +894,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	v.x = axis*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 else 1.0)
 	v.y += 1040.0*dt
 	var old_x := p.x
+	var step_from:=p.y if stage==3 and grounded and v.y>=0.0 and not dropping_through else INF
 	p.x = clampf(p.x+v.x*dt,PLAYER_HALF,width()-PLAYER_HALF)
 	for r in rocks():
 		if p.y > r.position.y + 0.05 and p.y-PLAYER_HEIGHT < r.end.y-0.05:
@@ -926,6 +927,13 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		v.y = 0.0
 		grounded = true
 		dropping_through = false
+
+	if step_from!=INF:
+		var step_y:=World.NightRoute.walking_step(old_x,p.x,step_from)
+		if step_y!=INF:
+			p.y=step_y
+			v.y=0.0
+			grounded=true
 
 # Flying foes lower their hover when passing underneath a scaffold.
 # Positions for both collision and visuals use this clearance, not a ray launched in wood.

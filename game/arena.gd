@@ -8,6 +8,7 @@ const IceInk = preload("res://game/ice_slice_ink.gd")
 const REGION_INK := [ForestInk,CaveInk,IceInk]
 const CreepInk = preload("res://game/creep_ink.gd")
 const EliteInk = preload("res://game/elite_ink.gd")
+const NightInk := preload("res://game/night_route_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
 const PropContact = preload("res://game/prop_contact.gd")
@@ -1337,7 +1338,8 @@ func draw_world() -> void:
 	var ice: bool = model.stage==2
 	var night:bool=model.stage==3
 	var bg := "night_plain" if night else ("ice_bg" if ice else ("plain" if model.stage==0 else "cave"))
-	if tex.has(bg):
+	if night: NightInk.background(self,cam,model.width())
+	elif tex.has(bg):
 		# The far background traverses only a fraction of camera travel.
 		var drift := (cam/maxf(1.,model.width()-960))*112.0
 		draw_texture_rect(tex[bg],Rect2(-drift,0,1072,540),false)
@@ -1350,6 +1352,7 @@ func draw_world() -> void:
 	if pilot: pilot.distant(self,cam)
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
+	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props()
 	var floor_y: float = Run.FLOOR
@@ -1359,19 +1362,8 @@ func draw_world() -> void:
 		CaveInk.terrain(self,cam,model.width(),tex.get("cave_tile"),tex.get("underlay_cave"))
 	elif ice:
 		IceInk.terrain(self,cam,model.width(),tex.get("ice_floor"))
-	else:
-		draw_rect(Rect2(0,floor_y,960,540-floor_y),Color("#473a42"))
-		var underlay := "underlay_night" if night else ("underlay_cave" if model.stage>=1 else "underlay_plain")
-		if tex.has(underlay):
-			var first_x := -fposmod(cam,192.0)
-			for i in range(6):
-				draw_texture_rect(tex[underlay],Rect2(first_x+192.0*i,floor_y+32,192,88),false)
-		var tile := "night_grass" if night else ("grass" if model.stage==0 else "cave_tile")
-		for i in range(ceili(model.width()/64.0)):
-			var x := i*64.0-cam
-			if x < -64 or x > 960: continue
-			if tex.has(tile): draw_texture_rect(tex[tile],Rect2(x,floor_y,64,32),false)
-			else: draw_line(Vector2(x,floor_y),Vector2(x+64,floor_y),Color("#a1a970"),4)
+	elif night:
+		NightInk.terrain(self,cam,tex["night_grass"],tex["underlay_night"])
 	for r in model.rocks():
 		var rr: Rect2 = r
 		rr.position.x -= cam
@@ -1401,7 +1393,7 @@ func draw_world() -> void:
 	if pilot: pilot.decks(self,cam)
 	for r in model.scaffolds():
 		if model.stage==0 and r==Run.World.Forest.DECK: continue
-		if model.stage in [1,2] and layout_region.is_deck(r): continue
+		if model.stage in [1,2,3] and layout_region.is_deck(r): continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < 0 or rr.position.x > 960: continue

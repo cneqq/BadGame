@@ -27,7 +27,7 @@ func _initialize() -> void:
 		for issue in failures: push_error(issue)
 		quit(1)
 		return
-	print("Structural dressing: 128 seeds × 3 biomes, %s grounded/walkable-deck supports, %s typed and flame-anchored light sources. All 4 new SVGs rasterized." % [count_posts,count_sources])
+	print("Structural dressing: 128 seeds × 4 biomes, %s grounded/walkable-deck supports, %s typed and flame-anchored light sources. All 4 new SVGs rasterized." % [count_posts,count_sources])
 	quit(0)
 
 func supports(stage: int) -> void:
@@ -60,8 +60,8 @@ func supports(stage: int) -> void:
 				var brace: Rect2=route.support_rect(x)
 				check(x>d.position.x and x<d.end.x and is_equal_approx(brace.position.y,d.position.y+7.0)
 					and is_equal_approx(brace.end.y,world.floor_y_at(stage,x)+1.0),"ravine brace not seated on the slope")
-		elif not (stage in [1,2] and World.region_layout(stage).is_deck(d)):
-			# The two new pilots validate their authored footings in region-specific tests.
+		elif not (stage in [1,2,3] and World.region_layout(stage).is_deck(d)):
+			# Authored rock steps/decks and timber crossings validate their footings in the region-specific tests.
 			check(by_deck[d] >= 2,"insufficient posts under deck "+str(d))
 
 func lights(stage: int) -> void:

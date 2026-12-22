@@ -3,7 +3,8 @@ extends RefCounted
 const Forest := preload("res://game/forest_slice.gd")
 const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
-const REGION_LAYOUTS := [Forest,Cave,Ice]
+const NightRoute := preload("res://game/night_route.gd")
+const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
 const NAMES := ["Равнина", "Пещера", "Ледяная пещера", "Ночная равнина"]
 const MODULE_WIDTH := 660.0
@@ -222,8 +223,8 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 	_add_prop(s,"lantern",Ice.PILOT_LANTERN.x,Ice.PILOT_LANTERN.y)
 	return s
 
-# Three ruined camps then a long, flat moonlit stretch. Avoid elevated combat
-# props in the boss ring, so projectiles and the floor warnings stay legible.
+# Only the third room uses this seeded catalog. The first two are the
+# aqueduct and the camp; the boss ring remains flat and unobstructed.
 const NIGHT_ROOMS := [
 	{"id":"watchfire", "rock":[[230,72,35]], "deck":[[390,152,69]], "rung":[[417,0,69]],
 	"foe":[[115,-1],[468,0]], "prop":[["tower",97,0],["campfire",321,0],["crates",506,69]]},
@@ -242,7 +243,9 @@ func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
 	var order := _room_order(NIGHT_ROOMS.size(),rng)
 	var x := 390.0
 	for k in range(3):
-		_emit(s,NIGHT_ROOMS[order[k]],x,rng.randi_range(0,1)!=0,3)
+		var variant:=rng.randi_range(0,1)!=0
+		if k<2: NightRoute.add_room(s,k,variant)
+		else: _emit(s,NIGHT_ROOMS[order[k]],x,variant,3)
 		x += MODULE_WIDTH + rng.randi_range(90,145)
 	var boss_x := x+500.0
 	s.enemies.append([NIGHT_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
