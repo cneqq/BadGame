@@ -93,6 +93,10 @@ var prop_contact = PropContact.new()
 var soundscape = null
 var tex: Dictionary = {}
 var font: Font = preload("res://assets/fonts/Manrope_400Regular.ttf")
+var expansion_motion = preload("res://game/expansion_motion.gd").new()
+var purchase_age := 1.0
+var purchase_at := Vector2.ZERO
+var purchase_kind := "purchase"
 var clock := 0.0
 var cam := 0.0
 # Keep most of the view tied to the floor. Ordinary jumps never move the camera.
@@ -374,6 +378,7 @@ func update_home_visibility() -> void:
 
 func _process(dt: float) -> void:
 	passive_draft.advance(dt)
+	purchase_age = minf(1.0,purchase_age+dt)
 	outcome.track(model.state)
 	outcome.advance(dt)
 	update_home_visibility()
@@ -698,11 +703,17 @@ func preparation_input(point: Vector2) -> void:
 			if late_preparation() and shop_tab==0:
 				if model.shop.item_tier(item.id)>=model.equipment_tier_cap(): shop_note = "Уже улучшено: %s" % item.name
 				elif model.upgrade_item(item.id):
+					purchase_age=0.0
+					purchase_at=item_rect(i).get_center()-Vector2(0,22)
+					purchase_kind="upgrade"
 					_cue("purchase")
 					shop_note = "Улучшено: %s  %s" % [item.name,model.shop.tier_label(model.shop.item_tier(item.id))]
 				else: shop_note = "Не хватает золота для улучшения"
 			else:
 				if model.buy(item.id):
+					purchase_age=0.0
+					purchase_at=item_rect(i).get_center()-Vector2(0,22)
+					purchase_kind="purchase"
 					_cue("purchase")
 					shop_note = "Куплено: %s" % item.name
 				else: shop_note = "Покупка недоступна: проверь золото и слоты"
@@ -1303,6 +1314,7 @@ func ui_item_icon(id: String, p: Vector2, width: float=26.0) -> void:
 
 func draw_shop() -> void:
 	MenuInk.shop(self)
+	if purchase_age<.85: expansion_motion.play(self,purchase_kind,purchase_at,purchase_age)
 	if shop_exit_confirm:
 		draw_rect(Rect2(0,0,960,540),Color(.04,.06,.085,.88))
 		ui_face(Rect2(215,151,530,248),Color("#1c2a39"),GOLD,20)
@@ -1350,11 +1362,13 @@ func draw_world() -> void:
 	var pilot = REGION_INK[model.stage] if model.stage<REGION_INK.size() else null
 	var layout_region := Run.World.region_layout(model.stage)
 	if pilot: pilot.distant(self,cam)
+	expansion_motion.weather(self,model.stage,cam,model.elapsed)
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props()
+	expansion_motion.scenery(self,model.stage,cam,model.elapsed)
 	var floor_y: float = Run.FLOOR
 	if model.stage==0:
 		ForestInk.terrain(self,cam,model.width(),tex.get("grass"),tex.get("underlay_plain"))
@@ -1411,6 +1425,12 @@ func draw_world() -> void:
 	draw_set_transform(Vector2.ZERO)
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
+	var chest_pos:Vector2=Run.CHEST_SPOTS[model.stage]-Vector2(cam,0)
+	if chest_pos.x>=-65 and chest_pos.x<=1025:
+		var age:float=model.elapsed-model.chest_time if model.chest_time>=0 else -1.0
+		expansion_motion.play(self,Run.CHEST_KINDS[model.stage],chest_pos,age)
+		if age>=0 and age<1.0:
+			txt(chest_pos-Vector2(20,65+age*29),"+%d зол."%Run.CHEST_GOLD[model.stage],15,Color(GOLD,1-smoothstep(.6,1,age)))
 	for m in model.marks:
 		var center := Vector2(m.x-cam,m.y-6)
 		var progress := 1.0-FX.timer_part(float(m.timer),.28 if m.hit else Run.MARK_DELAY)
@@ -1430,6 +1450,7 @@ func draw_world() -> void:
 		var miniature: bool = e.get("mini_boss",false)
 		if miniature and frost<=0.0:
 			tint=tint*Color("#ffe0bd" if e.style=="charge" else "#e2d9bf")
+		expansion_motion.cast(self,Run.CreepActions.session(e),toe,cam)
 		if e.style=="night_butcher": NightPainter.area(self,e)
 		elif e.wind>0 and e.style=="seeker_boss": seeker_telegraph(e)
 		elif e.wind>0 and e.style=="archer_boss": boss_telegraph(e)
@@ -1537,6 +1558,8 @@ func draw_world() -> void:
 		actor_transform(Vector2.ZERO)
 	for fx in model.effects:
 		var origin: Vector2 = fx.pos-Vector2(cam,0)
+		if fx.kind=="xp": expansion_motion.reward(self,origin+Vector2(0,34),.76-float(fx.life))
+		if fx.kind=="hurt": expansion_motion.play(self,"hit",origin+Vector2(0,58),.46-float(fx.life))
 		if CreepCombatInk.effect(self,fx,origin): continue
 		if fx.kind=="mark_burst":
 			# Thin, brief ring distinguishes the passive from a second manual Mark.

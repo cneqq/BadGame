@@ -84,6 +84,20 @@ var climbing := false
 var ascent_rail := Rect2()
 var dropping_through := false
 var arrows: Array[Dictionary] = []
+# Anchored to the upper walkable deck of each authored entry.
+const CHEST_SPOTS := [Vector2(802,359),Vector2(784,313),Vector2(783,260),Vector2(702,348.6)]
+const CHEST_KINDS := ["chest","rare","rare","epic"]
+const CHEST_GOLD := [3,5,5,8]
+var chest_time := -1.0
+
+func update_chest() -> void:
+	if chest_time>=0 or not grounded or climbing or night_controls_locked(): return
+	var offset:Vector2=p-CHEST_SPOTS[stage]
+	if absf(offset.x)>31 or absf(offset.y)>4: return
+	chest_time=elapsed
+	shop.add_gold(CHEST_GOLD[stage])
+	audio_cue.emit("coin")
+
 var gate_flash := 0.0
 var p := Vector2(130,FLOOR)
 var v := Vector2.ZERO
@@ -366,6 +380,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	chest_time=-1.0
 	butcher.reset()
 	if stage==1: mine_boss_defeated=false
 	pending_stage = -1
@@ -723,6 +738,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	var planting := archer_plant > 0.0001
 	archer_plant = maxf(0.0,archer_plant-dt)
 	move(dt,0.0 if planting or night_controls_locked() else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	update_chest()
 	if archer_release > 0.0:
 		archer_release = maxf(0.0,archer_release-dt)
 		if archer_release <= 0.0001:
