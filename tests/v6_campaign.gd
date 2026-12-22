@@ -39,7 +39,9 @@ func use_supplies(r)->void:
 func engage(r,e:Dictionary)->void:
 	if not r.foes.has(e): return
 	place_at_open_encounter(r,e)
-	var max_ticks:=3300 if e.style=="night_butcher" else 1650
+	# Stage IV boss now has 25% more HP. Give that duel proportionate time
+	# while preserving the previous deadlines for every other encounter.
+	var max_ticks:=4125 if e.style=="night_butcher" else 1650
 	for i in range(max_ticks):
 		if not r.foes.has(e) or r.state!="combat": break
 		if i in [490,980]: place_at_open_encounter(r,e)
