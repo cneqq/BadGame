@@ -142,6 +142,8 @@ func test_generated_route(view,seed_value: int,which: int) -> void:
 
 func test_update() -> void:
 	var view = load("res://game/arena.tscn").instantiate()
+	# Keep this historical fixture on the original shop economy.
+	view.model=Run.new()
 	root.add_child(view)
 	view.soundscape.set_muted(true) # Audio is exercised by its own signal/playback tests.
 	await process_frame

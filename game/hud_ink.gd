@@ -116,6 +116,14 @@ static func fixed_controls(v) -> void:
 			v.ui_heading(badge,str(m.shop.stack_count(i)),11,CREAM)
 		else:
 			v.draw_line(r.get_center()-Vector2(4,0),r.get_center()+Vector2(4,0),Color("#546067"),1.3,true)
+	var active:Array=[]
+	if m.haste_left>0.0: active.append(["haste_potion",m.haste_left])
+	if m.guard_left>0.0: active.append(["guard_potion",m.guard_left])
+	for i in active.size():
+		var marker:=Rect2(Vector2(18+62*i,124)+v.hud_left_offset(),Vector2(58,26))
+		panel(v,marker)
+		v.ui_item_icon(active[i][0],marker.position+Vector2(15,13),20)
+		v.ui_heading(Rect2(marker.position+Vector2(24,0),Vector2(31,26)),"%d с"%ceili(active[i][1]),12,CREAM)
 	p=Vector2(127,81)+v.hud_left_offset()
 	v.draw_line(p-Vector2(5,0),p+Vector2(-5,31),Color("#595c5e"),1)
 	panel(v,Rect2(p,Vector2(97,33)))

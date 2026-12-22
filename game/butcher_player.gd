@@ -125,7 +125,7 @@ func tick_chain(r,dt:float) -> void:
 			chain.remaining=float(chain.remaining)-travel
 			if found!=null:
 				chain.pos=r.foe_center(found)
-				r.harm(found,r.butcher_hook_damage(power_rank))
+				r.harm(found,r.butcher_hook_damage(power_rank),true,"butcher_hook")
 				if r.passives.has("swift_chain"):
 					r.cooldowns[0]=maxf(0.0,r.cooldowns[0]-r.Passives.SWIFT_CHAIN_REFUND)
 				if found.hp<=0.0:

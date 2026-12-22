@@ -21,6 +21,8 @@ func screen(a,path:String)->void:
 	check(img!=null and not img.is_empty() and img.save_png(path)==OK,"render screenshot "+path)
 func exercise():
 	var a=load("res://game/arena.tscn").instantiate()
+	# Keep this historical fixture on the original shop economy.
+	a.model=Run.new()
 	root.add_child(a)
 	a.set_physics_process(false)
 	a.set_process(false)

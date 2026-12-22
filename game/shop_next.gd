@@ -158,6 +158,26 @@ func modifier(stat: String) -> float:
 ## Existing scalar stat callers add this amount to damage, HP, mana and speed.
 func bonus(stat: String) -> int: return roundi(modifier(stat))
 
+static func tier_label(tier: int) -> String:
+	return ["","I","II","III"][clampi(tier,0,MAX_TIER)]
+
+static func describe(data: Dictionary) -> String:
+	var out := PackedStringArray()
+	for key: String in data:
+		var value: float = data[key]
+		match key:
+			"damage": out.append("+%d к урону"%value)
+			"max_hp": out.append("+%d здоровья"%value)
+			"max_mana": out.append("+%d маны"%value)
+			"speed": out.append("+%d к скорости"%value)
+			"hp_regen_bonus": out.append("+%d%% к базовому восстановлению HP"%roundi(100.0*value))
+			"mana_regen_bonus": out.append("+%d%% к базовому восстановлению маны"%roundi(100.0*value))
+			"lifesteal": out.append("%d%% нанесённого урона лечит героя"%roundi(100.0*value))
+			"incoming_reduction": out.append("−%d%% получаемого урона"%roundi(100.0*value))
+			"ability_damage_to_mana": out.append("%d%% урона способностей возвращает ману"%roundi(100.0*value))
+			"dash": out.append("Два нажатия направления: рывок на 140. Откат 4 с")
+	return "; ".join(out)
+
 func stack_count(index: int) -> int:
 	return _counts[_consumables[index]] if index>=0 and index<_consumables.size() else 0
 

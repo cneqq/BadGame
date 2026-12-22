@@ -7,6 +7,7 @@ const CreepActions := preload("res://game/creep_behaviors.gd")
 const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
+const ShopNext = preload("res://game/shop_next.gd")
 const Night = preload("res://game/night_butcher.gd")
 const Mine = preload("res://game/mine_seeker.gd")
 const Mini = preload("res://game/optional_minibosses.gd")
@@ -73,8 +74,18 @@ func butcher_hook_damage(rank:int) -> float: return (96.0+26.0*rank_steps(rank))
 func butcher_cleave_damage(rank:int) -> float: return (145.0+38.0*rank_steps(rank))*(Passives.MEAT_CLEAVE_MULT if passives.has("meat_cleave") else 1.0)
 
 var world = World.new()
+var next_shop := false
 var shop = Shop.new()
 var loot = World.LootProps.new()
+var haste_left:=0.0
+var guard_left:=0.0
+var haste_scale:=0.0
+var guard_scale:=0.0
+var last_supply_effect:=""
+func _init(enable_new_shop: bool=false) -> void:
+	next_shop=enable_new_shop
+	if next_shop: shop=ShopNext.new()
+
 var state := "menu"
 var stage := 0
 var pending_stage := -1
@@ -176,8 +187,8 @@ func mark_direct_damage(rank: int) -> float: return MARK_DAMAGE+MARK_RANK_DAMAGE
 func frost_root_duration(rank: int) -> float: return FROST_ROOT+FROST_ROOT_PER_RANK*rank_steps(rank)+(Passives.DEEP_FREEZE_TIME if passives.has("deep_freeze") else 0.0)
 func frost_damage(rank: int) -> float: return FROST_DAMAGE+FROST_RANK_DAMAGE*rank_steps(rank)
 func volley_damage(rank: int) -> float: return (VOLLEY_DAMAGE+VOLLEY_RANK_DAMAGE*rank_steps(rank))*(Passives.VOLLEY_MULT if passives.has("sharp_volley") else 1.0)
-func hp_regen() -> float: return stats().hp_regen
-func mana_regen() -> float: return stats().mana_regen+(Passives.COLD_FOCUS_REGEN if passives.has("cold_focus") else 0.0)
+func hp_regen() -> float: return stats().hp_regen*(1.0+gear_modifier("hp_regen_bonus"))
+func mana_regen() -> float: return stats().mana_regen*(1.0+gear_modifier("mana_regen_bonus"))+(Passives.COLD_FOCUS_REGEN if passives.has("cold_focus") else 0.0)
 func width() -> float: return world.width(stage)
 func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
 func rocks() -> Array: return world.rocks(stage)
@@ -260,7 +271,7 @@ func active_passive_info() -> Array[Dictionary]:
 
 func buy(id: String) -> bool:
 	if state != "preparing" or pending_stage < 0 or has_passive_draft(): return false
-	if pending_stage >= 2 and not shop.is_consumable(id): return false
+	if not next_shop and pending_stage >= 2 and not shop.is_consumable(id): return false
 	if not shop.buy(id): return false
 	refresh_equipped_caps()
 	return true
@@ -272,11 +283,23 @@ func equipment_tier_cap() -> int:
 		3: return Shop.MAX_TIER
 		_: return 1
 
-func can_upgrade_item(id: String) -> bool:
-	return not has_passive_draft() and shop.can_upgrade(id,equipment_tier_cap())
+func gear_modifier(stat: String) -> float:
+	return shop.modifier(stat) if next_shop else 0.0
 
-func upgrade_item(id: String,expected_tier: int=0) -> bool:
-	if has_passive_draft() or not shop.upgrade(id,equipment_tier_cap(),expected_tier): return false
+func basic_attack_rate() -> float: return 1.0+(haste_scale if haste_left>0.0 else 0.0)
+
+func branch_released(id: String,branch: String) -> bool:
+	return not (id=="boots" and branch==ShopNext.ALTERNATE)
+
+func can_upgrade_item(id: String, branch: String=ShopNext.STANDARD) -> bool:
+	if state!="preparing" or has_passive_draft() or not branch_released(id,branch): return false
+	if next_shop: return shop.can_upgrade(id,equipment_tier_cap(),0,branch)
+	return branch==ShopNext.STANDARD and shop.can_upgrade(id,equipment_tier_cap())
+
+func upgrade_item(id: String,expected_tier: int=0,branch: String=ShopNext.STANDARD) -> bool:
+	if not can_upgrade_item(id,branch): return false
+	var ok: bool = shop.upgrade(id,equipment_tier_cap(),expected_tier,branch) if next_shop else shop.upgrade(id,equipment_tier_cap(),expected_tier)
+	if not ok: return false
 	refresh_equipped_caps()
 	return true
 
@@ -285,19 +308,37 @@ func refresh_equipped_caps() -> void:
 	var cap_mana := max_mana
 	max_hp = stats().hp + shop.bonus("max_hp")
 	max_mana = stats().mana + shop.bonus("max_mana")
-	hp = minf(max_hp,hp+max_hp-cap_hp)
-	mana = minf(max_mana,mana+max_mana-cap_mana)
+	hp = minf(max_hp,hp+maxf(0.0,max_hp-cap_hp))
+	mana = minf(max_mana,mana+maxf(0.0,max_mana-cap_mana))
 
 func use_item(slot: int) -> Vector2i:
+	last_supply_effect=""
 	if state != "combat" or night_controls_locked(): return Vector2i.ZERO
-	var effect: Vector2i = shop.use(slot,maxi(0,ceili(max_hp-hp)),maxi(0,ceili(max_mana-mana)))
+	var hp_missing:=maxi(0,ceili(max_hp-hp))
+	var mana_missing:=maxi(0,ceili(max_mana-mana))
+	var effect := Vector2i.ZERO
+	if next_shop:
+		if slot<0 or slot>=shop.consumables.size(): return effect
+		var id: String=shop.consumables[slot]
+		var accepted:=not ((id=="haste_potion" and haste_left>0.0) or (id=="guard_potion" and guard_left>0.0))
+		var receipt: Dictionary=shop.consume(slot,hp_missing,mana_missing,accepted)
+		if receipt.is_empty(): return effect
+		effect=Vector2i(receipt.hp,receipt.mana)
+		last_supply_effect=receipt.effect
+		if receipt.effect=="attack_speed":
+			haste_left=receipt.seconds
+			haste_scale=receipt.amount
+		elif receipt.effect=="incoming_reduction":
+			guard_left=receipt.seconds
+			guard_scale=receipt.amount
+	else: effect=shop.use(slot,hp_missing,mana_missing)
 	if effect.x > 0:
 		hp = minf(max_hp,hp+effect.x)
 		effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":effect.x})
 	if effect.y > 0:
 		mana = minf(max_mana,mana+effect.y)
 		effects.append({"pos":p-Vector2(0,112 if effect.x > 0 else 84),"kind":"mana","life":0.76,"amount":effect.y})
-	if effect!=Vector2i.ZERO: audio_cue.emit("drink")
+	if effect!=Vector2i.ZERO or not last_supply_effect.is_empty(): audio_cue.emit("drink")
 	return effect
 
 # Direct start remains available for deterministic combat/terrain fixtures.
@@ -333,7 +374,12 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	hero = clampi(which,0,STATS.HEROES.size()-1)
 	butcher.reset()
 	visual_basic_variant = -1
-	shop = Shop.new()
+	shop = ShopNext.new() if next_shop else Shop.new()
+	haste_left=0.0
+	guard_left=0.0
+	haste_scale=0.0
+	guard_scale=0.0
+	last_supply_effect=""
 	loot.reset()
 	stage = 0
 	mine_boss_defeated = false
@@ -529,7 +575,13 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	if e.hp <= 0.0 or amount <= 0.0 or state != "combat": return
 	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
 	var dealt: float = EliteCreeps.incoming(e,elapsed,amount * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0))
-	e.hp = maxf(0.0, e.hp-dealt)
+	var before: float=e.hp
+	e.hp = maxf(0.0, before-dealt)
+	var real_loss:=before-float(e.hp)
+	if not e.get("elite_add",false) and (shot_kind=="attack" or shot_kind=="") and real_loss>0.0:
+		hp=minf(max_hp,hp+real_loss*gear_modifier("lifesteal"))
+	if not e.get("elite_add",false) and shot_kind in ["frost","volley","blood_mark","butcher_hook","butcher_cleave"] and real_loss>0.0:
+		mana=minf(max_mana,mana+real_loss*gear_modifier("ability_damage_to_mana"))
 	# Only harm() represents a hit by the player. A removed/despawned creep is not a kill heal.
 	if e.hp <= 0.0:
 		e.slain_by_hero=shot_kind!="loot_blast"
@@ -550,6 +602,7 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 func take_hit(e: Dictionary) -> void:
 	if immunity > 0 or state != "combat": return
 	var damage := EliteCreeps.outgoing(e,rng.randf_range(e.damage_min,e.damage_max))*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
+	damage *= (1.0-gear_modifier("incoming_reduction"))*(1.0-guard_scale if guard_left>0.0 else 1.0)
 	var before := hp
 	hp = maxf(0.0,hp-damage)
 	elites.after_hit(self,e,before-hp)
@@ -621,16 +674,16 @@ func attack() -> void:
 	if state != "combat" or night_controls_locked() or hit_cd > 0.0 or archer_release > 0.0: return
 	if hero == 2:
 		if not butcher.action.is_empty(): return
-		hit_cd=.66
+		hit_cd=.66/basic_attack_rate()
 		butcher.begin(self,"attack")
 		return
 	visual_basic_variant = (visual_basic_variant+1)%3
 	if hero == 1:
 		attack_anim = 0.16
-		hit_cd = 0.57
+		hit_cd = 0.57/basic_attack_rate()
 		archer_shot([Vector3(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"),0.0,0.0)])
 		return
-	var recovery_mult: float = passives.hunter_swing_recovery(hp,max_hp)
+	var recovery_mult: float = passives.hunter_swing_recovery(hp,max_hp)/basic_attack_rate()
 	show_attack((.28 if fury>0 else .40)*recovery_mult)
 	audio_cue.emit("swing")
 	attack_anim = 0.17*recovery_mult
@@ -724,7 +777,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		e.rooted = maxf(0.0,e.rooted-dt)
 	mana = minf(max_mana,mana+mana_regen()*dt)
 	hp = minf(max_hp,hp+hp_regen()*dt)
-	for prop in ["fury","hit_cd","attack_anim","immunity","slow","mana_flash","gate_flash"]:
+	for prop in ["fury","hit_cd","attack_anim","immunity","slow","mana_flash","gate_flash","haste_left","guard_left"]:
 		set(prop,maxf(0.0,get(prop)-dt))
 	for i in range(cooldowns.size()): cooldowns[i] = maxf(0.0,cooldowns[i]-dt)
 	var planting := archer_plant > 0.0001
@@ -792,7 +845,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				for e in foes:
 					if e.hp > 0 and absf(e.x-m.x) <= m.radius and absf(e.y-m.y) <= 95.0 and clear_line(Vector2(m.x,m.y-29),foe_center(e)):
 						# Landing a second mark refreshes the window, never boosts its own damage.
-						harm(e,m.damage,false)
+						harm(e,m.damage,false,"blood_mark")
 						if e.hp > 0.0:
 							e.marked = maxf(e.marked,m.duration)
 							e.mark_total = e.marked

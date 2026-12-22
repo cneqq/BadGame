@@ -70,6 +70,8 @@ func climb(view) -> void:
 
 func lower_fight(view) -> void:
 	var run=view.model
+	# This fixture measures ground occlusion, not intercepted shots from random loot.
+	run.loot.objects.clear()
 	var foe: Dictionary=run.foes[0]
 	run.foes.assign([foe])
 	foe.x=785.0

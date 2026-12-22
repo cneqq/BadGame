@@ -32,6 +32,8 @@ const Preferences = preload("res://game/ui_prefs.gd")
 const ControlSkins = preload("res://game/control_skins.gd")
 const GUIDE := Rect2(337,364,286,65)
 const MenuInk = preload("res://game/menu_ink.gd")
+const ShopNext = preload("res://game/shop_next.gd")
+const ShopTree = preload("res://game/shop_tree_ink.gd")
 const OutcomeInk = preload("res://game/outcome_ink.gd")
 const DraftInk = preload("res://game/passive_draft_ink.gd")
 const SHOP_TABS := [Rect2(32,87,135,48),Rect2(177,87,136,48)]
@@ -77,6 +79,8 @@ var shop_note := ""
 var shop_exit_confirm := false
 var shop_tab := 0
 var shop_page := 0
+var shop_preview_id := ""
+var shop_art_cache: Dictionary[String,Texture2D] = {}
 var use_note := ""
 var use_note_time := 0.0
 var hero_focus := 0
@@ -84,7 +88,7 @@ var hero_unlocks = Unlocks.new()
 var hero_unlocked_notice := false
 var newest_unlock := -1
 var guide_focus := 0
-var model = Run.new()
+var model = Run.new(true)
 # Compatibility for shared back/start routes: the main, guide, settings and audio
 # screens keep their original Back target; only the shop moves its start button.
 var GUIDEBACK:Rect2:
@@ -257,6 +261,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if model.state == "preparing":
 			if passive_draft_active(): passive_draft_key(event.keycode,event.shift_pressed)
+			elif not shop_preview_id.is_empty() and event.keycode in [KEY_ENTER,KEY_KP_ENTER]: shop_preview_id=""
 			elif event.keycode == KEY_ENTER and not shop_exit_confirm: start_prepared()
 			return
 		if overlay == "heroes":
@@ -421,6 +426,7 @@ func outcome_action(action: int) -> void:
 	update_home_visibility()
 
 func start_prepared() -> void:
+	if not shop_preview_id.is_empty(): return
 	if passive_draft_active() or passive_draft.shop_lock>0.0: return
 	if not model.begin_prepared_stage(): return
 	_cue("tap")
@@ -497,6 +503,7 @@ func open_shop() -> void:
 	shop_note = ""
 	shop_tab = 0
 	shop_page = 0
+	shop_preview_id=""
 	open_overlay("shop")
 
 func open_overlay(which: String) -> void:
@@ -526,7 +533,8 @@ func back() -> void:
 	elif passive_draft_active():
 		passive_draft_action(DraftInk.RESUME if shop_exit_confirm else DraftInk.PAUSE)
 	elif model.state == "preparing":
-		if passive_draft.shop_lock<=0.0: leave_preparation()
+		if not shop_preview_id.is_empty(): shop_preview_id=""
+		elif passive_draft.shop_lock<=0.0: leave_preparation()
 	elif overlay=="audio":
 		save_audio_drag()
 		open_overlay("settings")
@@ -632,6 +640,7 @@ func late_preparation() -> bool:
 	return model.state=="preparing" and model.pending_stage>=2
 
 func page_items() -> Array[Dictionary]:
+	if model.next_shop: return ShopNext.stock("passive" if shop_tab==0 else "consumable")
 	var result: Array[Dictionary] = []
 	if late_preparation() and shop_tab==0:
 		for id in model.shop.equipment:
@@ -664,7 +673,9 @@ func use_slot(i: int) -> void:
 	if model.state!="combat": return
 	if i<0 or i>=model.shop.consumables.size(): return
 	var gained: Vector2i = model.use_item(i)
-	if gained == Vector2i.ZERO: use_note = "Восстанавливать нечего"
+	if model.last_supply_effect=="attack_speed": use_note = "Ярость · 10 с"
+	elif model.last_supply_effect=="incoming_reduction": use_note = "Защита · 8 с"
+	elif gained == Vector2i.ZERO: use_note = "Предмет сейчас не нужен"
 	else:
 		var parts := PackedStringArray()
 		if gained.x > 0: parts.append("+%d HP" % gained.x)
@@ -673,6 +684,9 @@ func use_slot(i: int) -> void:
 	use_note_time = 1.75
 
 func preparation_input(point: Vector2) -> void:
+	if not shop_preview_id.is_empty():
+		shop_tree_input(point)
+		return
 	if shop_exit_confirm:
 		if SHOP_EXIT_STAY.has_point(point): shop_exit_confirm = false
 		elif SHOP_EXIT_QUIT.has_point(point): menu()
@@ -697,9 +711,13 @@ func preparation_input(point: Vector2) -> void:
 		return
 	var items := page_items()
 	for i in range(mini(3,items.size()-shop_page*3)):
+		var item: Dictionary = items[shop_page*3+i]
+		if model.next_shop and item.kind=="passive" and Rect2(34+210*i,147,200,265).has_point(point):
+			if not item_rect(i).has_point(point) or model.shop.item_tier(item.id)>0:
+				shop_preview_id=item.id
+				return
 		if item_rect(i).has_point(point):
-			var item: Dictionary = items[shop_page*3+i]
-			if late_preparation() and shop_tab==0:
+			if not model.next_shop and late_preparation() and shop_tab==0:
 				if model.shop.item_tier(item.id)>=model.equipment_tier_cap(): shop_note = "Уже улучшено: %s" % item.name
 				elif model.upgrade_item(item.id):
 					_cue("purchase")
@@ -711,6 +729,19 @@ func preparation_input(point: Vector2) -> void:
 					shop_note = "Куплено: %s" % item.name
 				else: shop_note = "Покупка недоступна: проверь золото и слоты"
 			return
+
+func shop_tree_input(point:Vector2) -> void:
+	if ShopTree.CLOSE.has_point(point) or ShopTree.BACK.has_point(point):
+		shop_preview_id=""
+		return
+	for i in range(1,4):
+		if not ShopTree.action_rect(i).has_point(point): continue
+		var branch:=ShopNext.ALTERNATE if i==3 else ShopNext.STANDARD
+		var expected:=mini(2,i)
+		if model.upgrade_item(shop_preview_id,expected,branch):
+			shop_note="Куплено: "+str(model.shop.item_name(shop_preview_id))
+			_cue("purchase")
+		return
 
 func pointer_down(id: int, point: Vector2) -> void:
 	if passive_draft_active():
@@ -1271,7 +1302,21 @@ func draw_guide() -> void:
 	middle(Rect2(56,423,848,23),"Отойди подальше от вражеской стоянки, чтобы прервать погоню.",15,MUTED)
 	btn(GUIDEBACK,"Назад")
 
+func draw_shop_asset(path: String,p:Vector2,width: float) -> bool:
+	if path.is_empty(): return false
+	if not shop_art_cache.has(path):
+		shop_art_cache[path]=load(path) as Texture2D if ResourceLoader.exists(path) else null
+	var art:=shop_art_cache[path]
+	if art==null: return false
+	var size:=art.get_size()*width/maxf(art.get_width(),art.get_height())
+	draw_texture_rect(art,Rect2(p-size*.5,size),false)
+	return true
+
 func ui_item_icon(id: String, p: Vector2, width: float=26.0) -> void:
+	if model.next_shop:
+		var tier: int=maxi(1,model.shop.item_tier(id))
+		var branch: String=model.shop.item_branch(id)
+		if draw_shop_asset(ShopNext.icon_path(id,tier,ShopNext.STANDARD if branch.is_empty() else branch),p,width): return
 	var icon_id := "item_"+id
 	if tex.has(icon_id):
 		draw_texture_rect(tex[icon_id],Rect2(p-Vector2.ONE*width*.5,Vector2.ONE*width),false)
@@ -1308,6 +1353,7 @@ func ui_item_icon(id: String, p: Vector2, width: float=26.0) -> void:
 
 func draw_shop() -> void:
 	MenuInk.shop(self)
+	if not shop_preview_id.is_empty(): ShopTree.paint(self,shop_preview_id)
 	if shop_exit_confirm:
 		draw_rect(Rect2(0,0,960,540),Color(.04,.06,.085,.88))
 		ui_face(Rect2(215,151,530,248),Color("#1c2a39"),GOLD,20)

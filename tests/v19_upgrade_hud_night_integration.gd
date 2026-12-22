@@ -1,4 +1,5 @@
 extends SceneTree
+const Run=preload("res://game/run_model.gd")
 # Integrated touch flow: menu -> tier purchases -> HUD talents -> final boss.
 const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const STEP := 1.0/60.0
@@ -36,6 +37,8 @@ func stage_shop(a, which: int) -> void:
 
 func _exercise() -> void:
 	var a = load("res://game/arena.tscn").instantiate()
+	# This historical fixture asserts the original shop prices and restrictions.
+	a.model=Run.new()
 	root.add_child(a)
 	a.set_physics_process(false)
 	a.soundscape.set_muted(true)

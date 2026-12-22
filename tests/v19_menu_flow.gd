@@ -53,6 +53,8 @@ func gate() -> void:
 
 func exercise() -> void:
 	a=load("res://game/arena.tscn").instantiate()
+	# Keep this historical fixture on the original shop economy.
+	a.model=Run.new()
 	root.add_child(a)
 	a.soundscape.set_muted(true)
 	a.set_physics_process(false)

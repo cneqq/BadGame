@@ -1,4 +1,5 @@
 extends SceneTree
+const Run=preload("res://game/run_model.gd")
 # Real input dispatch through the normal entry; headless CanvasItem draw, not device pixels.
 const Prefs = preload("res://game/ui_prefs.gd")
 var checks := 0
@@ -43,6 +44,8 @@ func paint(view) -> void:
 
 func exercise() -> void:
 	var view=load("res://game/arena.tscn").instantiate()
+	# Keep this historical fixture on the original shop economy.
+	view.model=Run.new()
 	root.add_child(view)
 	view.set_physics_process(false)
 	view.draw.connect(func(): draws+=1)

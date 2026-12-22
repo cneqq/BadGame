@@ -169,6 +169,8 @@ func _exercise()->void:
 	death()
 	seeker_attacks()
 	var a=load("res://game/arena.tscn").instantiate()
+	# This historical fixture asserts the original shop prices and restrictions.
+	a.model=Run.new()
 	root.add_child(a)
 	a.set_physics_process(false)
 	a.soundscape.set_muted(true)

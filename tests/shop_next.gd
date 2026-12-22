@@ -102,8 +102,8 @@ func _exercise() -> void:
 	for id: String in POINTS:
 		for branch: String in [Next.STANDARD,Next.ALTERNATE]: gear_ladder(id,branch)
 	bag()
-	# Exercise the real front door and real run gold, then compare the prototype
-	# without replacing the production stock rendered by the arena.
+	# Exercise the real front door and real run gold, then independently compare
+	# affordability in a separate shop instance receiving the same winnings.
 	var a=load("res://game/arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_physics_process(false)

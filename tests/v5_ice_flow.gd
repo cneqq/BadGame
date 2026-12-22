@@ -29,6 +29,8 @@ func go_to_gate(view) -> void:
 
 func exercise() -> void:
 	var view = load("res://game/arena.tscn").instantiate()
+	# This historical fixture asserts the original shop prices and restrictions.
+	view.model=Run.new()
 	root.add_child(view)
 	view.soundscape.set_muted(true) # Audio is exercised by its own signal/playback tests.
 	view.set_physics_process(false)
