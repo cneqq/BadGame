@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="76" viewBox="0 0 88 76">
+<defs><radialGradient id="shine"><stop stop-color="#8ef0fa" stop-opacity=".42"/><stop offset="1" stop-color="#89eafa" stop-opacity="0"/></radialGradient><linearGradient id="crystal" x2="0%" y2="100%"><stop stop-color="#d8fbff"/><stop offset="1" stop-color="#578eb8"/></linearGradient></defs>
+<ellipse cx="45" cy="46" rx="42" ry="30" fill="url(#shine)"/>
+<path fill="#234862" d="m0 74 10-12 25-5 15 5 14-4 16 9 8 9H0Z"/>
+<path fill="url(#crystal)" d="m14 65-4-35 8-11 12 7 10 39Zm19-3 1-47L48 1l13 17 2 42-10 13-12-1Zm27 4 4-32 14-13 4 19-9 26-7 6Z"/>
+<path fill="#72bad6" d="M18 19 22 47l-8 18 15 1 5-18-4-22ZM48 1l-1 36-6 35 12 1 10-13-2-42ZM78 21l-9 30-5 19 9-4 9-26Z"/>
+<path fill="none" stroke="#e4fdff" stroke-width="1" opacity=".9" d="m13 29 10 3 7-5m6-11 11 7 13-5m5 17 8 5 7-3m-31-30-1 15"/>
+</svg>

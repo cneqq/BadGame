@@ -1,17 +1,83 @@
 extends RefCounted
 
+signal audio_cue(id: String)
+
 const STATS = preload("res://game/stats.gd")
-const FLOOR := 421.0
-const WIDTH := 2280.0
-# Physical bounds for the rocks, not just decoration.
-const ROCKS := [Rect2(282,374,102,47), Rect2(634,353,125,68), Rect2(1056,368,113,53), Rect2(1461,345,133,76), Rect2(1864,371,109,50)]
-const SKILLS := ["Азарт","Кровавая метка"]
-const MANA_COST := [30.0,65.0]
-const XP_STEP := [30,50,64]
+const World = preload("res://game/world.gd")
+const Shop = preload("res://game/shop.gd")
+const Night = preload("res://game/night_butcher.gd")
+const Butcher = preload("res://game/butcher_player.gd")
+const FLOOR := World.FLOOR
+const MARK_DAMAGE := 178.0
+const MARK_RANK_DAMAGE := 36.0
+const MARK_DELAY := 0.42
+const MARK_RADIUS := 150.0
+const MARK_BONUS := 0.25
+const MARK_RANK_BONUS := 0.05
+const MARK_DURATION := 4.0
+const MARK_RANK_DURATION := 0.35
+const FURY_DAMAGE := 1.18
+const FURY_RANK_BONUS := 0.08
+const FURY_DURATION := 3.5
+const FURY_RANK_DURATION := 0.7
+const FROST_DAMAGE := 110.0
+const FROST_RANK_DAMAGE := 26.0
+const FROST_ROOT := 1.2
+const FROST_ROOT_PER_RANK := 0.25
+const FROST_SEARCH_RADIUS := 465.0
+const FROST_SEARCH_HEIGHT := 150.0
+const FROST_TURN_SPEED := 3.8
+const FROST_TURN_LIMIT := 0.78
+const VOLLEY_DAMAGE := 63.0
+const VOLLEY_RANK_DAMAGE := 23.0
+const ARCHER_DRAW := 0.09
+const ARCHER_PLANT := 0.16
+const START_GOLD := 20
+const MAX_SKILL_RANK := 6
+# One point per level. Ten upgrades fill both six-rank skill paths.
+const XP_STEP := [30,50,64,100,140,200,200,210,220,230]
+const STAGE_XP_MULTIPLIERS := [1,1,2,2]
+const FOE_HP_SCALE := [1.23,1.50,1.57,1.62]
+const FOE_DAMAGE_SCALE := [1.35,1.72,1.81,1.84]
+const FOE_SPEED_SCALE := [1.14,1.24,1.26,1.27]
+const FOE_RECOVERY_SCALE := [0.87,0.82,0.80,0.80]
+const REGULAR_FOE_HP_BUMP := 1.05
+const REGULAR_FOE_DAMAGE_BUMP := 1.04
+const FOE_STAGGER := 0.18
+const FOE_MEMORY_ON_HIT := 9.0
+const FOE_ALERT_RANGE := 880.0
+const FOE_LEASH := 940.0
+const FOE_RETURN_TRIGGER := 925.0
+const FOE_REENGAGE_RANGE := 575.0
+const PLAYER_JUMP_SPEED := 422.0
+const REGULAR_FOE_BODY_SCALE := 0.92
+const PLAYER_SPEEDS := [260.0,228.0,205.0]
 const PLAYER_HALF := 19.0
 const PLAYER_HEIGHT := 55.0
 
+var butcher = Butcher.new()
+var butcher_chain: Dictionary:
+	get: return butcher.chain
+
+func butcher_hook_frame() -> int: return butcher.hook_frame()
+func butcher_hook_hand() -> Vector2: return butcher.hand(self)
+func butcher_hook_damage(rank:int) -> float: return 96.0+26.0*rank_steps(rank)
+func butcher_cleave_damage(rank:int) -> float: return 145.0+38.0*rank_steps(rank)
+
+var world = World.new()
+var shop = Shop.new()
 var state := "menu"
+var stage := 0
+var pending_stage := -1
+var boss_defeated := false # Actual Drow defeat in this run.
+var final_boss_defeated := false
+var hero := 0
+var climbing := false
+# Touch: jump at a ladder footing commits to this rail only. Never latch on a walk-by.
+var ascent_rail := Rect2()
+var dropping_through := false
+var arrows: Array[Dictionary] = []
+var gate_flash := 0.0
 var p := Vector2(130,FLOOR)
 var v := Vector2.ZERO
 var face := 1
@@ -24,6 +90,23 @@ var cooldowns: Array[float] = [0.0,0.0]
 var skill_ranks: Array[int] = [1,1]
 var hit_cd := 0.0
 var attack_anim := 0.0
+# Presentation only: does not gate attacks, hits, or projectile flight.
+var visual_attack_at := -1.0
+var visual_attack_duration := 0.0
+var visual_attack_face := 1
+var visual_attack_grounded := false
+var visual_attack_kind := "attack"
+# Cosmetic rotation: never consumed by a rejected tap or by an ability.
+var visual_basic_variant := -1
+var visual_skill_kind := ""
+var visual_skill_at := -1.0
+var visual_skill_face := 1
+var archer_plant := 0.0
+var archer_release := 0.0
+var archer_burst: Array[Vector3] = []
+var frost_pending_id := -1
+var frost_pending_direction := Vector2.RIGHT
+var jump_after_arrow := false
 var immunity := 0.0
 var slow := 0.0
 var fury := 0.0
@@ -37,17 +120,199 @@ var foes: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var marks: Array[Dictionary] = []
 var bolts: Array[Dictionary] = []
-var rng := RandomNumberGenerator.new()
+var night_hook_latched := false
+var night_stun_left := 0.0
 
-func start() -> void:
+func night_controls_locked() -> bool:
+	return night_hook_latched or night_stun_left>0.0
+
+func begin_night_reel() -> void:
+	night_hook_latched=true
+	v.x=0.0
+	ascent_rail=Rect2()
+	climbing=false
+	# Cancel uncommitted actions; projectiles that already left the hand continue.
+	jump_after_arrow=false
+	archer_plant=0.0
+	archer_release=0.0
+	archer_burst.clear()
+	if hero==2 and not butcher.committed: butcher.reset()
+	visual_attack_at=-1.0
+	visual_attack_duration=0.0
+	attack_anim=0.0
+
+func begin_night_stun() -> void:
+	night_stun_left=Night.STUN_TIME
+
+var rng := RandomNumberGenerator.new()
+var combat_solids: Array = []
+var route_edges: Array[Dictionary] = []
+
+func hero_data() -> Dictionary: return STATS.HEROES[hero]
+func stats() -> Dictionary: return hero_data().stats
+func hero_name() -> String: return hero_data().name
+func skill_name(i: int) -> String: return hero_data().skills[i]
+func short_skill(i: int) -> String: return hero_data().shorts[i]
+func mana_cost(i: int) -> float: return hero_data().cost[i]
+func rank_steps(rank: int) -> int: return clampi(rank,1,MAX_SKILL_RANK)-1
+func fury_damage_multiplier(rank: int) -> float: return FURY_DAMAGE+FURY_RANK_BONUS*rank_steps(rank)
+func fury_duration(rank: int) -> float: return FURY_DURATION+FURY_RANK_DURATION*rank_steps(rank)
+func mark_bonus_fraction(rank: int) -> float: return MARK_BONUS+MARK_RANK_BONUS*rank_steps(rank)
+func mark_duration(rank: int) -> float: return MARK_DURATION+MARK_RANK_DURATION*rank_steps(rank)
+func mark_direct_damage(rank: int) -> float: return MARK_DAMAGE+MARK_RANK_DAMAGE*rank_steps(rank)
+func frost_root_duration(rank: int) -> float: return FROST_ROOT+FROST_ROOT_PER_RANK*rank_steps(rank)
+func frost_damage(rank: int) -> float: return FROST_DAMAGE+FROST_RANK_DAMAGE*rank_steps(rank)
+func volley_damage(rank: int) -> float: return VOLLEY_DAMAGE+VOLLEY_RANK_DAMAGE*rank_steps(rank)
+func hp_regen() -> float: return stats().hp_regen
+func mana_regen() -> float: return stats().mana_regen
+func width() -> float: return world.width(stage)
+func rocks() -> Array: return world.rocks(stage)
+func scaffolds() -> Array: return world.scaffolds(stage)
+func ladders() -> Array: return world.ladders(stage)
+func props() -> Array: return world.props(stage)
+func gate_x() -> float: return world.gate_x(stage)
+func near_ladder() -> bool: return world.ladder_for(stage,p) != null
+func ascent_candidate():
+	if state!="combat" or not grounded or dropping_through: return null
+	for rail in ladders():
+		if absf(p.x-rail.get_center().x)<=27.0 and absf(p.y-rail.end.y)<=1.0:
+			return rail
+	return null
+
+func jump_or_climb() -> void:
+	if state!="combat" or night_controls_locked(): return
+	if archer_release>0.0:
+		jump()
+		return
+	var candidate=ascent_candidate()
+	if candidate!=null and not ascent_rail.has_area():
+		audio_cue.emit("rung")
+		ascent_rail=candidate
+		p.x=ascent_rail.get_center().x
+		p.y=ascent_rail.end.y
+		climbing=true
+		grounded=false
+		v=Vector2.ZERO
+	else:
+		jump()
+
+func _feet_touch_top(r:Rect2) -> bool:
+	return absf(p.y-r.position.y)<=0.08 and p.x+PLAYER_HALF>r.position.x+0.02 and p.x-PLAYER_HALF<r.end.x-0.02
+
+func can_drop() -> bool:
+	if state!="combat" or night_controls_locked() or dropping_through: return false
+	if p.y>=FLOOR-.08: return false
+	# A solid lip under the feet wins even if a scaffold shares its edge.
+	for rock in rocks():
+		if _feet_touch_top(rock): return false
+	if climbing and near_ladder(): return true
+	if not grounded: return false
+	for deck in scaffolds():
+		if _feet_touch_top(deck): return true
+	return false
+
+func drop_one_level() -> bool:
+	if not can_drop(): return false
+	ascent_rail=Rect2()
+	climbing=false
+	grounded=false
+	dropping_through=true
+	jump_after_arrow=false
+	# Select the entered side of *this* one-way surface. From the next tick onwards
+	# ordinary gravity and the ordinary (including lower deck) collision pass run.
+	p.y+=0.12
+	v.y=maxf(52.0,v.y)
+	audio_cue.emit("drop")
+	return true
+
+func total() -> int: return world.enemies(stage).size()
+
+func buy(id: String) -> bool:
+	if state != "preparing" or pending_stage < 0: return false
+	if pending_stage >= 2 and not shop.is_consumable(id): return false
+	if not shop.buy(id): return false
+	refresh_equipped_caps()
+	return true
+
+func equipment_tier_cap() -> int:
+	if state!="preparing": return 1
+	match pending_stage:
+		2: return 2
+		3: return Shop.MAX_TIER
+		_: return 1
+
+func can_upgrade_item(id: String) -> bool:
+	return shop.can_upgrade(id,equipment_tier_cap())
+
+func upgrade_item(id: String,expected_tier: int=0) -> bool:
+	if not shop.upgrade(id,equipment_tier_cap(),expected_tier): return false
+	refresh_equipped_caps()
+	return true
+
+func refresh_equipped_caps() -> void:
+	var cap_hp := max_hp
+	var cap_mana := max_mana
+	max_hp = stats().hp + shop.bonus("max_hp")
+	max_mana = stats().mana + shop.bonus("max_mana")
+	hp = minf(max_hp,hp+max_hp-cap_hp)
+	mana = minf(max_mana,mana+max_mana-cap_mana)
+
+func use_item(slot: int) -> Vector2i:
+	if state != "combat" or night_controls_locked(): return Vector2i.ZERO
+	var effect: Vector2i = shop.use(slot,maxi(0,ceili(max_hp-hp)),maxi(0,ceili(max_mana-mana)))
+	if effect.x > 0:
+		hp = minf(max_hp,hp+effect.x)
+		effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":effect.x})
+	if effect.y > 0:
+		mana = minf(max_mana,mana+effect.y)
+		effects.append({"pos":p-Vector2(0,112 if effect.x > 0 else 84),"kind":"mana","life":0.76,"amount":effect.y})
+	if effect!=Vector2i.ZERO: audio_cue.emit("drink")
+	return effect
+
+# Direct start remains available for deterministic combat/terrain fixtures.
+func start(which: int = 0, explicit_seed: int = -1) -> void:
+	setup_run(which,explicit_seed)
+	enter_stage()
+
+# The actual menu path starts at the preparation shop, before spawning enemies.
+func prepare_run(which: int, explicit_seed: int = -1) -> void:
+	setup_run(which,explicit_seed)
+	foes.clear()
+	effects.clear()
+	marks.clear()
+	bolts.clear()
+	night_hook_latched=false
+	night_stun_left=0.0
+	arrows.clear()
+	combat_solids.clear()
+	route_edges.clear()
+	shop.add_gold(START_GOLD)
+	pending_stage = 0
+	state = "preparing"
+
+func begin_prepared_stage() -> bool:
+	if state != "preparing" or pending_stage < 0 or pending_stage >= World.NAMES.size():
+		return false
+	stage = pending_stage
+	enter_stage()
+	return true
+
+func setup_run(which: int, explicit_seed: int) -> void:
+	hero = clampi(which,0,STATS.HEROES.size()-1)
+	butcher.reset()
+	visual_basic_variant = -1
+	shop = Shop.new()
+	stage = 0
+	boss_defeated = false
+	final_boss_defeated = false
 	state = "combat"
 	p = Vector2(130,FLOOR)
 	v = Vector2.ZERO
 	grounded = true
 	face = 1
-	max_hp = STATS.HERO.hp
+	max_hp = stats().hp
 	hp = max_hp
-	max_mana = STATS.HERO.mana
+	max_mana = stats().mana
 	mana = max_mana
 	cooldowns = [0.0,0.0]
 	skill_ranks = [1,1]
@@ -62,16 +327,99 @@ func start() -> void:
 	xp = 0
 	points = 0
 	mana_flash = 0.0
-	rng.randomize()
+	if explicit_seed < 0:
+		rng.randomize()
+	else:
+		rng.seed = explicit_seed
+	world.generate(rng.randi() if explicit_seed < 0 else explicit_seed)
+	pending_stage = -1
+
+func enter_stage() -> void:
+	butcher.reset()
+	pending_stage = -1
+	visual_attack_at = -1.0
+	visual_attack_duration = 0.0
+	visual_attack_face = 1
+	visual_attack_grounded = false
+	visual_attack_kind = "attack"
+	visual_skill_kind = ""
+	visual_skill_at = -1.0
+	visual_skill_face = 1
+	archer_plant = 0.0
+	archer_release = 0.0
+	archer_burst.clear()
+	frost_pending_id = -1
+	frost_pending_direction = Vector2.RIGHT
+	jump_after_arrow = false
+	p = Vector2(130,FLOOR)
+	v = Vector2.ZERO
+	grounded = true
+	climbing = false
+	ascent_rail = Rect2()
+	dropping_through = false
+	face = 1
+	kills = 0
+	state = "combat"
+	gate_flash = 0
 	foes.clear()
 	effects.clear()
 	marks.clear()
 	bolts.clear()
-	for source in STATS.NEUTRALS:
-		var e: Dictionary = source.duplicate()
+	night_hook_latched=false
+	night_stun_left=0.0
+	arrows.clear()
+	combat_solids = rocks() + scaffolds()
+	route_edges = build_foe_routes()
+	for spawn in world.enemies(stage):
+		var e: Dictionary = Night.SPEC.duplicate() if spawn[0] == World.NIGHT_BOSS_SPECIES else STATS.NEUTRALS[spawn[0]].duplicate()
+		e.x = float(spawn[1])
+		e.y = float(spawn[2])
+		e.low = float(spawn[3]) if spawn[3] > 0 else 18.0
+		e.high = float(spawn[4]) if spawn[4] > 0 else width()-18.0
+		e.gold = 9+spawn[0]*2
+		e.xp *= STAGE_XP_MULTIPLIERS[stage]
+		e.chill = 0.0
+		e.is_boss = spawn[0] in [World.ICE_BOSS_SPECIES,World.NIGHT_BOSS_SPECIES]
+		e.mist_life = 0.0
+		e.mist_tick = 0.0
+		e.boss_mode = "aim"
+		e.boss_cast = ""
+		e.boss_cast_timer = 0.0
+		e.boss_cast_count = 0
+		e.hook_phase = ""
+		e.hook_frame = 0
+		e.marked = 0.0
+		e.mark_total = 0.0
+		e.mark_bonus = 0.0
+		e.rooted = 0.0
+		e.root_total = 0.0
+		e.combat_id = foes.size()
+		e.body_scale = 1.0 if e.is_boss else REGULAR_FOE_BODY_SCALE
+		e.h *= e.body_scale
+		if e.style in ["dig","slam"]: e.range *= e.body_scale
+		# Reference numbers remain in stats.gd; stronger PvE tiers are applied once at spawn.
+		var health_bump := 1.0 if e.is_boss else REGULAR_FOE_HP_BUMP
+		var damage_bump := 1.0 if e.is_boss else REGULAR_FOE_DAMAGE_BUMP
+		e.hp = ceilf(e.hp*FOE_HP_SCALE[stage]*health_bump)
+		e.damage_min *= FOE_DAMAGE_SCALE[stage]*damage_bump
+		e.damage_max *= FOE_DAMAGE_SCALE[stage]*damage_bump
+		e.speed *= FOE_SPEED_SCALE[stage]
+		e.recovery *= FOE_RECOVERY_SCALE[stage]
+		e.windup = maxf(e.windup,0.46)
 		e.max_hp = e.hp
 		e.max_mana = e.mana
 		e.home = e.x
+		e.home_y = e.y
+		e.aggro_time = 0.0
+		e.returning = false
+		e.motion_vx = 0.0
+		e.motion_vy = 0.0
+		e.drop_y = NAN
+		e.drop_dir = 0.0
+		e.falling = false
+		e.ladder_exit = NAN
+		e.landing_pause = 0.0
+		e.aim_point = Vector2.ZERO
 		e.cooldown = 0.4
 		e.wind = 0.0
 		e.charge_timer = 0.0
@@ -82,79 +430,291 @@ func start() -> void:
 		e.charge_hit = false
 		foes.append(e)
 
+func near_gate() -> bool:
+	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96
+
+func gate_open() -> bool: return state == "combat" and stage+1 < World.NAMES.size() and foes.is_empty() and (stage!=2 or boss_defeated)
+
+func enter_gate() -> bool:
+	if not near_gate(): return false
+	if not gate_open():
+		gate_flash = 1.8
+		return false
+	pending_stage = stage+1
+	butcher.reset()
+	state = "preparing"
+	return true
+
 func xp_target() -> int:
 	if level > XP_STEP.size(): return 0
 	return XP_STEP[level-1]
 
 func gain_xp(amount: int) -> void:
+	if amount<=0 or xp_target()==0: return
 	xp += amount
 	var target := xp_target()
 	while target > 0 and xp >= target:
 		xp -= target
 		level += 1
 		points += 1
+		audio_cue.emit("level_up")
 		target = xp_target()
+	if target==0: xp=0
 
 func upgrade(i: int) -> void:
-	if i < 0 or i >= skill_ranks.size() or points <= 0 or skill_ranks[i] >= 4: return
+	if i < 0 or i >= skill_ranks.size() or points <= 0 or skill_ranks[i] >= MAX_SKILL_RANK: return
 	skill_ranks[i] += 1
 	points -= 1
 
 func jump() -> void:
-	if state == "combat" and grounded:
-		v.y = -490.0
+	if state == "combat" and not night_controls_locked() and (grounded or climbing):
+		if archer_release > 0.0:
+			jump_after_arrow = true
+			return
+		archer_plant = 0.0
+		ascent_rail = Rect2()
+		climbing = false
+		v.y = -PLAYER_JUMP_SPEED
 		grounded = false
+		effects.append({"pos":p,"kind":"dust","life":0.29,"amount":0})
+		audio_cue.emit("jump")
 
-func harm(e: Dictionary, amount: float) -> void:
-	e.hp = maxf(0.0, e.hp-amount)
+func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="", shot_dir:Vector2=Vector2.ZERO) -> void:
+	if e.hp <= 0.0 or amount <= 0.0 or state != "combat": return
+	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
+	var dealt: float = amount * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0)
+	e.hp = maxf(0.0, e.hp-dealt)
+	# Only harm() represents a hit by the player. A removed/despawned creep is not a kill heal.
+	if e.hp <= 0.0: e.slain_by_hero = true
 	e.flash = 0.17
-	e.alert = true
-	effects.append({"pos":Vector2(e.x,FLOOR-e.hover-35),"kind":"damage","life":0.46,"amount":roundi(amount)})
+	e.alert = not e.returning
+	if not e.returning: e.aggro_time = maxf(e.aggro_time,FOE_MEMORY_ON_HIT)
+	var impact := {"pos":foe_center(e),"kind":"damage","life":0.46,"amount":roundi(dealt),"boosted":boosted}
+	if not shot_kind.is_empty():
+		impact["shot_kind"] = shot_kind
+		impact["shot_dir"] = shot_dir
+	effects.append(impact)
+	audio_cue.emit("hit")
 
 func take_hit(e: Dictionary) -> void:
 	if immunity > 0 or state != "combat": return
 	var damage := rng.randf_range(e.damage_min,e.damage_max)
 	hp = maxf(0.0,hp-damage)
-	immunity = 0.29
+	immunity = 0.34
 	effects.append({"pos":p-Vector2(0,83),"kind":"hurt","life":0.46,"amount":roundi(damage)})
+	audio_cue.emit("hurt")
 	if e.style == "slam" and e.mana >= 40:
 		e.mana -= 40
 		slow = 0.78
 
+func show_attack(duration: float, art_kind: String="attack") -> void:
+	visual_attack_at = elapsed
+	visual_attack_duration = duration
+	visual_attack_face = face
+	visual_attack_kind = art_kind
+
+func frost_target(origin: Vector2):
+	var best = null
+	var best_sq := INF
+	var best_facing := false
+	var radius_sq := FROST_SEARCH_RADIUS*FROST_SEARCH_RADIUS
+	for e in foes:
+		if e.hp <= 0.0: continue
+		var point := foe_center(e)
+		var offset := point-origin
+		var distance_sq := offset.length_squared()
+		if absf(offset.y) > FROST_SEARCH_HEIGHT or distance_sq > radius_sq: continue
+		if not clear_line(origin,point): continue
+		var in_front := offset.x*face >= -0.02
+		# Facing is only a deterministic tie breaker, never a search filter.
+		var tie := absf(distance_sq-best_sq) <= 0.001
+		if best == null or (not tie and distance_sq < best_sq) or (tie and (in_front and not best_facing or in_front == best_facing and e.combat_id < best.combat_id)):
+			best = e
+			best_sq = distance_sq
+			best_facing = in_front
+	return best
+
+func foe_for_arrow(target_id: int):
+	if target_id < 0: return null
+	for e in foes:
+		if e.combat_id == target_id and e.hp > 0.0: return e
+	return null
+
+func archer_shot(burst: Array[Vector3]) -> void:
+	frost_pending_id = -1
+	frost_pending_direction = Vector2(float(face),0)
+	if burst[0].y > 0.0:
+		var origin := p-Vector2(0,39)
+		var aim = frost_target(origin)
+		if aim != null:
+			var offset := foe_center(aim)-origin
+			frost_pending_id = aim.combat_id
+			if absf(offset.x) > .02: face = 1 if offset.x > 0 else -1
+			if offset.length_squared() > .001: frost_pending_direction = offset.normalized()
+	# Name the painted motion without changing the existing projectile or timing.
+	var art_kind := "frost" if burst[0].y>0.0 else ("volley" if burst.size()>1 else "attack")
+	show_attack(.43,art_kind)
+	if grounded and not climbing:
+		visual_attack_grounded = true
+		archer_burst.assign(burst)
+		archer_plant = ARCHER_PLANT
+		archer_release = ARCHER_DRAW
+		v.x = 0.0
+	else:
+		visual_attack_grounded = false
+		for a in burst: shoot(a.x,a.y,a.z,art_kind)
+
 func attack() -> void:
-	if state != "combat" or hit_cd > 0.0: return
+	if state != "combat" or night_controls_locked() or hit_cd > 0.0 or archer_release > 0.0: return
+	if hero == 2:
+		if not butcher.action.is_empty(): return
+		hit_cd=.66
+		butcher.begin(self,"attack")
+		return
+	visual_basic_variant = (visual_basic_variant+1)%3
+	if hero == 1:
+		attack_anim = 0.16
+		hit_cd = 0.57
+		archer_shot([Vector3(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"),0.0,0.0)])
+		return
+	show_attack(.28 if fury>0 else .40)
+	audio_cue.emit("swing")
 	attack_anim = 0.17
-	hit_cd = 0.34 if fury > 0 else 0.56
+	hit_cd = 0.30 if fury > 0 else 0.56
 	var aim := p - Vector2(0,35)
 	for e in foes:
 		var ahead: float = (e.x-p.x)*face
-		if e.hp > 0 and ahead >= -25 and ahead <= 108 and absf(aim.y-(FLOOR-e.hover-30)) < 91:
-			harm(e,rng.randf_range(STATS.HERO.damage_min,STATS.HERO.damage_max))
+		if e.hp > 0 and ahead >= -25 and ahead <= 108 and absf(aim.y-foe_center(e).y) < 76 and clear_line(aim,foe_center(e)):
+			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0))
+
+func shoot(damage: float, root_seconds: float, spread: float, shot_kind:String="attack") -> void:
+	var start := p-Vector2(0,39)
+	var direction := Vector2(float(face),0)
+	var target_id := -1
+	if root_seconds > 0.0:
+		direction = frost_pending_direction
+		target_id = frost_pending_id
+	else:
+		var nearest := 490.0
+		# Basic and volley trajectory are unchanged: no homing or rear target.
+		for e in foes:
+			var rel := foe_center(e)-start
+			if rel.x*face >= 12 and rel.x*face < nearest and absf(rel.y) <= 100:
+				if clear_line(start,start+rel):
+					nearest = rel.x*face
+					direction = rel.normalized()
+	audio_cue.emit("arrow")
+	var heading := direction.rotated(spread).angle()
+	arrows.append({"pos":start,"vel":Vector2.from_angle(heading)*670.0,"damage":damage,"chill":root_seconds,
+		"shot_kind":shot_kind,"root_seconds":root_seconds,"homing":target_id >= 0,"target_id":target_id,"launch_heading":heading,"life":0.78})
+
+func home_frost_arrow(arrow: Dictionary, dt: float) -> void:
+	if not arrow.homing: return
+	var target = foe_for_arrow(arrow.target_id)
+	if target == null:
+		arrow.homing = false
+		return
+	var position: Vector2 = arrow.pos
+	var offset := foe_center(target)-position
+	if offset.length_squared() < .001 or not clear_line(position,position+offset): return
+	# Keep the initial target and finite turning radius; never U-turn if it walks behind the arrow.
+	var deviation := clampf(wrapf(offset.angle()-arrow.launch_heading,-PI,PI),-FROST_TURN_LIMIT,FROST_TURN_LIMIT)
+	var current: Vector2 = arrow.vel
+	var heading := rotate_toward(current.angle(),arrow.launch_heading+deviation,FROST_TURN_SPEED*dt)
+	arrow.vel = Vector2.from_angle(heading)*current.length()
 
 func ability(i: int) -> void:
-	if state != "combat" or i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0: return
-	if mana < MANA_COST[i]:
+	if state != "combat" or night_controls_locked() or i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0 or archer_release > 0.0: return
+	if hero==2 and not butcher.action.is_empty(): return
+	if mana < mana_cost(i):
 		mana_flash = 0.55
 		return
-	mana -= MANA_COST[i]
+	mana -= mana_cost(i)
 	var rank := skill_ranks[i]
+	if hero==2:
+		butcher.begin(self,"hook" if i==0 else "cleave",rank)
+		cooldowns[i]=6.0 if i==0 else 7.0
+		return
+	if hero == 1:
+		attack_anim = 0.22
+		if i == 0:
+			archer_shot([Vector3(frost_damage(rank),frost_root_duration(rank),0.0)])
+			cooldowns[0] = 3.5
+		else:
+			var damage := volley_damage(rank)
+			archer_shot([Vector3(damage,0.0,-0.20),Vector3(damage,0.0,0.0),Vector3(damage,0.0,0.20)])
+			cooldowns[1] = 7.0
+		return
+	visual_skill_kind = "fury" if i==0 else "mark"
+	visual_skill_at = elapsed
+	visual_skill_face = face
 	if i == 0:
-		fury = 3.5+0.7*(rank-1)
+		audio_cue.emit("fury")
+		fury = fury_duration(rank)
 		cooldowns[0] = 8.0
 	else:
-		var center := clampf(p.x+face*128,30.0,WIDTH-30.0)
-		marks.append({"x":center,"timer":0.68,"life":0.68,"radius":122.0,"damage":75.0+25.0*(rank-1),"hit":false})
-		cooldowns[1] = 7.0
+		var center := clampf(p.x+face*128,30.0,width()-30.0)
+		marks.append({"x":center,"timer":MARK_DELAY,"radius":MARK_RADIUS,"damage":mark_direct_damage(rank),"duration":mark_duration(rank),"boost":mark_bonus_fraction(rank),"hit":false,"y":p.y})
+		cooldowns[1] = 6.8
 
-func advance(dt: float, axis: float, striking: bool) -> void:
+func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) -> void:
 	if state != "combat": return
 	elapsed += dt
-	mana = minf(max_mana,mana+float(STATS.HERO.mana_regen)*dt)
-	hp = minf(max_hp,hp+float(STATS.HERO.hp_regen)*dt)
-	for prop in ["fury","hit_cd","attack_anim","immunity","slow","mana_flash"]:
+	for e in foes:
+		e.marked = maxf(0.0,e.marked-dt)
+		if e.marked <= 0.0: e.mark_bonus = 0.0
+		e.rooted = maxf(0.0,e.rooted-dt)
+	mana = minf(max_mana,mana+mana_regen()*dt)
+	hp = minf(max_hp,hp+hp_regen()*dt)
+	for prop in ["fury","hit_cd","attack_anim","immunity","slow","mana_flash","gate_flash"]:
 		set(prop,maxf(0.0,get(prop)-dt))
 	for i in range(cooldowns.size()): cooldowns[i] = maxf(0.0,cooldowns[i]-dt)
-	move(dt,axis)
+	var planting := archer_plant > 0.0001
+	archer_plant = maxf(0.0,archer_plant-dt)
+	move(dt,0.0 if planting or night_controls_locked() else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	if archer_release > 0.0:
+		archer_release = maxf(0.0,archer_release-dt)
+		if archer_release <= 0.0001:
+			archer_release = 0.0
+			for a in archer_burst: shoot(a.x,a.y,a.z,visual_attack_kind)
+			archer_burst.clear()
+			if jump_after_arrow:
+				jump_after_arrow = false
+				jump()
+	for i in range(arrows.size()-1,-1,-1):
+		var a := arrows[i]
+		home_frost_arrow(a,dt)
+		var start: Vector2 = a.pos
+		a.pos += a.vel*dt
+		a.life -= dt
+		var point: Vector2 = a.pos
+		var delete: bool = a.life <= 0 or a.pos.y > FLOOR or a.pos.x < 0 or a.pos.x > width()
+		var travel := segment_limit(start,point)
+		if not delete:
+			var hit_index := -1
+			var hit_progress := travel
+			for enemy_index in range(foes.size()):
+				var e := foes[enemy_index]
+				if e.hp <= 0: continue
+				var target := foe_center(e)
+				var around := Geometry2D.get_closest_point_to_segment(target,start,point)
+				var t := start.distance_to(around)/maxf(0.001,start.distance_to(point))
+				if t <= hit_progress and target.distance_to(around) <= 25.0*float(e.get("body_scale",1.0)) and clear_line(start,target):
+					hit_progress = t
+					hit_index = enemy_index
+			if hit_index >= 0:
+				var hit_foe := foes[hit_index]
+				harm(hit_foe,a.damage,true,str(a.get("shot_kind","attack")),Vector2(a.vel).normalized())
+				if hit_foe.hp > 0.0 and a.root_seconds > 0.0:
+					hit_foe.rooted = maxf(hit_foe.rooted,a.root_seconds)
+					hit_foe.root_total = hit_foe.rooted
+					hit_foe.charge_timer = 0.0
+					effects.append({"pos":foe_center(hit_foe),"kind":"frost_hit","life":0.42,"amount":0})
+					audio_cue.emit("frost")
+				delete = true
+		if travel < 1.0: delete = true
+		if delete: arrows.remove_at(i)
+	if hero==2: butcher.tick(self,dt)
 	if striking: attack()
 	for i in range(marks.size()-1,-1,-1):
 		var m := marks[i]
@@ -162,103 +722,446 @@ func advance(dt: float, axis: float, striking: bool) -> void:
 		if m.timer <= 0:
 			if not m.hit:
 				m.hit = true
-				m.timer = 0.27
+				audio_cue.emit("mark")
+				m.timer = 0.28
 				for e in foes:
-					if e.hp > 0 and absf(e.x-m.x) <= m.radius: harm(e,m.damage)
+					if e.hp > 0 and absf(e.x-m.x) <= m.radius and absf(e.y-m.y) <= 95.0 and clear_line(Vector2(m.x,m.y-29),foe_center(e)):
+						# Landing a second mark refreshes the window, never boosts its own damage.
+						harm(e,m.damage,false)
+						if e.hp > 0.0:
+							e.marked = maxf(e.marked,m.duration)
+							e.mark_total = e.marked
+							e.mark_bonus = maxf(e.mark_bonus,m.boost)
+							effects.append({"pos":foe_center(e),"kind":"blood_apply","life":0.40,"amount":0})
 			else: marks.remove_at(i)
 	for i in range(foes.size()-1,-1,-1):
 		var e := foes[i]
 		if e.hp <= 0:
+			if stage==2 and e.style=="archer_boss": boss_defeated = true
+			if stage==3 and e.style=="night_butcher":
+				final_boss_defeated=true
+				night_stun_left=0.0
 			kills += 1
 			gain_xp(e.xp)
-			hp = minf(max_hp,hp+max_hp*0.058)
-			effects.append({"pos":Vector2(e.x,FLOOR-e.hover-85),"kind":"xp","life":0.76,"amount":e.xp})
+			shop.add_gold(e.gold)
+			audio_cue.emit("coin")
+			if e.get("slain_by_hero",false) and hp > 0.0:
+				var restored := minf(maxf(0.0,max_hp-hp),max_hp*float(stats().kill_heal))
+				hp += restored
+				if hero == 0 and restored >= .5:
+					effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":roundi(restored)})
+			effects.append({"pos":Vector2(e.x,e.y-foe_hover(e)-85),"kind":"xp","life":0.76,"amount":e.xp})
 			foes.remove_at(i)
+		elif hero==2 and butcher.holding(e):
+			if e.falling: foe_air(e,e.x,dt,false)
+			butcher_chain.pos=foe_center(e)
 		else: update_foe(e,dt)
+	# Advance the existing stun after input and before the hook can arrive:
+	# the arrival frame does not consume any of the one-second status.
+	night_stun_left=maxf(0.0,night_stun_left-dt)
+	if night_stun_left<.000001: night_stun_left=0.0
 	for i in range(bolts.size()-1,-1,-1):
 		var bolt := bolts[i]
+		if bolt.get("kind","")=="night_chain":
+			if Night.projectile(self,bolt,dt): bolts.remove_at(i)
+			continue
+		var tail: Vector2 = bolt.pos
 		bolt.pos += bolt.vel*dt
 		bolt.life -= dt
-		if bolt.pos.distance_to(p-Vector2(0,30)) < 27:
+		var goal := p-Vector2(0,30)
+		if not clear_line(tail,bolt.pos):
+			bolts.remove_at(i)
+		elif goal.distance_to(Geometry2D.get_closest_point_to_segment(goal,tail,bolt.pos)) < 24 and clear_line(tail,goal):
 			take_hit(bolt.source)
 			bolts.remove_at(i)
 		elif bolt.life <= 0 or bolt.pos.y > FLOOR: bolts.remove_at(i)
+
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].life -= dt
 		if effects[i].life <= 0: effects.remove_at(i)
-	if hp <= 0: state = "lost"
-	elif foes.is_empty(): state = "won"
+	if hp <= 0:
+		state = "lost"
+		butcher.reset()
+		night_hook_latched=false
+		night_stun_left=0.0
+		for i in range(bolts.size()-1,-1,-1):
+			if bolts[i].get("kind","")=="night_chain":
+				bolts[i].source.hook_phase=""
+				bolts.remove_at(i)
+	elif foes.is_empty() and stage+1 == World.NAMES.size() and final_boss_defeated:
+		state = "won"
+		butcher.reset()
 
-func move(dt: float, axis: float) -> void:
+func move(dt: float, axis: float, climb_axis: float) -> void:
 	if absf(axis) > 0.05: face = 1 if axis > 0 else -1
-	v.x = axis*260.0*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 else 1.0)
+	if ascent_rail.has_area():
+		# Don't chain two vertically aligned rails from one press.
+		p.x=ascent_rail.get_center().x
+		p.y=move_toward(p.y,ascent_rail.position.y,170.0*dt)
+		v=Vector2.ZERO
+		climbing=p.y>ascent_rail.position.y+.02
+		grounded=not climbing
+		if grounded:
+			p.y=ascent_rail.position.y
+			ascent_rail=Rect2()
+		return
+	if climb_axis != 0 and not dropping_through:
+		var rung = world.ladder_for(stage,p,climb_axis)
+		if rung != null:
+			var r: Rect2 = rung
+			p.x = r.get_center().x
+			p.y = clampf(p.y+climb_axis*170.0*dt,r.position.y,r.end.y)
+			v = Vector2.ZERO
+			climbing = (p.y > r.position.y+0.02 and p.y < r.end.y-0.02)
+			grounded = not climbing
+			return
+	if climbing and absf(axis) <= 0.05 and near_ladder():
+		v = Vector2.ZERO
+		return
+	climbing = false
+	v.x = axis*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 else 1.0)
 	v.y += 1040.0*dt
 	var old_x := p.x
-	p.x = clampf(p.x+v.x*dt,PLAYER_HALF,WIDTH-PLAYER_HALF)
-	# Body hits the sides of each rock, but can leave its upper surface normally.
-	for r in ROCKS:
+	p.x = clampf(p.x+v.x*dt,PLAYER_HALF,width()-PLAYER_HALF)
+	for r in rocks():
 		if p.y > r.position.y + 0.05 and p.y-PLAYER_HEIGHT < r.end.y-0.05:
 			if old_x+PLAYER_HALF <= r.position.x+0.05 and p.x+PLAYER_HALF > r.position.x:
 				p.x = r.position.x-PLAYER_HALF
 			elif old_x-PLAYER_HALF >= r.end.x-0.05 and p.x-PLAYER_HALF < r.end.x:
 				p.x = r.end.x+PLAYER_HALF
 	var old_y := p.y
-	p.y += v.y*dt
+	var fall_speed := v.y
+	var was_grounded := grounded
+	p.y = maxf(69.0,p.y+v.y*dt)
+	if p.y == 69.0 and v.y < 0: v.y = 0.0
 	grounded = false
 	var landing := FLOOR
 	if v.y >= 0:
-		for r in ROCKS:
+		var solids := rocks() + scaffolds()
+		for r in solids:
 			if p.x+PLAYER_HALF > r.position.x+0.02 and p.x-PLAYER_HALF < r.end.x-0.02 and old_y <= r.position.y+0.05 and p.y >= r.position.y:
 				landing = minf(landing,r.position.y)
 	if p.y >= landing:
+		if not was_grounded and fall_speed > 170.0:
+			effects.append({"pos":Vector2(p.x,landing),"kind":"dust","life":0.31,"amount":0})
+			audio_cue.emit("land")
 		p.y = landing
 		v.y = 0.0
 		grounded = true
+		dropping_through = false
 
-func foe_move(e: Dictionary, dx: float) -> void:
+# Flying foes lower their hover when passing underneath a scaffold.
+# Positions for both collision and visuals use this clearance, not a ray launched in wood.
+func foe_hover(e: Dictionary) -> float:
+	var lift: float = e.hover
+	for r in combat_solids:
+		if e.x >= r.position.x-1.0 and e.x <= r.end.x+1.0 and r.end.y <= e.y:
+			lift = minf(lift,maxf(0.0,e.y-r.end.y-43.0))
+	return lift
+
+func foe_center(e: Dictionary) -> Vector2:
+	return Vector2(e.x,e.y-foe_hover(e)-35.0*float(e.get("body_scale",1.0)))
+
+# First obstructed position along the segment. Scaffold planks and solid rocks
+# stop attacks/projectiles, while their decorative cross-braces don't.
+func segment_limit(a: Vector2, b: Vector2) -> float:
+	var delta := b-a
+	var near := 1.0
+	for r in combat_solids:
+		var hit_start := 0.0
+		var hit_end := near
+		var impossible := false
+		for axis in range(2):
+			if absf(delta[axis]) < 0.0001:
+				if a[axis] < r.position[axis] or a[axis] > r.end[axis]:
+					impossible = true
+					break
+				continue
+			var u: float = (r.position[axis]-a[axis])/delta[axis]
+			var v_cross: float = (r.end[axis]-a[axis])/delta[axis]
+			hit_start = maxf(hit_start,minf(u,v_cross))
+			hit_end = minf(hit_end,maxf(u,v_cross))
+			if hit_end<hit_start:
+				impossible = true
+				break
+		if not impossible and hit_end >= 0.0 and hit_start < near:
+			near = hit_start
+	return near
+
+func clear_line(a: Vector2,b: Vector2) -> bool:
+	return segment_limit(a,b) >= 1.0
+
+func foe_support(e: Dictionary):
+	for r in combat_solids:
+		if absf(e.y-r.position.y) <= 0.06 and e.x >= r.position.x-0.01 and e.x <= r.end.x+0.01:
+			return r
+	return null
+
+func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 	var old: float = e.x
-	e.x = clampf(old+dx,18.0,WIDTH-18.0)
-	if e.hover > 0: return
-	var side := 17.0
-	for r in ROCKS:
-		if old+side <= r.position.x+0.05 and e.x+side > r.position.x:
-			e.x = r.position.x-side
-		elif old-side >= r.end.x-0.05 and e.x-side < r.end.x:
-			e.x = r.end.x+side
+	var next := clampf(old+dx,maxf(17.0,e.home-FOE_LEASH),minf(width()-17.0,e.home+FOE_LEASH))
+	var feet: float = e.y-foe_hover(e)
+	var left_right_gap := 17.0
+	for r in rocks():
+		if feet <= r.position.y+0.06 or feet-45.0 >= r.end.y-0.06: continue
+		if old+left_right_gap <= r.position.x+0.06 and next+left_right_gap > r.position.x:
+			next = r.position.x-left_right_gap
+		elif old-left_right_gap >= r.end.x-0.06 and next-left_right_gap < r.end.x:
+			next = r.end.x+left_right_gap
+	e.x = next
+	e.motion_vx = (next-old)/maxf(dt,0.001)
+	return absf(next-old)+0.04 < absf(dx)*0.82
+
+func foe_walk(e: Dictionary, dest: float, dt: float, speed_factor: float=1.0, rock_hop: bool=true) -> void:
+	var dist: float = dest-e.x
+	if absf(dist) < 0.08: return
+	var step := minf(absf(dist),e.speed*speed_factor*dt*(0.6 if e.chill>0 else 1.0))
+	var blocked := foe_slide(e,step*signf(dist),dt)
+	if blocked and rock_hop:
+		e.falling = true
+		e.motion_vy = -425.0
+		e.drop_y = NAN
+	elif e.y < FLOOR-0.06 and foe_support(e)==null:
+		e.falling = true
+		e.motion_vy = 0.0
+		e.drop_y = e.y
+		e.drop_dir = signf(dist)
+
+func foe_air(e: Dictionary, target_x: float, dt: float, steer:bool=true) -> void:
+	if steer and e.rooted <= 0.0:
+		var dx: float = target_x-e.x
+		# Don't reverse into the lip of the same platform during the first fall steps.
+		if not is_nan(e.drop_y) and e.y<e.drop_y+14.0:
+			foe_slide(e,e.drop_dir*e.speed*dt*0.93,dt)
+		else: foe_slide(e,signf(dx)*minf(absf(dx),e.speed*dt*0.93),dt)
+	var old_y: float = e.y
+	e.motion_vy += 1040.0*dt
+	e.y += e.motion_vy*dt
+	if e.motion_vy < 0.0: return
+	var landing := FLOOR
+	for r in combat_solids:
+		if not is_nan(e.drop_y) and absf(r.position.y-e.drop_y)<0.06: continue
+		if e.x >= r.position.x and e.x <= r.end.x and old_y <= r.position.y+0.06 and e.y >= r.position.y:
+			landing = minf(landing,r.position.y)
+	if e.y >= landing:
+		e.y = landing
+		e.motion_vy = 0.0
+		e.falling = false
+		e.landing_pause = FOE_STAGGER
+		e.drop_y = NAN
+		e.charge_timer = 0.0
+
+func support_id(x: float, y: float) -> int:
+	if absf(y-FLOOR)<0.08: return combat_solids.size()
+	for i in range(combat_solids.size()):
+		var r: Rect2 = combat_solids[i]
+		if absf(y-r.position.y)<0.08 and x>=r.position.x-0.01 and x<=r.end.x+0.01:
+			return i
+	return -1
+
+func build_foe_routes() -> Array[Dictionary]:
+	var routes: Array[Dictionary] = []
+	for ladder in ladders():
+		var x: float = ladder.get_center().x
+		var above := support_id(x,ladder.position.y)
+		var below := support_id(x,ladder.end.y)
+		if above<0 or below<0 or above==below: continue
+		routes.append({"from":above,"to":below,"x":x,"y":ladder.end.y})
+		routes.append({"from":below,"to":above,"x":x,"y":ladder.position.y})
+	for i in range(combat_solids.size()):
+		var r: Rect2 = combat_solids[i]
+		for edge in [r.position.x-19.0,r.end.x+19.0]:
+			if edge<18.0 or edge>width()-18.0: continue
+			var landing := FLOOR
+			for below in combat_solids:
+				if below.position.y>r.position.y+2.0 and edge>=below.position.x and edge<=below.end.x:
+					landing=minf(landing,below.position.y)
+			var to := support_id(edge,landing)
+			if to>=0 and to!=i: routes.append({"from":i,"to":to,"x":edge,"y":NAN})
+	return routes
+
+func foe_return_route(e: Dictionary,dt: float) -> bool:
+	var start := support_id(e.x,e.y)
+	var goal := support_id(e.home,e.home_y)
+	if start < 0 or goal < 0 or goal==start: return false
+	var todo: Array[int] = [start]
+	var seen: Dictionary = {start: {}}
+	while not todo.is_empty():
+		var at: int = todo.pop_front()
+		for edge in route_edges:
+			if edge.from!=at or seen.has(edge.to) or absf(edge.x-e.home)>FOE_LEASH-24.0: continue
+			var first: Dictionary = edge if at==start else seen[at]
+			if edge.to==goal:
+				var waypoint: float = first.x
+				if absf(waypoint-e.x)<=3.0 and not is_nan(first.y):
+					e.x=waypoint
+					e.ladder_exit=first.y
+				else:
+					e.facing=1 if waypoint>e.x else -1
+					foe_walk(e,waypoint,dt)
+				return true
+			seen[edge.to]=first
+			todo.append(edge.to)
+	return false
+
+func foe_ladder_route(e: Dictionary, dest_y: float, dest_x: float):
+	var down: bool = dest_y > e.y+34.0
+	var best = null
+	var cost := INF
+	var support = foe_support(e)
+	for r in ladders():
+		var mid: float = r.get_center().x
+		var start_y: float = r.position.y if down else r.end.y
+		var end_y: float = r.end.y if down else r.position.y
+		if absf(start_y-e.y)>1.0 or absf(end_y-dest_y)>=absf(start_y-dest_y): continue
+		if support != null and (mid<support.position.x or mid>support.end.x): continue
+		if absf(e.x-mid)>(FOE_LEASH if e.returning else 460.0): continue
+		var score: float = absf(e.x-mid)+absf(dest_x-mid)*0.35+absf(end_y-dest_y)*0.4
+		if score < cost:
+			best = r
+			cost = score
+	return best
+
+func foe_change_tier(e: Dictionary, dest_x: float, dest_y: float, dt: float) -> bool:
+	if absf(dest_y-e.y) <= 34.0: return false
+	var down: bool = dest_y>e.y
+	var support = foe_support(e)
+	var rung = foe_ladder_route(e,dest_y,dest_x)
+	# If there's a short ladder use it; otherwise walk off a safe open edge
+	# instead of waiting for the player forever.
+	if rung != null:
+		var mid: float = rung.get_center().x
+		if absf(mid-e.x) <= 3.0:
+			e.x = mid
+			e.ladder_exit = rung.end.y if down else rung.position.y
+		else:
+			e.facing = 1 if mid > e.x else -1
+			foe_walk(e,mid,dt,1.0,false)
+		return true
+	if down and support != null:
+		var left: float = support.position.x-18.0
+		var right: float = support.end.x+18.0
+		var left_cost: float = absf(left-e.x)+absf(left-dest_x)*0.62 if left > 20.0 else INF
+		var right_cost: float = absf(right-e.x)+absf(right-dest_x)*0.62 if right < width()-20.0 else INF
+		var edge := left if left_cost < right_cost else right
+		e.facing = 1 if edge>e.x else -1
+		foe_walk(e,edge,dt,1.0)
+		return true
+	return false
+
+func fire_boss_bow(e: Dictionary, origin: Vector2) -> void:
+	var volley: bool = e.boss_mode == "volley"
+	var direction := (Vector2(e.aim_point)-origin).normalized()
+	if direction.length_squared() < .001: direction = Vector2(float(e.aim),0)
+	var patterns := [-0.20,0.0,0.20] if volley else [0.0]
+	var speed := 440.0 if volley else 510.0
+	for angle in patterns:
+		bolts.append({"pos":origin,"vel":direction.rotated(angle)*speed,"source":e,
+			"life":1.30,"kind":"ice_boss","volley":volley})
+	e.boss_cast = e.boss_mode
+	e.boss_cast_timer = 0.34
+	e.boss_cast_count += 1
 
 func update_foe(e: Dictionary, dt: float) -> void:
 	var gap: float = p.x-e.x
+	var rooted: bool = e.rooted > 0.0
+	e.motion_vx = 0.0
 	e.flash = maxf(0.0,e.flash-dt)
 	e.cooldown = maxf(0.0,e.cooldown-dt)
-	if absf(gap) <= e.range+85: e.alert = true
-	if absf(p.x-e.home) > 360: e.alert = false
-	if e.charge_timer > 0:
-		e.charge_timer = maxf(0,e.charge_timer-dt)
-		foe_move(e,e.aim*420.0*dt)
-		if absf(e.x-p.x) < 33 and p.y > FLOOR-52 and not e.charge_hit:
+	e.chill = maxf(0.0,e.chill-dt)
+	e.boss_cast_timer = maxf(0.0,e.boss_cast_timer-dt)
+	e.landing_pause = maxf(0.0,e.landing_pause-dt)
+	e.aggro_time = maxf(0.0,e.aggro_time-dt)
+	var origin := foe_center(e)
+	var target := p-Vector2(0,30)
+	var line := clear_line(origin,target)
+	var p_home_gap: float = absf(p.x-e.home)
+	var too_far: bool = p_home_gap > FOE_RETURN_TRIGGER or absf(e.x-e.home) >= FOE_RETURN_TRIGGER or absf(gap)>FOE_ALERT_RANGE
+	if (e.alert or e.aggro_time > 0.0 or e.charge_timer > 0.0) and too_far:
+		e.returning = true
+		e.alert = false
+		e.aggro_time = 0.0
+		e.wind = 0.0
+		e.charge_timer = 0.0
+	if e.returning and absf(e.x-e.home)<22.0 and absf(e.y-e.home_y)<3.0 and not e.falling:
+		# Don't bounce back into combat while the target remains beyond the inner ring.
+		if p_home_gap < FOE_REENGAGE_RANGE: e.returning = false
+	var memory_allowed: bool = not too_far and not e.returning
+	if memory_allowed and absf(gap) <= e.range+105 and absf(p.y-e.y) <= 144 and (line or absf(p.y-e.y)<=62 or absf(gap)<=82.0):
+		e.aggro_time = maxf(e.aggro_time,3.8)
+	e.alert = memory_allowed and e.aggro_time > 0.0
+	var dest: float = p.x if e.alert else e.home
+	var dest_y: float = p.y if e.alert else e.home_y
+	if not is_nan(e.ladder_exit):
+		if rooted: return
+		e.y = move_toward(e.y,e.ladder_exit,145.0*dt)
+		if absf(e.y-e.ladder_exit)<0.02:
+			e.ladder_exit = NAN
+			e.landing_pause = FOE_STAGGER
+		return
+	if e.falling:
+		foe_air(e,dest,dt)
+		return
+	if e.landing_pause > 0.0: return
+	if e.style=="night_butcher":
+		Night.tick(self,e,dt)
+		return
+	if e.charge_timer > 0.0:
+		if rooted:
+			e.charge_timer = 0.0
+			return
+		e.charge_timer = maxf(0.0,e.charge_timer-dt)
+		var dash := 430.0 if stage==0 else 470.0
+		if foe_slide(e,e.aim*dash*dt*(0.6 if e.chill>0 else 1.0),dt):
+			e.charge_timer = 0.0
+		if e.y < FLOOR-0.06 and foe_support(e)==null:
+			e.charge_timer = 0.0
+			e.falling = true
+			e.motion_vy = 0.0
+			e.drop_y = e.y
+			e.drop_dir = e.aim
+		if not e.falling and not e.charge_hit and absf(e.x-p.x)<34.0*float(e.get("body_scale",1.0)) and absf(p.y-e.y)<44.0 and clear_line(foe_center(e),target):
 			e.charge_hit = true
 			take_hit(e)
 		return
-	if e.wind > 0:
-		e.wind = maxf(0,e.wind-dt)
-		if e.wind <= 0:
+	if e.wind > 0.0:
+		e.wind = maxf(0.0,e.wind-dt)
+		if e.wind <= 0.0:
 			match e.style:
+				"archer_boss": fire_boss_bow(e,origin)
 				"bolt":
-					var origin := Vector2(e.x,FLOOR-e.hover-26)
-					bolts.append({"pos":origin,"vel":(p-Vector2(0,32)-origin).normalized()*340.0,"source":e,"life":0.96})
+					var vel := (Vector2(e.aim_point)-origin).normalized()*(360.0 if stage==0 else 398.0)
+					bolts.append({"pos":origin,"vel":vel,"source":e,"life":1.02})
 				"charge":
-					e.charge_timer = 0.37
-					e.charge_hit = false
+					if not rooted:
+						e.charge_timer = 0.32
+						e.charge_hit = false
+					elif absf(gap)<40.0*float(e.get("body_scale",1.0)) and absf(p.y-e.y)<44.0 and line:
+						take_hit(e)
 				_:
 					var fwd: float = gap*e.aim
-					if fwd >= -18 and fwd < e.range+9 and p.y > FLOOR-(57 if e.style == "slam" else 45):
+					if fwd>=-18.0 and fwd<e.range+9.0 and absf(p.y-e.y)<(53.0 if e.style=="slam" else 43.0) and line:
 						take_hit(e)
-			e.cooldown = e.recovery
+			e.cooldown = e.recovery + (0.32 if e.is_boss and e.boss_mode == "volley" else 0.0)
 		return
-	var dest: float = p.x if e.alert else e.home
-	if absf(dest-e.x) > 1: e.facing = 1 if dest > e.x else -1
-	if e.alert and absf(gap) <= e.range and e.cooldown <= 0:
-		e.wind = e.windup
-		e.aim = e.facing
-	elif absf(dest-e.x) > (e.range*0.78 if e.alert else 3.0):
-		foe_move(e,e.facing*minf(absf(dest-e.x),e.speed*dt))
+	if not rooted and not e.alert and foe_return_route(e,dt): return
+	# Don't chase thin jump arcs between tiers when a player is merely jumping.
+	if not rooted and absf(dest_y-e.y)>34.0 and (not e.alert or grounded or climbing):
+		if foe_change_tier(e,dest,dest_y,dt): return
+	var dist: float = dest-e.x
+	if absf(dist)>1.0: e.facing = 1 if dist>0 else -1
+	var height_ok: bool = absf(p.y-e.y)<(114.0 if e.style in ["bolt","archer_boss"] else 48.0)
+	if e.alert and height_ok and line and absf(gap)<=e.range:
+		if e.cooldown <= 0.0:
+			if e.is_boss:
+				e.boss_mode = "volley" if e.boss_cast_count%3==2 else "aim"
+				e.windup = 0.84 if e.boss_mode=="volley" else 0.68
+			e.wind = e.windup
+			e.aim = e.facing
+			e.aim_point = target
+		elif e.is_boss and not rooted and absf(gap)<88.0 and e.cooldown>0.22:
+			# Recover a short bit of firing space, but slower than the hunter.
+			foe_walk(e,e.x-e.facing*32.0,dt,0.63,false)
+		return
+	if not rooted and absf(dist) > (16.0 if e.alert else 3.0):
+		foe_walk(e,dest,dt)

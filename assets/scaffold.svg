@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="64" viewBox="0 0 128 64">
+<defs>
+<linearGradient id="deck" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#d7a268"/><stop offset="0.45" stop-color="#bd8755"/><stop offset="1" stop-color="#865743"/></linearGradient><linearGradient id="upright" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#936148"/><stop offset="0.65" stop-color="#755047"/><stop offset="1" stop-color="#5d4141"/></linearGradient><linearGradient id="brace" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#bb8558"/><stop offset="1" stop-color="#805244"/></linearGradient>
+</defs>
+<path fill="#312c3b" d="M0 0h128v13h-10l-4 48-2 3h-7V54L65 32 22 60v4H12l-2-50H0Z"/>
+<path fill="url(#upright)" d="M12 9l11 1-2 54h-8ZM106 10h12l-4 54h-9Z"/>
+<path fill="#a67555" d="M14 11h7l-2 53h-4ZM108 10h8l-5 54h-4Z"/>
+<path fill="#cb9560" d="M14 11h2l0 53h-1ZM109 10h2l-3 54h-1Z"/>
+<path fill="#4a3b3e" d="M19 54l49-31 38-12 3 7-36 14-51 29Z"/>
+<path fill="url(#brace)" d="M19 55l49-31 38-12 2 5-37 14-50 29Z"/>
+<path fill="#d4a675" d="M20 53l49-29 37-13 1 3-36 14-51 30Z"/>
+<path fill="#4a3b3e" d="M21 13l44 12 45 27-4 8-45-27-42-12Z"/>
+<path fill="url(#brace)" d="M22 14l43 11 45 27-3 6-45-28-42-12Z"/>
+<path fill="#d8a977" d="M22 14l43 11 45 27-2 2-45-26-42-12Z"/>
+<path fill="#685349" d="M15 10h9l-1 9H13ZM105 12h12l-1 8h-12ZM62 23h7v11h-8Z"/>
+<path fill="url(#deck)" d="M0 0h128v10h-5l-1 3H6v-3H0Z"/>
+<path fill="#f1c48b" d="M0 0h128v2H88l-3 2H43l-5-1H0Z"/>
+<path fill="#966344" d="M0 8h23l3 1h26l5-2h18l1 2h26l4-1h22v2h-5l-1 2H7v-2H0Z"/>
+<path fill="#c09460" d="M10 6l10-1 4-2 15 1 4 1 25-2 11 1-1 1-8-1-26 2-4-1-14-1-4 2ZM84 5l7-1 13 1 2-2 14 2-1 1-12-1-2 1-14-1Z"/>
+<path fill="#594854" d="M18 2h3v2h-3ZM46 7h3v2h-3ZM81 3h3v2h-3ZM110 5h3v2h-3ZM17 14h3v3h-3ZM108 15h3v3h-3ZM63 26h3v3h-3Z"/>
+<path fill="#d6c6a9" d="M18 2h2v1h-2ZM46 7h2v1h-2ZM81 3h2v1h-2ZM110 5h2v1h-2ZM17 14h2v1h-2ZM108 15h2v1h-2ZM63 26h2v1h-2Z"/>
+<path fill="#714f47" d="M18 24l1 15-1 7h-1l1-7-1-15ZM110 28l1 1 0 10-1 6h-1l1-6Z"/>
+</svg>

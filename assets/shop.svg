@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="96" viewBox="0 0 128 96">
+<defs>
+<linearGradient id="wood" x2="0%" y2="100%"><stop stop-color="#b9825c"/><stop offset="1" stop-color="#63464a"/></linearGradient>
+<linearGradient id="awning" x2="0%" y2="100%"><stop stop-color="#d49263"/><stop offset="1" stop-color="#9d6052"/></linearGradient>
+<linearGradient id="canvas_light" x2="0%" y2="100%"><stop stop-color="#f0c786"/><stop offset="1" stop-color="#b48b60"/></linearGradient>
+</defs>
+  <path fill="#2d2937" d="M8 37 17 20 24 19 39 7 74 9 89 17 108 20 120 37 118 46 109 51 108 89 114 91 114 96H14V92L20 89V50L9 46Z"/>
+  <path fill="url(#wood)" d="M20 31 109 32 107 93 21 93Z"/>
+  <path fill="#9b694e" d="M22 36 27 36 27 93 21 93ZM102 36 108 36 108 94 102 94Z"/>
+  <path fill="#5d4147" d="M29 38H101V87H29Z"/>
+  <path fill="#322d3b" d="M33 42H98V81H33Z"/>
+  <path fill="url(#awning)" d="M15 20 26 18 42 9 74 10 86 18 107 20 119 37 116 43 108 46 97 41 87 46 75 43 64 47 53 43 41 45 30 41 21 46 11 43 9 37Z"/>
+  <path fill="url(#canvas_light)" d="M15 20 32 16 26 40 21 45 11 43 9 37ZM42 10 53 10 42 43 31 41 36 21ZM65 10 75 11 75 43 64 46 53 42 59 17ZM91 19 99 19 114 28 119 37 115 42 108 45 99 40Z"/>
+  <path fill="#f5ce92" d="M11 37 25 36 30 38 40 38 52 38 63 39 74 38 86 39 98 37 117 37 116 41 108 44 97 40 87 44 75 41 64 45 53 41 42 44 30 40 21 44 11 42Z"/>
+  <path fill="#5f5460" d="M8 71 16 65 37 64 43 70 41 88 34 92 14 92 8 85Z"/>
+  <path fill="#a77256" d="M9 71 18 66 36 66 41 71 40 84 36 89 15 89 10 85Z"/>
+  <path fill="#d39966" d="M13 71 19 67 34 67 39 70 34 74 18 74Z"/>
+  <path fill="#8d6a53" d="M18 79 21 76 31 76 33 80 32 86 20 86Z"/>
+  <path fill="#f9c873" d="M23 79 29 79 29 83 23 83Z"/>
+  <path fill="#996c56" d="M29 76H105V83L99 88H36L29 85Z"/>
+  <path fill="#e0a878" d="M28 75 102 73 107 76 104 79H29Z"/>
+  <path fill="#c7a466" d="M91 53 100 52 103 58 101 66 92 68 87 62Z"/>
+  <path fill="#eee0a1" d="M90 57 97 53 102 57 100 61 91 63Z"/>
+  <path fill="#d59666" d="M57 53 65 53 70 61 68 70 61 73 52 71 49 67 51 61Z"/>
+  <path fill="#f1bd76" d="M57 56 65 55 64 59 56 62 52 64 53 60Z"/>
+  <path fill="#d9b076" d="M40 20 58 16 78 17 85 23 82 32 51 32 41 28Z"/>
+  <path fill="#704848" d="M48 23h26v5H48Z"/>
+  <path fill="#f3d488" d="M58 25l5-5 5 5-5 5Z"/>
+  <path fill="#b68e63" d="M37 53H93V55H37ZM38 67H95V69H38Z"/>
+  <path fill="#5c4c48" d="M49 57h4v11h-4ZM56 58h4v10h-4ZM72 56h6v12h-6ZM80 59h6v9h-6Z"/>
+  <path fill="#9d997a" d="M49 59h4v3h-4ZM56 60h4v3h-4ZM72 59h6v4h-6ZM80 61h6v3h-6Z"/>
+  <path fill="#ebbb76" d="M48 56h6v2h-6ZM56 56h4v2h-4ZM72 55h6v2h-6ZM80 58h6v2h-6Z"/>
+  <path fill="#bc906b" d="M28 86l19 2 21-1 30-3 4 2-17 1-15 2-22 1-20-2Z"/>
+  <path fill="#e1ae78" d="M47 22l13-4 18 2 3 2-13-1-12 1-8 3ZM13 39h10v2h-10ZM32 40h8v2h-8ZM67 41h7v2h-7ZM91 40h6v2h-6Z"/>
+  <path fill="#805650" d="M22 51h2v20h-2ZM104 48h2v22h-2ZM22 73h2v11h-2ZM104 77h2v15h-2Z"/>
+  <path fill="#fff0b0" d="M62 22l3 2-3 2-2-2Z"/>
+</svg>

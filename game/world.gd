@@ -1,0 +1,327 @@
+extends RefCounted
+
+const FLOOR := 421.0
+const NAMES := ["Равнина", "Пещера", "Ледяная пещера", "Ночная равнина"]
+const MODULE_WIDTH := 660.0
+
+# Local coordinates use +height above the ground. All gameplay and dressing are
+# transformed together: mirroring a room never leaves a ladder under empty air.
+# Fields: rock/deck [left, width, height], rung [center, bottom_h, top_h],
+# foe [center, deck_index or -1 for ground], prop [sprite suffix, center, foot_h].
+const PLAINS := [
+	{"id":"fallen_aqueduct",
+	 "rock":[[44,94,44],[497,80,56]], "deck":[[175,248,84]],
+	 "rung":[[200,0,84]], "foe":[[320,0],[449,-1]],
+	 "prop":[["ruin",268,0],["crates",391,84],["lantern",540,56],["campfire",609,0]]},
+	{"id":"hunters_camp",
+	 "rock":[[235,76,45],[458,76,62]], "deck":[],
+	 "rung":[], "foe":[[139,-1],[380,-1]],
+	 "prop":[["camp",108,0],["campfire",189,0],["crates",414,0],["lantern",285,45]]},
+	{"id":"border_watch",
+	 "rock":[[67,88,50]], "deck":[[213,249,98],[340,192,185]],
+	 "rung":[[244,0,98],[381,98,185]], "foe":[[185,-1],[459,1]],
+	 "prop":[["camp",349,0],["crates",418,98],["lantern",502,185],["campfire",581,0]]},
+	{"id":"broken_causeway",
+	 "rock":[[63,86,44],[518,95,50]], "deck":[[164,130,72],[368,129,72]],
+	 "rung":[[189,0,72],[465,0,72]], "foe":[[248,0],[421,1]],
+	 "prop":[["ruin",237,0],["crates",398,72],["lantern",215,72],["campfire",334,0]]},
+	{"id":"quarry_lift",
+	 "rock":[[65,92,42],[184,106,65]], "deck":[[330,235,107]],
+	 "rung":[[352,0,107],[539,0,107]], "foe":[[312,-1],[437,0]],
+	 "prop":[["crates",421,0],["lantern",477,107]]}
+]
+
+const CAVES := [
+	{"id":"ore_lift",
+	 "rock":[[42,74,45]], "deck":[[152,308,90],[273,222,181],[358,245,268]],
+	 "rung":[[178,0,90],[304,90,181],[433,181,268]], "foe":[[237,0],[535,2]],
+	 "prop":[["cave_arch",382,0],["crates",404,90],["crystal",456,181],["lantern",558,268]]},
+	{"id":"split_gallery",
+	 "rock":[[272,76,40]], "deck":[[89,155,91],[366,202,91],[186,244,181]],
+	 "rung":[[116,0,91],[542,0,91],[214,91,181],[399,91,181]], "foe":[[161,0],[313,2]],
+	 "prop":[["crystal",276,181],["crates",463,91],["lantern",374,181],["crystal",303,40]]},
+	{"id":"timber_mine",
+	 "rock":[[495,87,52]], "deck":[[108,410,96],[210,202,183]],
+	 "rung":[[147,0,96],[378,96,183]], "foe":[[270,1],[610,-1]],
+	 "prop":[["cave_arch",296,0],["lantern",324,183],["crates",459,96],["crystal",541,52]]},
+	{"id":"crystal_switchback",
+	 "rock":[[52,88,52]], "deck":[[190,311,86],[267,254,175],[180,209,264]],
+	 "rung":[[223,0,86],[469,86,175],[308,175,264]], "foe":[[365,1],[252,2]],
+	 "prop":[["crystal",105,52],["cave_arch",363,0],["crystal",365,86],["lantern",343,264]]},
+	{"id":"survey_post",
+	 "rock":[[354,86,48]], "deck":[[88,178,95],[274,230,179],[446,153,95]],
+	 "rung":[[133,0,95],[548,0,95],[475,95,179]], "foe":[[200,0],[365,1]],
+	 "prop":[["crystal",231,0],["crates",217,95],["crystal",350,179],["lantern",453,179]]}
+]
+
+const ICE_ROOMS := [
+	{"id":"ice_terrace",
+	 "rock":[[40,89,44]], "deck":[[186,265,80],[327,216,163]],
+	 "rung":[[214,0,80],[380,80,163]], "foe":[[276,-1],[468,1]],
+	 "prop":[["ice_crystal",83,44],["ice_formation",297,0],["ice_crystal",456,163]]},
+	{"id":"frozen_fault",
+	 "rock":[[132,108,58],[496,90,42]], "deck":[[262,188,109]],
+	 "rung":[[293,0,109]], "foe":[[100,-1],[394,0]],
+	 "prop":[["ice_crystal",178,58],["ice_formation",369,0],["ice_crystal",550,42]]},
+	{"id":"glacial_bridge",
+	 "rock":[[65,95,52]], "deck":[[207,364,88],[307,142,171]],
+	 "rung":[[230,0,88],[533,0,88],[334,88,171],[418,88,171]], "foe":[[275,0],[483,0]],
+	 "prop":[["ice_crystal",108,52],["ice_formation",374,0],["ice_crystal",389,171]]},
+	{"id":"blue_mine",
+	 "rock":[[430,82,63]], "deck":[[100,262,94],[152,180,185],[218,166,268]],
+	 "rung":[[133,0,94],[197,94,185],[282,185,268]], "foe":[[358,-1],[325,2]],
+	 "prop":[["ice_formation",252,0],["ice_crystal",471,63],["ice_crystal",278,185],["crates",306,94]]}
+]
+
+const PROP_SIZE := {"night_ruin":Vector2(88,124),"ruin":Vector2(128,112), "tower":Vector2(128,160),
+	"camp":Vector2(128,92), "crystal":Vector2(80,64), "cave_arch":Vector2(144,120),
+	"crates":Vector2(64,48), "lantern":Vector2(32,48), "rope":Vector2(24,64),
+	"ice_crystal":Vector2(88,76), "ice_arch":Vector2(232,180), "ice_formation":Vector2(112,164),
+	"campfire":Vector2(52,38), "timber_support":Vector2(30,80), "ice_support":Vector2(30,80)}
+# Older stages retain their original encounter distributions.
+const SPECIES := [[0,1,2,3,4,2,1,0,3], [2,0,1,3,2,4,1,4,0], [1,2,0,4,2,3,1,4], [3,0,1,3,4,2]]
+const ICE_BOSS_SPECIES := 5
+const NIGHT_BOSS_SPECIES := 6
+
+var run_seed := 0
+var _stages: Array[Dictionary] = []
+
+func _init() -> void:
+	generate(0)
+
+func generate(seed_value: int) -> void:
+	run_seed = seed_value
+	_stages.clear()
+	for stage in range(NAMES.size()):
+		var rng := RandomNumberGenerator.new()
+		# Independent streams: changing a plain template never changes the cave.
+		rng.seed = hash([seed_value, stage, "badgame-map-v3"])
+		match stage:
+			2: _stages.append(_make_ice_stage(rng))
+			3: _stages.append(_make_night_stage(rng))
+			_: _stages.append(_make_stage(stage,rng))
+
+func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
+	var s := _empty_stage()
+	var catalog: Array = PLAINS if stage == 0 else CAVES
+	var order := _room_order(catalog.size(),rng)
+	var x := 475.0
+	# Quiet arrival. The first neutral remains on the ground, outside aggro range.
+	_add_prop(s,"camp" if stage == 0 else "cave_arch",113,FLOOR)
+	_add_prop(s,"campfire" if stage == 0 else "lantern",217,FLOOR)
+	s.enemies.append([SPECIES[stage][0],370.0,FLOOR,0.0,0.0])
+	for k in range(4):
+		var room: Dictionary = catalog[order[k]]
+		var mirror := rng.randi_range(0,1) != 0
+		_emit(s,room,x,mirror,stage)
+		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
+	# Empty arrival/departure pads avoid spawns or blocks inside the transition.
+	s.gate_x = x+34.0
+	s.width = s.gate_x+120.0
+	if stage == 0:
+		_add_prop(s,"crates",x-156.0,FLOOR)
+	else:
+		_add_prop(s,"crystal",x-151.0,FLOOR)
+	_add_prop(s,"lantern",s.gate_x-73.0,FLOOR)
+	_add_prop(s,"lantern",s.gate_x+73.0,FLOOR)
+	return s
+
+func _empty_stage() -> Dictionary:
+	return {"rocks":[], "scaffolds":[], "ladders":[], "enemies":[], "props":[],
+			"chunks":[], "lights":_light_list(), "width":0.0, "gate_x":0.0}
+
+func _room_order(count: int, rng: RandomNumberGenerator) -> Array:
+	var order := range(count)
+	# Local RNG; Array.shuffle() would depend on unrelated global random draws.
+	for i in range(order.size()-1,0,-1):
+		var j := rng.randi_range(0,i)
+		var prev: int = order[i]
+		order[i] = order[j]
+		order[j] = prev
+	return order
+
+func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
+	var s := _empty_stage()
+	# Same traversal stats as the other biomes: the floor is icy, not slippery.
+	s.rocks.append(Rect2(268,FLOOR-38.0,100,38))
+	_add_prop(s,"ice_arch",144,FLOOR)
+	_add_prop(s,"lantern",95,FLOOR)
+	_add_prop(s,"ice_crystal",323,FLOOR-38.0)
+	var x := 435.0
+	for k in _room_order(ICE_ROOMS.size(),rng):
+		var mirrored := rng.randi_range(0,1) != 0
+		_emit(s,ICE_ROOMS[k],x,mirrored,2)
+		x += MODULE_WIDTH + rng.randi_range(46,102)
+	# Broad uninterrupted floor across the boss fight: no one can trap the
+	# player by spawning inside a solid, and the bow has an unobstructed lane.
+	var boss_x := x+430.0
+	s.enemies.append([ICE_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
+	_add_prop(s,"ice_formation",x+115.0,FLOOR)
+	_add_prop(s,"ice_arch",boss_x,FLOOR)
+	_add_prop(s,"ice_crystal",boss_x-180.0,FLOOR)
+	_add_prop(s,"ice_crystal",boss_x+198.0,FLOOR)
+	s.gate_x = x+760.0 # Quiet gate beyond the boss clearing.
+	s.width = s.gate_x+120.0
+	return s
+
+# Three ruined camps then a long, flat moonlit stretch. Avoid elevated combat
+# props in the boss ring, so projectiles and the floor warnings stay legible.
+const NIGHT_ROOMS := [
+	{"id":"watchfire", "rock":[[230,72,35]], "deck":[[390,152,69]], "rung":[[417,0,69]],
+	"foe":[[115,-1],[468,0]], "prop":[["tower",97,0],["campfire",321,0],["crates",506,69]]},
+	{"id":"fallen_gate", "rock":[[58,77,43],[502,63,38]], "deck":[], "rung":[],
+	"foe":[[226,-1],[457,-1]], "prop":[["night_ruin",172,0],["night_ruin",406,0],["lantern",337,0]]},
+	{"id":"ash_bridge", "rock":[[57,68,31]], "deck":[[188,275,68]],
+	"rung":[[220,0,68],[433,0,68]], "foe":[[316,0],[558,-1]],
+	"prop":[["lantern",276,68],["night_ruin",369,0],["campfire",515,0]]},
+	{"id":"last_caravan", "rock":[[513,73,53]], "deck":[], "rung":[],
+	"foe":[[187,-1],[392,-1]], "prop":[["camp",108,0],["crates",323,0],["campfire",445,0]]}
+]
+
+func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
+	var s := _empty_stage()
+	_add_prop(s,"campfire",158,FLOOR)
+	var order := _room_order(NIGHT_ROOMS.size(),rng)
+	var x := 390.0
+	for k in range(3):
+		_emit(s,NIGHT_ROOMS[order[k]],x,rng.randi_range(0,1)!=0,3)
+		x += MODULE_WIDTH + rng.randi_range(90,145)
+	var boss_x := x+500.0
+	s.enemies.append([NIGHT_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
+	_add_prop(s,"lantern",x+100,FLOOR)
+	_add_prop(s,"night_ruin",boss_x-260,FLOOR)
+	_add_prop(s,"campfire",boss_x+245,FLOOR)
+	s.gate_x=boss_x+480.0
+	s.width=s.gate_x+120.0
+	return s
+
+func _at(origin: float, coord: float, mirrored: bool) -> float:
+	return origin + (MODULE_WIDTH-coord if mirrored else coord)
+
+func _left(origin: float, left: float, span: float, mirrored: bool) -> float:
+	return _at(origin,left+span if mirrored else left,mirrored)
+
+func _emit(s: Dictionary, room: Dictionary, x: float, mirror: bool, stage: int) -> void:
+	s.chunks.append({"id":room.id,"origin":x,"mirrored":mirror})
+	for r in room.rock:
+		s.rocks.append(Rect2(_left(x,r[0],r[1],mirror),FLOOR-r[2],r[1],r[2]))
+	var decks: Array[Rect2] = []
+	for d in room.deck:
+		var rect := Rect2(_left(x,d[0],d[1],mirror),FLOOR-d[2],d[1],15)
+		s.scaffolds.append(rect)
+		decks.append(rect)
+	var rungs: Array[Rect2] = []
+	for l in room.rung:
+		var rect := Rect2(_at(x,l[0],mirror)-22.0,FLOOR-l[2],44,l[2]-l[1])
+		rungs.append(rect)
+		s.ladders.append(rect)
+	for deck in decks:
+		_support_deck(s,deck,decks,rungs,stage)
+	for f in room.foe:
+		var species: int = SPECIES[stage][s.enemies.size()]
+		var fx := _at(x,f[0],mirror)
+		if f[1] < 0:
+			s.enemies.append([species,fx,FLOOR,0.0,0.0])
+		else:
+			var deck: Rect2 = decks[f[1]]
+			s.enemies.append([species,fx,deck.position.y,deck.position.x+20.0,deck.end.x-20.0])
+	for p in room.prop:
+		_add_prop(s,p[0],_at(x,p[1],mirror),FLOOR-p[2])
+	if not rungs.is_empty():
+		_add_waypoint_light(s,rungs,x)
+
+# Props are rendered before the colliders. Each post meets the underside of
+# a deck, and its foot sits on the first deck, rock or ground below it.
+func _support_deck(s: Dictionary, deck: Rect2, decks: Array[Rect2], rungs: Array[Rect2], stage: int) -> void:
+	var ratios := [0.17,0.50,0.83] if deck.size.x >= 294.0 else [0.17,0.83]
+	var posts: Array[float] = []
+	var top := deck.position.y+7.0
+	for ratio in ratios:
+		var wanted := deck.position.x+deck.size.x*float(ratio)
+		var site := _post_site(s,deck,decks,rungs,posts,wanted,top)
+		if site.y == INF: continue
+		posts.append(site.x)
+		s.props.append({"sprite":"prop_ice_support" if stage == 2 else "prop_timber_support",
+				"x":site.x,"y":site.y,"w":30.0,"h":site.y-top})
+
+func _post_site(s: Dictionary, deck: Rect2, decks: Array[Rect2], rungs: Array[Rect2], others: Array[float], wanted: float, top: float) -> Vector2:
+	var fallback := Vector2(0,INF)
+	for shift in [0.0,-14.0,14.0,-28.0,28.0,-42.0,42.0,-56.0,56.0]:
+		var x := wanted+float(shift)
+		if x < deck.position.x+17.0 or x > deck.end.x-17.0: continue
+		var overlaps := false
+		for placed in others:
+			if absf(placed-x) < 38.0: overlaps = true; break
+		if overlaps: continue
+		var base := FLOOR
+		for support in decks:
+			if support.position.y <= top: continue
+			if x >= support.position.x+12.0 and x <= support.end.x-12.0:
+				base = minf(base,support.position.y)
+		for rock in s.rocks:
+			if rock.position.y <= top: continue
+			if x >= rock.position.x+12.0 and x <= rock.end.x-12.0:
+				base = minf(base,rock.position.y)
+		if base-top < 27.0: continue
+		if fallback.y == INF: fallback = Vector2(x,base)
+		var hides_rung := false
+		for rung in rungs:
+			if absf(x-rung.get_center().x) < 30.0 and top < rung.end.y and base > rung.position.y:
+				hides_rung = true; break
+		if not hides_rung: return Vector2(x,base)
+	# If the ladder needs the whole span, its rendering still covers the post.
+	return fallback
+
+func _add_waypoint_light(s: Dictionary, rungs: Array[Rect2], origin: float) -> void:
+	for rung in rungs:
+		if not is_equal_approx(rung.end.y,FLOOR): continue
+		var x := rung.get_center().x
+		for offset in [-47.0,47.0,-78.0,78.0]:
+			var center := x+float(offset)
+			if center < origin+18.0 or center > origin+MODULE_WIDTH-18.0: continue
+			var path := Rect2(center-19.0,FLOOR-49.0,38.0,48.0)
+			var clear := true
+			for r in s.rocks:
+				if path.intersects(r): clear = false; break
+			if not clear: continue
+			for prop in s.props:
+				if prop.sprite.ends_with("_support"): continue
+				var bounds := Rect2(prop.x-prop.w/2.0,prop.y-prop.h,prop.w,prop.h)
+				if path.intersects(bounds): clear = false; break
+			if not clear: continue
+			_add_prop(s,"lantern",center,FLOOR)
+			return
+		# Try another ground ladder if this one is too close to rock/dressing.
+
+func _light_list() -> Array[Dictionary]:
+	return []
+
+func _add_light(s: Dictionary, x: float, y: float, radius: float, color: Color) -> void:
+	s.lights.append({"x":x,"y":y,"radius":radius,"color":color})
+
+func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
+	var size: Vector2 = PROP_SIZE[kind]
+	s.props.append({"sprite":"prop_"+kind,"x":x,"y":y,"w":size.x,"h":size.y})
+	match kind:
+		"lantern": _add_light(s,x+1.0,y-16.0,118.0,Color("#ffc78b"))
+		"campfire": _add_light(s,x,y-18.0,173.0,Color("#ffb066"))
+		"ice_crystal": _add_light(s,x+4.0,y-42.0,132.0,Color("#80d9ff"))
+
+func width(stage: int) -> float: return _stages[stage].width
+func gate_x(stage: int) -> float: return _stages[stage].gate_x
+func rocks(stage: int) -> Array: return _stages[stage].rocks
+func scaffolds(stage: int) -> Array: return _stages[stage].scaffolds
+func ladders(stage: int) -> Array: return _stages[stage].ladders
+func enemies(stage: int) -> Array: return _stages[stage].enemies
+func props(stage: int) -> Array: return _stages[stage].props
+func chunks(stage: int) -> Array: return _stages[stage].chunks
+func lights(stage: int) -> Array[Dictionary]: return _stages[stage].lights
+
+func ladder_for(stage: int, pos: Vector2, axis: float = 0.0):
+	for r in ladders(stage):
+		var center: float = r.get_center().x
+		if absf(pos.x-center) <= 27.0 and pos.y >= r.position.y-5.0 and pos.y <= r.end.y+8.0:
+			if axis < 0 and pos.y <= r.position.y+0.02: continue
+			if axis > 0 and pos.y >= r.end.y-0.02: continue
+			return r
+	return null
