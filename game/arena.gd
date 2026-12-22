@@ -1268,7 +1268,7 @@ func draw_props() -> void:
 		var id: String = prop.sprite
 		if id == "prop_timber_support" and wood.has(id): w *= WoodInk.POST_WIDTH_SCALE
 		if x+w*0.5 < -4 or x-w*0.5 > 964: continue
-		var art := wood.get(id,tex.get(id)) as Texture2D
+		var art := wood.get(WoodInk.prop_key(model.stage,id),tex.get(id)) as Texture2D
 		if not art: continue
 		var r := Rect2(x-w/2.0,prop.y-h,w,h)
 		if id == "prop_lantern":
@@ -1344,7 +1344,7 @@ func draw_world() -> void:
 		var stepx := rr.size.x/sections
 		if not wood.is_empty():
 			for i in range(sections):
-				draw_texture_rect(wood.scaffold_deck,Rect2(rr.position+Vector2(stepx*i,0),Vector2(stepx,WoodInk.DECK_HEIGHT)),false)
+				draw_texture_rect(wood.scaffold_deck,Rect2(rr.position+Vector2(stepx*i,0),Vector2(stepx,WoodInk.deck_height(model.stage))),false)
 		elif tex.has(deck):
 			for i in range(sections): draw_texture_rect(tex[deck],Rect2(rr.position+Vector2(stepx*i,0),Vector2(stepx,24.0 if deck=="ice_scaffold" else (16.0 if deck=="scaffold_deck" else 62.0))),false)
 		else: panel(rr,Color("#805c3d"),Color("#cba776"))
