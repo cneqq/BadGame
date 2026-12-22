@@ -1,8 +1,10 @@
 extends Node2D
 
 const WorldInk = preload("res://game/world_ink.gd")
+const CreepInk = preload("res://game/creep_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
+const PropContact = preload("res://game/prop_contact.gd")
 const StunInk = preload("res://game/status_stun_ink.gd")
 const HomeArt = preload("res://game/illustrated_home.gd")
 const Gutter = preload("res://game/arena_gutter.gd")
@@ -79,6 +81,7 @@ var model = Run.new()
 var GUIDEBACK:Rect2:
 	get: return SHOP_START if model.state=="preparing" else OVERLAY_BACK
 var ambient_lighting = AmbientLighting.new()
+var prop_contact = PropContact.new()
 var soundscape = null
 var tex: Dictionary = {}
 var font: Font = preload("res://assets/fonts/Manrope_400Regular.ttf")
@@ -162,6 +165,7 @@ func _ready() -> void:
 		if ResourceLoader.exists(path):
 			var texture = load(path)
 			if texture is Texture2D: tex[scenery] = texture
+	prop_contact.setup(tex)
 
 func setup_audio() -> void:
 	soundscape=GameSoundscape.new()
@@ -1055,6 +1059,12 @@ func foe_ink_feet(e:Dictionary)->Vector2:
 func player_pose_deform()->Vector2:
 	return Vector2.ONE if model.hero==2 else Motion.landing_scale(landing_compress)*player_ink_scale()
 
+func creep_picture(feet:Vector2,facing:int,atlas:Texture2D,dest:Rect2,src:Rect2,tint:Color)->void:
+	actor_transform(feet,0,Vector2(facing,1))
+	if src.has_area(): draw_texture_rect_region(atlas,dest,src,tint,false,true)
+	else: draw_texture_rect(atlas,dest,false,tint)
+	actor_transform(Vector2.ZERO)
+
 func enemy_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	if e.style=="night_butcher":
 		NightPainter.actor(self,e,feet,tint)
@@ -1062,18 +1072,19 @@ func enemy_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	if e.get("is_boss",false):
 		boss_actor(e,feet,tint)
 		return
-	var id := str(e.sprite)+"_motion"
-	var h: float = WorldInk.height(e.h)
-	var facing: int = e.aim if e.wind>0 or e.charge_timer>0 else e.facing
-	if not tex.has(id):
-		actor(e.sprite,feet,h,facing,tint)
+	var atlas:Texture2D=tex.get(str(e.sprite)+"_motion")
+	var h:=WorldInk.height(e.h)
+	var facing:int=e.aim if e.wind>0 or e.charge_timer>0 else e.facing
+	var ground_body:=CreepInk.ground(e)
+	if atlas==null:
+		var still:Texture2D=tex.get(e.sprite)
+		if ground_body and still!=null:
+			creep_picture(feet,facing,still,CreepInk.static_rect(e.sprite,h),Rect2(),tint)
+		else:
+			actor(e.sprite,feet,h,facing,tint)
 		return
-	var f := Motion.foe_frames(e,model.elapsed)
-	var scale_px := h/64.0
-	var dest := Rect2(-48*scale_px,-76*scale_px,96*scale_px,88*scale_px)
-	actor_transform(feet,0,Vector2(facing,1))
-	draw_texture_rect_region(tex[id],dest,Motion.cell(f,Motion.FOE_CELL),tint)
-	actor_transform(Vector2.ZERO)
+	var f:=Motion.foe_frames(e,model.elapsed)
+	creep_picture(feet,facing,atlas,CreepInk.atlas_rect(e.sprite,h,f,atlas,ground_body),Motion.cell(f,Motion.FOE_CELL),tint)
 
 func hunter_trail(pos: Vector2,dir: int,age: float,clip:int=HeroInk.ATTACK) -> void:
 	if age<.016 or age>.13: return
@@ -1261,6 +1272,8 @@ func draw_shop() -> void:
 
 func draw_props() -> void:
 	var wood := WoodInk.for_stage(model.stage)
+	var decks: Array = model.scaffolds()
+	var rocks: Array = model.rocks()
 	for prop in model.props():
 		var x: float = prop.x-cam
 		var h: float = prop.h
@@ -1271,6 +1284,8 @@ func draw_props() -> void:
 		var art := wood.get(WoodInk.prop_key(model.stage,id),tex.get(id)) as Texture2D
 		if not art: continue
 		var r := Rect2(x-w/2.0,prop.y-h,w,h)
+		if id in PropContact.DRESSING:
+			r = prop_contact.seat(r,id,Vector2(prop.x,prop.y),model.stage,Run.FLOOR,decks,rocks)
 		if id == "prop_lantern":
 			var pulse := .08+.026*sin(clock*2.7+float(prop.x)*.017)
 			draw_circle(r.get_center(),h*1.35,Color(1.0,.62,.31,pulse))
@@ -1315,7 +1330,7 @@ func draw_world() -> void:
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if ice and tex.has("ice_rock"): draw_texture_rect(tex["ice_rock"],rr,false)
-		elif tex.has("rock"): draw_texture_rect(tex["rock"],Rect2(rr.position-Vector2(0,rr.size.y/32.0),rr.size+Vector2(0,rr.size.y/32.0)),false)
+		elif tex.has("rock"): draw_texture_rect(tex["rock"],PropContact.rock_rect(rr,false),false)
 		else: panel(rr,Color("#5d6467"),Color("#c1c4b8"))
 	for r in model.ladders():
 		var rr: Rect2 = r
@@ -1340,7 +1355,7 @@ func draw_world() -> void:
 		rr.position.x -= cam
 		if rr.end.x < 0 or rr.position.x > 960: continue
 		var deck := "ice_scaffold" if ice and tex.has("ice_scaffold") else ("scaffold_deck" if tex.has("scaffold_deck") else "scaffold")
-		var sections := maxi(1,roundi(rr.size.x/(140.0 if deck=="ice_scaffold" else 120.0)))
+		var sections := WoodInk.deck_sections(model.stage,rr.size.x) if not wood.is_empty() else maxi(1,roundi(rr.size.x/(140.0 if deck=="ice_scaffold" else 120.0)))
 		var stepx := rr.size.x/sections
 		if not wood.is_empty():
 			for i in range(sections):
@@ -1379,11 +1394,16 @@ func draw_world() -> void:
 			elif e.style == "bolt":
 				draw_circle(toe-Vector2(0,ink_h*.46),8+4*sin(clock*19),Color(.95,.83,.50,.55))
 			txt(toe-Vector2(4,ink_h+40),"!",22,GOLD)
-		if not e.get("falling",false): actor_shadow(Vector2(x,e.y-1),ink_h*.31,.22)
+		var ground_body:=CreepInk.ground(e)
+		var climbing:=not is_nan(float(e.get("ladder_exit",NAN)))
+		if not e.get("falling",false) and not (ground_body and climbing):
+			actor_shadow(Vector2(x,e.y-1),ink_h*.31,.22)
+			if ground_body: actor_shadow(Vector2(x,e.y+.45),ink_h*.23,.32)
 		enemy_actor(e,toe,tint)
 		if frost>0.0: FX.root_feet(self,toe-Vector2(0,1),maxf(19.0,ink_h*.31),frost)
 		var bar_w := 105.0 if boss else 74.0
-		var bar := Rect2(x-bar_w*.5,toe.y-ink_h-9,bar_w,8 if boss else 7)
+		var bar_clearance:=CreepInk.bar_offset(e.sprite,ink_h,tex.get(str(e.sprite)+"_motion")) if ground_body else ink_h+9.0
+		var bar := Rect2(x-bar_w*.5,toe.y-bar_clearance,bar_w,8 if boss else 7)
 		strip(bar,e.hp,e.max_hp,FX.ICE_EDGE if boss else RED)
 		if e.max_mana>0 and not boss: strip(Rect2(bar.position+Vector2(0,8),Vector2(bar.size.x,3)),e.mana,e.max_mana,BLUE)
 		FX.status_badge(self,bar.position+Vector2(-11,3.5),mark,false)

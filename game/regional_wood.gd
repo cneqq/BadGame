@@ -43,6 +43,9 @@ static func prop_key(stage: int, sprite: String) -> String:
 static func deck_height(stage: int) -> float:
 	return 24.0 if stage == 2 else DECK_HEIGHT
 
+static func deck_sections(stage: int, width: float) -> int:
+	return maxi(1,roundi(width/(140.0 if stage==2 else 120.0)))
+
 static func ladder_piece(i: int, n: int) -> String:
 	if n == 1: return "ladder_single"
 	if i == 0: return "ladder_top"
