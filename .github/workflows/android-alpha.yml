@@ -46,8 +46,20 @@ jobs:
           chmod +x "$godot"
           unzip -jo "$temp/templates.tpz" templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$template_dir"
           rm -- "$temp/templates.tpz"
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK not available}}"
-          sdkmanager --sdk_root="$sdk" 'platform-tools' 'platforms;android-36' 'build-tools;36.1.0'
+          sdk="$temp/sdk"
+          android='https://dl.google.com/android/repository'
+          curl -fLSs --retry 3 "$android/commandlinetools-linux-17093898_latest.zip" -o "$temp/commandline.zip"
+          curl -fLSs --retry 3 "$android/build-tools_r36.1_linux.zip" -o "$temp/tools.zip"
+          curl -fLSs --retry 3 "$android/platform-36_r02.zip" -o "$temp/platform.zip"
+          curl -fLSs --retry 3 "$android/platform-tools_r37.0.4-linux.zip" -o "$temp/platform-tools.zip"
+          printf '%s  %s\n' 'c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3' "$temp/commandline.zip" 'a7b5889e4a79fcf3b0976bef40d401f4240fb1eed891d9d91169da1111e11d78' "$temp/tools.zip" '37607369a28c5b640b3a7998868d45898ebcb777565a0e85f9acf36f29631d2e' "$temp/platform.zip" 'dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8' "$temp/platform-tools.zip" | sha256sum -c
+          mkdir -p "$sdk/build-tools" "$sdk/platforms" "$sdk/cmdline-tools" "$temp/unpack"
+          unzip -q "$temp/commandline.zip" -d "$temp/unpack"
+          mv "$temp/unpack/cmdline-tools" "$sdk/cmdline-tools/latest"
+          unzip -q "$temp/tools.zip" -d "$temp/unpack"
+          mv "$temp/unpack/android-16" "$sdk/build-tools/36.1.0"
+          unzip -q "$temp/platform.zip" -d "$sdk/platforms"
+          unzip -q "$temp/platform-tools.zip" -d "$sdk"
           java_home="${JAVA_HOME_17_X64:-${JAVA_HOME:?Java not available}}"
           mkdir -p "$HOME/.local/share/godot/keystores"
           debug_keystore="$HOME/.local/share/godot/keystores/debug.keystore"
