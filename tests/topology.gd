@@ -25,14 +25,18 @@ func _initialize() -> void:
 		for stage in range(2):
 			check(before[stage] == snapshot(stage),"same seed did not reproduce layout, actors and art")
 	for stage in range(2):
-		check(rooms_seen[stage].size() == 5,"some authored encounters never selected")
+		var expected := {}
+		var catalog: Array = World.PLAINS if stage==0 else World.CAVES
+		for room in catalog: expected[room.id]=true
+		expected[World.OptionalRoutes.ROOMS[stage].id]=true
+		check(rooms_seen[stage] == expected,"selected authored encounter IDs differ from the catalog")
 		check(orders[stage].size() >= 40,"insufficient different room sequences")
 		check(signatures[stage].size() >= 100,"insufficient different gameplay geometry")
 	if not faults.is_empty():
 		for issue in faults: push_error(issue)
 		quit(1)
 		return
-	print("World: %d seeds × 2 locations; 5/5 templates both biomes; %s unique plain / %s cave room orders; %s / %s gameplay geometries. All ladders connected; all nine neutrals per stage reachable. Seed replay includes decor." % [N_SEEDS,orders[0].size(),orders[1].size(),signatures[0].size(),signatures[1].size()])
+	print("World: %d seeds × 2 locations; %d plain / %d cave template IDs; %s unique plain / %s cave room orders; %s / %s gameplay geometries. All ladders connected; all encounter spawns reachable. Seed replay includes decor." % [N_SEEDS,rooms_seen[0].size(),rooms_seen[1].size(),orders[0].size(),orders[1].size(),signatures[0].size(),signatures[1].size()])
 	quit(0)
 
 func snapshot(stage: int) -> String:
