@@ -62,7 +62,7 @@ func exercise() -> void:
 			var m=a.model
 			m.start(h,113)
 			a.clear_overlay()
-			m.points=3
+			m.gain_xp(m.xp_target())
 			m.shop.add_gold(9999)
 			m.shop.buy("health_potion")
 			m.shop.buy("health_potion")
@@ -71,7 +71,7 @@ func exercise() -> void:
 			m.shop.buy("ward")
 			m.hp=m.max_hp-160
 			m.mana=m.max_mana-140
-			ck(a.hud_safe().encloses(a.hud_action_rect("pause")) and a.hud_safe().encloses(a.hud_action_rect("upgrade")),"Notch-safe top right controls")
+			ck(a.hud_safe().encloses(a.hud_action_rect("pause")),"Notch-safe top right controls")
 			for n in ["left","right","jump","fury","mark","attack"]:
 				var rect:Rect2=a.hud_control_rect(n)
 				ck(a.hud_safe().encloses(rect) and a.at(rect.get_center())==n,"Touch/display agree in configured safe viewport: "+n)
@@ -81,12 +81,9 @@ func exercise() -> void:
 			var before:float=m.hp
 			tap(a,a.slot_rect(0))
 			ck(m.hp>before and m.shop.stack_count(0)==1,"Visible stack taps heal once")
-			var u:Rect2=a.hud_action_rect("upgrade")
-			tap(a,u)
-			ck(a.overlay=="upgrade","Glyph with points opens actual upgrade menu")
-			a.clear_overlay()
-			m.points=0
-			ck(a.at(u.get_center())=="","Upgrade glyph has no invisible hit target when no free point")
+			var former:=Rect2(Vector2(888,65)+a.hud_right_offset(),Vector2(54,44))
+			tap(a,former)
+			ck(a.overlay=="" and a.at(former.get_center())=="" and m.skill_ranks==[2,2],"Rank-up is automatic with no invisible touch target")
 			var pause:Rect2=a.hud_action_rect("pause")
 			tap(a,pause)
 			ck(a.overlay=="pause","Pause plate remains usable")

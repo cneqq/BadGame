@@ -1,5 +1,6 @@
 extends SceneTree
 # Integrated touch flow: menu -> tier purchases -> HUD talents -> final boss.
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const STEP := 1.0/60.0
 var checks := 0
 var errors := PackedStringArray()
@@ -26,10 +27,11 @@ func stage_shop(a, which: int) -> void:
 	var r = a.model
 	r.stage = which-1
 	r.enter_stage()
-	r.foes.clear()
-	r.boss_defeated = which==3
+	r.harm(r.foes.back(),10000.0)
+	r.advance(STEP,0.0,false)
 	r.p=Vector2(r.gate_x(),r.FLOOR)
 	tap(a,a.GATE)
+	ck(PassiveFixture.on_arena(a),"Portal choice opens the intended prep shop")
 	ck(r.state=="preparing" and r.pending_stage==which and a.overlay=="shop","Real gate opens the intended prep shop")
 
 func _exercise() -> void:
@@ -68,15 +70,8 @@ func _exercise() -> void:
 	tap(a,a.GUIDEBACK)
 	ck(r.stage==3 and r.state=="combat","Night starts with the new gear")
 	r.gain_xp(1600)
-	r.skill_ranks.assign([5,5])
-	r.points=2
-	tap(a,a.hud_action_rect("upgrade"))
-	ck(a.overlay=="upgrade","Icon on HUD opens live skill menu")
-	tap(a,a.UPGRADE_CARDS[0])
-	tap(a,a.UPGRADE_CARDS[0])
-	ck(r.skill_ranks[0]==6 and r.points==1,"Upgrade consumes one point only and stops at VI")
-	tap(a,a.UPGRADE_CARDS[1])
-	ck(r.skill_ranks[1]==6 and r.points==0 and a.overlay=="","Second upgrade returns to battle when points are spent")
+	tap(a,Rect2(Vector2(888,65)+a.hud_right_offset(),Vector2(54,44)))
+	ck(r.skill_ranks==[6,6] and a.overlay=="","Both abilities earn VI from XP; former HUD location does not pause the game")
 	var boss: Dictionary = r.foes[-1]
 	ck(boss.style=="night_butcher" and boss.max_hp==6480.0,"Strong boss loads in the normal stage")
 	r.foes.assign([boss])

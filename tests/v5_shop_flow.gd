@@ -1,5 +1,6 @@
 extends SceneTree
 # Regular Android-style arena event path; only the completed plains are a fixture.
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run = preload("res://game/run_model.gd")
 var failures := PackedStringArray()
 var checks := 0
@@ -51,13 +52,12 @@ func exercise() -> void:
 	tap(view,Vector2(760,33)) # old combat shop region, now inert gold text
 	check(view.overlay=="" and not r.buy("heart") and r.shop.gold==money,"Combat rejects former shop controls and direct purchase")
 	r.p=Vector2(r.gate_x(),Run.FLOOR)
-	key(view,KEY_F)
-	check(r.stage==0 and r.state=="combat","Gate does not permit prep while enemies live")
-	r.foes.clear()
+	check(r.gate_open() and r.foes.size()==9 and r.state=="combat","Plains portal is usable with the optional encounters still alive")
 	r.gain_xp(35)
 	var level: int = r.level
 	tap(view,view.GATE.get_center())
-	check(r.state=="preparing" and r.pending_stage==1 and view.overlay=="shop" and r.stage==0,"Cleared gate opens second shop without entering cave")
+	check(PassiveFixture.on_arena(view),"Portal choice opens second shop")
+	check(r.state=="preparing" and r.pending_stage==1 and view.overlay=="shop" and r.stage==0,"Portal opens the second shop without clearing or entering the cave")
 	key(view,KEY_ESCAPE)
 	check(r.state=="preparing" and view.overlay=="shop" and view.shop_exit_confirm,"Escape offers leaving, never auto-starts cave")
 	tap(view,view.SHOP_EXIT_STAY.get_center())

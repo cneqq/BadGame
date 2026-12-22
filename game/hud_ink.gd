@@ -24,7 +24,6 @@ const GLYPHS := {
 	"left":preload("res://assets/hud/g_left.png"),
 	"pause":preload("res://assets/hud/g_pause.png"),
 	"right":preload("res://assets/hud/g_right.png"),
-	"skilltree":preload("res://assets/hud/g_skilltree.png"),
 	"skull":preload("res://assets/hud/g_skull.png"),
 }
 
@@ -67,7 +66,7 @@ static func vitals(v) -> void:
 	counter(v,p+Vector2(149,7),"drop",m.mana,m.max_mana,CYAN)
 	var center:Vector2=(v.hud_left_offset()+v.hud_right_offset())*.5
 	var boss_bar:=false
-	if m.stage>=2:
+	if m.stage>=1:
 		for e in m.foes:
 			if not e.get("is_boss",false) or absf(float(e.x)-float(m.p.x))>540: continue
 			boss_bar=true
@@ -77,7 +76,7 @@ static func vitals(v) -> void:
 			var full:=Rect2(br.position+Vector2(10,25),Vector2(210,3))
 			v.draw_rect(full,Color("#47525a"))
 			full.size.x*=clampf(float(e.hp)/maxf(1,e.max_hp),0,1)
-			v.draw_rect(full,CORAL if m.stage==3 else CYAN)
+			v.draw_rect(full,CYAN if m.stage==2 else CORAL)
 			break
 	var y:=52.0 if boss_bar else 19.0
 	if m.night_stun_left>0.0:
@@ -126,17 +125,14 @@ static func fixed_controls(v) -> void:
 		if tier>1:
 			for j in tier:
 				v.draw_rect(Rect2(r.position+Vector2(4+3*j,r.size.y-4),Vector2(2,2)),GOLD)
-	if m.points>0:
-		var r:Rect2=v.hud_action_rect("upgrade")
-		panel(v,r)
-		icon(v,GLYPHS.skilltree,r.get_center()-Vector2(11,0),19)
-		var badge:=Rect2(r.get_center()+Vector2(2,-10),Vector2(20,20))
-		v.ui_face(badge,GOLD,GOLD,5)
-		v.ui_heading(badge,str(m.points),14,Color("#24221c"))
 	if m.near_gate():
 		var r:Rect2=v.hud_action_rect("gate")
 		panel(v,r)
-		v.middle(r,"К переходу  ›" if m.gate_open() else ("Осталось: %d" % m.foes.size() if m.gate_flash>0 else "Ворота закрыты"),18,GOLD if m.gate_open() else CREAM)
+		var opened: bool = m.gate_open()
+		var target := "Сикера" if m.stage==1 else "Лучницу"
+		v.middle(r,"Войти в портал  ›" if opened else ("Сначала победите "+target if m.gate_flash>0 else "Портал закрыт"),18,GOLD if opened else CREAM)
+		if opened and not m.foes.is_empty():
+			v.middle(Rect2(r.position+Vector2(0,43),Vector2(r.size.x,21)),"Можно оставить врагов: %d" % m.foes.size(),13,CREAM)
 
 static func corners(r:Rect2) -> PackedVector2Array:
 	var x:=r.position.x

@@ -101,12 +101,12 @@ func _initialize():
 		r.enter_stage()
 		var rows:Array=r.world.enemies(location)
 		for e in r.foes:
-			var base:Dictionary=Run.STATS.NEUTRALS[rows[e.combat_id][0]]
+			var base:Dictionary=Run.Mine.SPEC if e.style=="seeker_boss" else Run.STATS.NEUTRALS[rows[e.combat_id][0]]
 			var hp0:float=base.hp*Run.FOE_HP_SCALE[location]
 			var low0:float=base.damage_min*Run.FOE_DAMAGE_SCALE[location]
 			var high0:float=base.damage_max*Run.FOE_DAMAGE_SCALE[location]
 			if e.is_boss:
-				check(e.hp==ceilf(hp0) and is_equal_approx(e.damage_min,low0) and is_equal_approx(e.damage_max,high0),"Ice boss strength is unchanged")
+				check(e.hp==ceilf(hp0) and is_equal_approx(e.damage_min,low0) and is_equal_approx(e.damage_max,high0),"Boss matches base stage scaling")
 			else:
 				check(e.hp==ceilf(hp0*1.05) and is_equal_approx(e.damage_min,low0*1.04) and is_equal_approx(e.damage_max,high0*1.04),"Each regular foe receives only 5% HP and 4% damage extra")
 			check(is_equal_approx(e.speed,base.speed*Run.FOE_SPEED_SCALE[location]) and is_equal_approx(e.windup,maxf(base.windup,0.46)),"No movement speed or telegraph change")

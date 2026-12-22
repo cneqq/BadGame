@@ -79,7 +79,7 @@ func strike(r) -> void:
 		if e.hp<=0.0 or forward < -9.0 or forward > (127.0 if special else 88.0): continue
 		if absf(center.y-origin.y)>(70.0 if special else 57.0) or not r.clear_line(origin,center): continue
 		var damage:float=r.butcher_cleave_damage(power_rank) if special else r.rng.randf_range(r.stats().damage_min,r.stats().damage_max)
-		r.harm(e,damage+bonus)
+		r.harm(e,damage+bonus,true,"butcher_cleave" if special else "")
 
 func holding(e:Dictionary) -> bool:
 	return chain.get("phase","")=="reel" and chain.get("target_id",-1)==e.combat_id
@@ -125,6 +125,8 @@ func tick_chain(r,dt:float) -> void:
 			if found!=null:
 				chain.pos=r.foe_center(found)
 				r.harm(found,r.butcher_hook_damage(power_rank))
+				if r.passives.has("swift_chain"):
+					r.cooldowns[0]=maxf(0.0,r.cooldowns[0]-r.Passives.SWIFT_CHAIN_REFUND)
 				if found.hp<=0.0:
 					retract()
 				else:

@@ -1,4 +1,5 @@
 extends SceneTree
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run = preload("res://game/run_model.gd")
 const Unlocks = preload("res://game/hero_unlocks.gd")
 var problems := PackedStringArray()
@@ -24,6 +25,7 @@ func tap(view, spot: Vector2) -> void:
 func go_to_gate(view) -> void:
 	view.model.p=Vector2(view.model.gate_x(),Run.FLOOR)
 	tap(view,view.GATE.get_center())
+	check(PassiveFixture.on_arena(view),"Choose real passive to continue to the upcoming shop")
 
 func exercise() -> void:
 	var view = load("res://game/arena.tscn").instantiate()
@@ -51,7 +53,8 @@ func exercise() -> void:
 	tap(view,view.item_rect(1).get_center())
 	tap(view,view.GUIDEBACK.get_center())
 	check(r.stage==1 and r.shop.equipment==["edge","heart"],"Cave starts with earlier items retained")
-	r.foes.clear()
+	r.harm(r.foes.back(),10000.0)
+	r.advance(1.0/60.0,0.0,false)
 	r.shop.add_gold(65)
 	go_to_gate(view)
 	check(r.stage==1 and r.pending_stage==2 and r.state=="preparing" and view.overlay=="shop","Ice gate opens a third preparation phase, not immediate combat")

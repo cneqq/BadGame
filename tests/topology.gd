@@ -60,7 +60,7 @@ func validate(stage: int) -> void:
 	var gate: float = world.gate_x(stage)
 	check(width > (3400 if stage == 0 else 2650) and gate < width-75,"playable extent")
 	check(support(stage,130,World.FLOOR) == 0 and support(stage,gate,World.FLOOR) == 0,"entry or gate obstructed")
-	check(foes.size() == 9,"encounter count")
+	check(foes.size()==(9 if stage==0 else 10),"nine regular encounters and the shaft boss")
 	var names := []
 	for room in world.chunks(stage):
 		check(not names.has(room.id),"duplicate encounter in one run")
@@ -101,7 +101,8 @@ func validate(stage: int) -> void:
 	for i in range(foes.size()):
 		var f: Array = foes[i]
 		var at := support(stage,f[1],f[2])
-		check(f[0] == World.SPECIES[stage][i] and reached.has(at),"unreachable or unbalanced neutral")
+		var species:int = World.SPECIES[stage][i] if i<World.SPECIES[stage].size() else World.CAVE_BOSS_SPECIES
+		check(f[0] == species and reached.has(at),"unreachable or unbalanced encounter")
 		check(f[1] > 315 and f[1] < gate-60,"neutral inside protected pad")
 		if at > 0:
 			elevated[f[2]] = true

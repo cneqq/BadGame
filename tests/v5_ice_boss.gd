@@ -1,4 +1,5 @@
 extends SceneTree
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run=preload("res://game/run_model.gd")
 const STEP:=1.0/60
 var errors:Array[String]=[]
@@ -8,9 +9,11 @@ func check(condition:bool,what:String)->void:
 
 func camp_gate(r) -> bool:
 	# Leave gate mechanics live, isolate boss integration from prior combat/ladders.
-	r.foes.clear()
+	if r.stage==1:
+		r.harm(r.foes.back(),10000.0)
+		r.advance(STEP,0.0,false)
 	r.p=Vector2(r.gate_x(),Run.FLOOR)
-	return r.enter_gate()
+	return r.enter_gate() and PassiveFixture.on_model(r)
 
 func _initialize():
 	var r=Run.new()
@@ -22,7 +25,6 @@ func _initialize():
 	check(r.buy("heart") and r.buy("health_potion") and r.buy("health_potion"),"Prepare actual cave loadout")
 	check(r.begin_prepared_stage() and r.stage==1 and not r.boss_defeated,"Cave is second stage and doesn't trigger unlock")
 	r.gain_xp(470)
-	for i in range(3): r.upgrade(0);r.upgrade(1)
 	check(camp_gate(r) and r.pending_stage==2 and r.stage==1 and r.state=="preparing","Cave gate opens ice staging without starting it")
 	r.shop.add_gold(76)
 	var cash0:int=r.shop.gold

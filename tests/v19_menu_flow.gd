@@ -1,7 +1,8 @@
 extends SceneTree
 # Real arena route, InputEventScreenTouch, redraws, explicit purchase CTAs.
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run = preload("res://game/run_model.gd")
-const Sheet = preload("res://game/menu_ink.gd")
+const Ink = preload("res://game/hud_ink.gd")
 var failures := PackedStringArray()
 var checks := 0
 var scene_draws := 0
@@ -43,10 +44,12 @@ func paint(file:String) -> void:
 			check(img.save_png(probe_dir.path_join(file+".png"))==OK,"wrote "+file)
 
 func gate() -> void:
-	a.model.foes.clear()
+	if a.model.stage in [1,2]:
+		a.model.harm(a.model.foes.back(),10000.0)
+		a.model.advance(1.0/60.0,0.0,false)
 	a.model.p=Vector2(a.model.gate_x(),Run.FLOOR)
-	if a.model.stage==2: a.model.boss_defeated=true
 	tap(a.GATE.get_center())
+	check(PassiveFixture.on_arena(a),"Portal choice opens the upcoming shop")
 
 func exercise() -> void:
 	a=load("res://game/arena.tscn").instantiate()
@@ -76,36 +79,31 @@ func exercise() -> void:
 	tap(a.GUIDEBACK.get_center());gate()
 	tap(a.GUIDEBACK.get_center());gate()
 	check(r.pending_stage==2,"Ice preparation route")
+	money=r.shop.gold
 	tap(a.item_rect(0).get_center());tap(a.item_rect(0).get_center())
 	check(r.shop.item_tier("edge")==2 and r.shop.gold==money-18,"Ice shop accepts exactly level II")
 	tap(a.GUIDEBACK.get_center());gate()
 	check(r.pending_stage==3,"Night preparation route")
+	money=r.shop.gold
 	var quote:int=r.shop.upgrade_cost("edge")
 	await paint("03-forge")
 	tap(a.item_rect(0).get_center());tap(a.item_rect(0).get_center())
-	check(r.shop.item_tier("edge")==3 and r.shop.gold==money-18-quote,"Night shop charges its tier III price once")
+	check(r.shop.item_tier("edge")==3 and r.shop.gold==money-quote,"Night shop charges its tier III price once")
 	tap(a.GUIDEBACK.get_center())
-	r.points=3
-	a.open_overlay("upgrade")
-	await paint("04-skills")
-	tap(Vector2(100,176))
-	check(r.skill_ranks==[1,1] and r.points==3,"Reading an ability icon does not spend")
-	tap(a.UPGRADE_CARDS[0].get_center())
-	check(r.skill_ranks==[2,1] and r.points==2,"Explicit ability CTA spends a point")
-	key(KEY_2)
-	check(r.skill_ranks==[2,2] and r.points==1,"Keyboard equivalent spends same amount")
-	tap(a.UPGRADE_BACK.get_center())
-	check(a.overlay=="" and r.points==1,"Return to combat retains the last point")
+	var anticipated_rank:=mini(r.skill_ranks[0]+1,Run.MAX_SKILL_RANK)
+	r.gain_xp(r.xp_target())
+	await paint("04-automatic-rank")
+	tap(Vector2(915,87))
+	key(KEY_U)
+	check(r.skill_ranks==[anticipated_rank,anticipated_rank] and a.overlay=="","Both skills rank up without any purchase, click, or menu")
 	for h in range(3):
 		r.start(h,123)
-		r.points=9
-		a.open_overlay("upgrade")
+		r.gain_xp(1444)
 		await paint("05-hero-%d" % h)
-		for j in range(6): tap(a.UPGRADE_CARDS[1].get_center())
-		check(r.skill_ranks[1]==Run.MAX_SKILL_RANK and r.points==4,"Six ranks and disabled cap, hero %d"%h)
-		for skill in Sheet.SKILLS[h]:
+		check(r.skill_ranks==[Run.MAX_SKILL_RANK,Run.MAX_SKILL_RANK],"Six ranks, automatically, hero %d"%h)
+		for index in 2:
+			var skill:=Ink.skill_icon(h,index)
 			check(skill!=null and skill.get_width()>0,"Hero skill icon has imported pixels")
-		tap(a.UPGRADE_BACK.get_center())
 	check(scene_draws>=5,"Real arena emitted menu draw calls")
 	print("BADGAME v19 menu scene: %d checks; %d redraws; %s"%[checks,scene_draws,failures])
 	quit(0 if failures.is_empty() else 1)

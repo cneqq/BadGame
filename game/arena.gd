@@ -29,6 +29,7 @@ const ControlSkins = preload("res://game/control_skins.gd")
 const GUIDE := Rect2(337,364,286,65)
 const MenuInk = preload("res://game/menu_ink.gd")
 const OutcomeInk = preload("res://game/outcome_ink.gd")
+const DraftInk = preload("res://game/passive_draft_ink.gd")
 const SHOP_TABS := [Rect2(32,87,135,48),Rect2(177,87,136,48)]
 const PAGE_LEFT := Rect2(540,89,47,44)
 const PAGE_RIGHT := Rect2(601,89,47,44)
@@ -38,14 +39,12 @@ const SHOP_EXIT_QUIT := Rect2(497,305,208,61)
 const GATE := Rect2(316,76,275,45)
 const SHOP_START := Rect2(704,469,222,50)
 const OVERLAY_BACK := Rect2(362,458,236,58)
-const UPGRADE_BACK := Rect2(704,469,222,50)
 const LAYOUT_MENU := Rect2(157,219,310,132)
 const AUDIO_MENU := Rect2(493,219,310,132)
 const MOVE_OPTION = preload("res://assets/hud/settings_reposition.svg")
 const SOUND_OPTION = preload("res://assets/hud/settings_audio.svg")
 const AUDIO_OPTIONS := [Rect2(254,182,452,54),Rect2(254,253,452,54)]
 const MASTER_VOLUME := Rect2(310,347,340,50)
-const UPGRADE_CARDS := [Rect2(47,374,408,47),Rect2(505,374,408,47)]
 const LAYBACK := Rect2(671,35,133,54)
 const LAYRESET := Rect2(489,35,161,54)
 const HERO_PICK := [Rect2(44,150,280,280),Rect2(340,150,280,280),Rect2(636,150,280,280)]
@@ -65,7 +64,7 @@ const CONTROLS := {
 	"jump":Rect2(583,450,81,69),"fury":Rect2(673,450,78,69),
 	"mark":Rect2(760,450,78,69),"attack":Rect2(847,440,92,81),
 	}
-const HUD_ACTIONS := {"pause":Rect2(888,14,54,44),"upgrade":Rect2(888,65,54,44),"gate":GATE}
+const HUD_ACTIONS := {"pause":Rect2(888,14,54,44),"gate":GATE}
 var home_art = HomeArt.new()
 var gutter = Gutter.new()
 var layout = Layout.new()
@@ -110,6 +109,7 @@ var boot_dust: Array[Dictionary] = []
 var held: Dictionary = {}
 var overlay := ""
 var outcome := OutcomeInk.new()
+var passive_draft := DraftInk.new()
 var appearance = Preferences.new()
 var audio_drag_id := -2
 var ui_styles: Dictionary = {}
@@ -186,6 +186,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		if home_art: home_art.cancel_press()
 		if outcome: outcome.cancel()
+		if passive_draft: passive_draft.cancel()
 		held.clear()
 		layout.cancel_drag()
 		save_audio_drag()
@@ -214,6 +215,7 @@ func layout_view(view: Rect2, safe: Rect2) -> void:
 	# A touch started before a resize must never become a different action.
 	held.clear()
 	outcome.cancel()
+	passive_draft.cancel()
 	layout.cancel_drag()
 	if audio_drag_id!=-2: save_audio_drag()
 	queue_redraw()
@@ -224,6 +226,9 @@ func local_pointer(p: Vector2) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.canceled:
+			if passive_draft_active():
+				if passive_draft.press_id==event.index: passive_draft.cancel()
+				return
 			if OutcomeInk.terminal(model.state):
 				if outcome.press_id==event.index: outcome.cancel()
 				return
@@ -247,11 +252,8 @@ func _input(event: InputEvent) -> void:
 			if event.keycode in [KEY_ENTER,KEY_KP_ENTER]: outcome_action(1)
 			return
 		if model.state == "preparing":
-			if event.keycode == KEY_ENTER and not shop_exit_confirm: start_prepared()
-			return
-		if overlay == "upgrade":
-			if event.keycode in [KEY_1,KEY_2]: spend_upgrade(event.keycode-KEY_1)
-			elif event.keycode == KEY_ENTER: clear_overlay()
+			if passive_draft_active(): passive_draft_key(event.keycode,event.shift_pressed)
+			elif event.keycode == KEY_ENTER and not shop_exit_confirm: start_prepared()
 			return
 		if overlay == "heroes":
 			if event.keycode in [KEY_LEFT,KEY_A]: hero_focus = posmod(hero_focus-1,HERO_PICK.size())
@@ -290,8 +292,6 @@ func _input(event: InputEvent) -> void:
 			KEY_E, KEY_K: model.ability(1)
 			KEY_J: model.attack()
 			KEY_1, KEY_2: use_slot(event.keycode-KEY_1)
-			KEY_U:
-				if model.points > 0: open_overlay("upgrade")
 
 func movement_axis(left: bool, right: bool) -> float:
 	return float(int(right)-int(left))
@@ -370,6 +370,7 @@ func update_home_visibility() -> void:
 		gutter.shade(outcome.shade_amount())
 
 func _process(dt: float) -> void:
+	passive_draft.advance(dt)
 	outcome.track(model.state)
 	outcome.advance(dt)
 	update_home_visibility()
@@ -385,6 +386,7 @@ func begin(which: int = 0) -> void:
 		hero_focus = clampi(which,0,HERO_PICK.size()-1)
 		open_overlay("heroes")
 		return
+	passive_draft.enter()
 	clear_overlay()
 	hero_unlocked_notice = false
 	newest_unlock = -1
@@ -413,6 +415,7 @@ func outcome_action(action: int) -> void:
 	update_home_visibility()
 
 func start_prepared() -> void:
+	if passive_draft_active() or passive_draft.shop_lock>0.0: return
 	if not model.begin_prepared_stage(): return
 	_cue("tap")
 	clear_overlay()
@@ -433,6 +436,7 @@ func reset_motion() -> void:
 	boot_dust.clear()
 
 func menu() -> void:
+	passive_draft.enter()
 	home_art.focal=0
 	home_art.cancel_press()
 	model.state = "menu"
@@ -442,8 +446,47 @@ func menu() -> void:
 func try_gate() -> void:
 	if model.enter_gate(): open_shop()
 
+func passive_draft_active() -> bool:
+	return model.state=="preparing" and overlay=="passive_draft"
+
+func passive_draft_action(action: int) -> void:
+	if not passive_draft_active(): return
+	if action==DraftInk.PAUSE or (action==DraftInk.RESUME and shop_exit_confirm):
+		passive_draft.cancel()
+		shop_exit_confirm=action==DraftInk.PAUSE
+		queue_redraw()
+		return
+	if action==DraftInk.EXIT and shop_exit_confirm:
+		menu()
+		return
+	if shop_exit_confirm: return
+	var options:Array[Dictionary]=model.passive_draft_options()
+	if action<=0 or action>options.size(): return
+	if model.choose_passive(str(options[action-1].id)):
+		passive_draft.commit()
+		open_shop()
+
+func passive_draft_key(code: Key, shift: bool) -> void:
+	if shop_exit_confirm:
+		if code in [KEY_ENTER,KEY_KP_ENTER]: passive_draft_action(DraftInk.RESUME)
+		return
+	var count:int=model.passive_draft_options().size()
+	if not count: return
+	if code in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_TAB] or code in [KEY_1,KEY_2,KEY_3]:
+		passive_draft.cancel()
+		var step:=-1 if code in [KEY_LEFT,KEY_A] or (code==KEY_TAB and shift) else 1
+		passive_draft.focus=mini(count-1,code-KEY_1) if code in [KEY_1,KEY_2,KEY_3] else posmod(passive_draft.focus+step,count)
+		queue_redraw()
+	elif code in [KEY_ENTER,KEY_KP_ENTER]: passive_draft_action(passive_draft.focus+1)
+
 func open_shop() -> void:
 	if model.state != "preparing": return
+	if model.has_passive_draft():
+		if overlay!="passive_draft":
+			shop_exit_confirm=false
+			passive_draft.enter()
+			open_overlay("passive_draft")
+		return
 	shop_exit_confirm = false
 	shop_note = ""
 	shop_tab = 0
@@ -474,8 +517,10 @@ func leave_preparation() -> void:
 func back() -> void:
 	if OutcomeInk.terminal(model.state):
 		outcome_action(2)
+	elif passive_draft_active():
+		passive_draft_action(DraftInk.RESUME if shop_exit_confirm else DraftInk.PAUSE)
 	elif model.state == "preparing":
-		leave_preparation()
+		if passive_draft.shop_lock<=0.0: leave_preparation()
 	elif overlay=="audio":
 		save_audio_drag()
 		open_overlay("settings")
@@ -490,7 +535,6 @@ func back() -> void:
 func at(point: Vector2) -> String:
 	for name in HUD_ACTIONS:
 		if name == "gate" and not model.near_gate(): continue
-		if name == "upgrade" and model.points == 0: continue
 		if hud_action_rect(name).has_point(point): return name
 	for i in range(Shop.CONSUMABLE_SLOTS):
 		if slot_rect(i).has_point(point): return "slot_%d" % i
@@ -499,6 +543,9 @@ func at(point: Vector2) -> String:
 	return name
 
 func pointer_drag(id: int, point: Vector2) -> void:
+	if passive_draft_active():
+		passive_draft.touch_move(id,hud_safe(),point,model.passive_draft_options().size(),shop_exit_confirm)
+		return
 	if OutcomeInk.terminal(model.state):
 		outcome.move_touch(id,hud_safe(),point)
 		return
@@ -520,6 +567,10 @@ func pointer_drag(id: int, point: Vector2) -> void:
 	elif old == "attack" and next != "attack": held.erase(id)
 
 func pointer_up(id: int, point: Vector2) -> void:
+	if passive_draft_active():
+		var action:=passive_draft.touch_end(id,hud_safe(),point,model.passive_draft_options().size(),shop_exit_confirm)
+		if action!=0: passive_draft_action(action)
+		return
 	if OutcomeInk.terminal(model.state):
 		var action:=outcome.end_touch(id,hud_safe(),point)
 		if action!=0: outcome_action(action)
@@ -655,6 +706,9 @@ func preparation_input(point: Vector2) -> void:
 			return
 
 func pointer_down(id: int, point: Vector2) -> void:
+	if passive_draft_active():
+		passive_draft.touch_start(id,hud_safe(),point,model.passive_draft_options().size(),shop_exit_confirm)
+		return
 	if OutcomeInk.terminal(model.state):
 		outcome.track(model.state)
 		outcome.start_touch(id,hud_safe(),point)
@@ -662,7 +716,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 	if not in_illustrated_home() and not Rect2(Vector2.ZERO,BOARD).has_point(point):
 		return
 	if model.state=="preparing":
-		preparation_input(point)
+		if passive_draft.shop_lock<=0.0: preparation_input(point)
 		return
 	match overlay:
 		"settings":
@@ -699,13 +753,6 @@ func pointer_down(id: int, point: Vector2) -> void:
 			if PLAY.has_point(point): clear_overlay()
 			elif SETTINGS.has_point(point): menu()
 			return
-		"upgrade":
-			for i in range(UPGRADE_CARDS.size()):
-				if UPGRADE_CARDS[i].has_point(point):
-					spend_upgrade(i)
-					return
-			if UPGRADE_BACK.has_point(point): clear_overlay()
-			return
 	if model.state == "menu":
 		home_art.begin_press(id,point)
 		queue_redraw()
@@ -724,7 +771,6 @@ func pointer_down(id: int, point: Vector2) -> void:
 		"fury": model.ability(0)
 		"mark": model.ability(1)
 		"pause": open_overlay("pause")
-		"upgrade": open_overlay("upgrade")
 		"gate": try_gate()
 
 func txt(pos: Vector2,s: String,size: int,color: Color=LIGHT) -> void:
@@ -1049,11 +1095,45 @@ func creep_picture(feet:Vector2,facing:int,atlas:Texture2D,dest:Rect2,src:Rect2,
 	else: draw_texture_rect(atlas,dest,false,tint)
 	actor_transform(Vector2.ZERO)
 
+func seeker_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
+	var direction: int = e.facing
+	var pose:=HeroInk.loop_pose("hunter",HeroInk.IDLE,model.elapsed*.68)
+	var fallback:=Vector4i(0,0,0,0)
+	if absf(e.motion_vx)>1.0 or e.falling:
+		pose=HeroInk.loop_pose("hunter",HeroInk.RUN,absf(e.x)*.012)
+		fallback=Vector4i(Motion.phase(absf(e.x)*.12),1,0,1)
+	if e.wind>0.0:
+		direction=e.aim
+		var progress:=1.0-clampf(float(e.wind/e.windup),0.0,1.0)
+		pose=HeroInk.preparation(HeroInk.HUNTER_CONTACT,progress)
+		fallback=Vector4i(0,0,clampi(floori(progress*4),0,3),2)
+	elif e.boss_cast_timer>0.0:
+		direction=e.aim
+		var age:=Run.Mine.SWING_ART-float(e.boss_cast_timer)
+		pose=HeroInk.recovery("hunter",HeroInk.HUNTER_CONTACT,age/Run.Mine.SWING_ART)
+		fallback=Vector4i(0,0,clampi(3+floori(age/Run.Mine.SWING_ART*4),3,7),2)
+		hunter_trail(feet,direction,age+.024)
+	var style_tint:=Color(1.0,.62,.56) if Run.Mine.enraged(e) else Color(.91,.82,.84)
+	hero_actor("hunter",feet,WorldInk.height(e.h),direction,style_tint*tint,fallback,direction,Vector2.ONE,pose)
+
+func seeker_telegraph(e: Dictionary) -> void:
+	var x: float = e.x-cam
+	var begin: float = x-e.aim*18.0
+	var end: float = x+e.aim*(float(e.range)+9.0)
+	var p:=1.0-clampf(float(e.wind/e.windup),0.0,1.0)
+	var color: Color = Run.Mine.ENRAGED if Run.Mine.enraged(e) else Run.Mine.TELL
+	draw_rect(Rect2(minf(begin,end),e.y-9,absf(end-begin),8),Color(color,.16+.24*p))
+	draw_line(Vector2(begin,e.y-5),Vector2(end,e.y-5),Color(color,.50+.45*p),2.3,true)
+	draw_line(Vector2(end,e.y-5),Vector2(end,e.y-13),Color(color,.59+.38*p),2.0,true)
+
 func enemy_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	if e.style=="night_butcher":
 		NightPainter.actor(self,e,feet,tint)
 		return
-	if e.get("is_boss",false):
+	if e.style=="seeker_boss":
+		seeker_actor(e,feet,tint)
+		return
+	if e.style=="archer_boss":
 		boss_actor(e,feet,tint)
 		return
 	var atlas:Texture2D=tex.get(str(e.sprite)+"_motion")
@@ -1110,7 +1190,8 @@ func impact_sparks(position: Vector2,life: float,color: Color) -> void:
 
 func _draw() -> void:
 	if model.state=="preparing":
-		draw_shop()
+		if passive_draft_active(): passive_draft.draw(self)
+		else: draw_shop()
 		return
 	if model.state=="menu":
 		match overlay:
@@ -1137,37 +1218,10 @@ func _draw() -> void:
 		outcome.draw(self)
 		return
 	draw_controls()
-	match overlay:
-		"pause": draw_pause()
-		"upgrade": draw_upgrades()
-
-func spend_upgrade(i: int) -> void:
-	if overlay!="upgrade" or model.state!="combat" or i<0 or i>=UPGRADE_CARDS.size() or model.points<=0 or model.skill_ranks[i]>=Run.MAX_SKILL_RANK: return
-	model.upgrade(i)
-	if model.points==0: clear_overlay()
+	if overlay=="pause": draw_pause()
 
 func stat_seconds(value: float) -> String:
 	return ("%.2f" % value).trim_suffix("0").trim_suffix("0").trim_suffix(".").replace(".",",")+" с"
-
-func stat_bonus(fraction: float) -> String:
-	return "+%d%%" % roundi(fraction*100.0)
-
-func upgrade_lines(i: int, rank: int) -> PackedStringArray:
-	if model.hero==2:
-		return PackedStringArray(["Урон хука",str(roundi(model.butcher_hook_damage(rank)))]) if i==0 else PackedStringArray(["Урон по цели",str(roundi(model.butcher_cleave_damage(rank)))])
-	if model.hero==1:
-		if i==0: return PackedStringArray(["Урон стрелы",str(roundi(model.frost_damage(rank))),"Без движения",stat_seconds(model.frost_root_duration(rank))])
-		return PackedStringArray(["Урон за стрелу",str(roundi(model.volley_damage(rank)))])
-	if i==0: return PackedStringArray(["Урон обычного удара",stat_bonus(model.fury_damage_multiplier(rank)-1.0),"Длительность",stat_seconds(model.fury_duration(rank))])
-	return PackedStringArray(["Урон метки",str(roundi(model.mark_direct_damage(rank))),"Уязвимость врага",stat_bonus(model.mark_bonus_fraction(rank)),"Длительность",stat_seconds(model.mark_duration(rank))])
-
-func upgrade_explanation(i: int) -> String:
-	if model.hero==2: return "Притягивает первого задетого врага." if i==0 else "Широкий удар по врагам перед собой."
-	if model.hero==1: return "Наводится на видимую цель." if i==0 else "Три стрелы. Урон указан за одну."
-	return "Ускоряет бег и атаки." if i==0 else "Усиливает последующий урон по цели."
-
-func draw_upgrades() -> void:
-	MenuInk.skills(self)
 
 func guide_descriptions(i:int) -> Array:
 	match i:
@@ -1186,7 +1240,7 @@ func guide_descriptions(i:int) -> Array:
 
 func draw_guide() -> void:
 	ui_backdrop(1)
-	ui_section("ПОЛЕВОЙ СПРАВОЧНИК","Гайд","Выбери героя, чтобы посмотреть его умения на первом ранге.")
+	ui_section("ПОЛЕВОЙ СПРАВОЧНИК","Гайд","С каждым уровнем оба умения растут до VI ранга. Точки под кнопкой показывают ранг.")
 	ui_divider(126)
 	for i in range(GUIDE_HERO.size()):
 		var tab:Rect2=GUIDE_HERO[i]
@@ -1201,7 +1255,7 @@ func draw_guide() -> void:
 		var r:=Rect2(56+438*j,198,410,178)
 		ui_face(r,Color("#203043"),Color(hue,.55),15)
 		txt(r.position+Vector2(18,34),data.skills[j],22,LIGHT)
-		txt(r.position+Vector2(18,60),"%d маны" % int(data.cost[j]),16,hue)
+		txt(r.position+Vector2(18,60),"%d маны  ·  Ранг I" % int(data.cost[j]),16,hue)
 		draw_line(r.position+Vector2(18,74),r.position+Vector2(392,74),Color(hue,.32),1,true)
 		for k in range(descriptions[j].size()):
 			txt(r.position+Vector2(18,101+k*24),descriptions[j][k],16,MUTED)
@@ -1378,7 +1432,8 @@ func draw_world() -> void:
 		if e.flash>0.0: tint = tint.lerp(Color(1.55,1.30,1.36),clampf(float(e.flash)/.17,0.0,1.0))
 		var boss: bool = e.get("is_boss",false)
 		if e.style=="night_butcher": NightPainter.area(self,e)
-		elif e.wind>0 and boss: boss_telegraph(e)
+		elif e.wind>0 and e.style=="seeker_boss": seeker_telegraph(e)
+		elif e.wind>0 and e.style=="archer_boss": boss_telegraph(e)
 		elif e.wind>0:
 			var start := x-12 if e.aim > 0 else x-float(e.range)
 			draw_rect(Rect2(start,e.y-5,e.range+12,4),Color("#f5a85a"))
@@ -1406,8 +1461,9 @@ func draw_world() -> void:
 		if boss:
 			var danger := ""
 			if e.wind>0.0 and e.style=="night_butcher": danger=Run.Night.LABEL.get(e.boss_mode,"")
+			elif e.wind>0.0 and e.style=="seeker_boss": danger = "Яростный удар" if Run.Mine.enraged(e) else "Замах"
 			elif e.wind>0.0: danger = "Шквал" if e.boss_mode=="volley" else "Прицел"
-			middle(Rect2(x-85,bar.position.y-25,170,23),e.name if danger=="" else danger,16,FX.ICE_CORE)
+			middle(Rect2(x-85,bar.position.y-25,170,23),e.name if danger=="" else danger,16,Run.Mine.TELL if e.style=="seeker_boss" else FX.ICE_CORE)
 		elif absf(e.x-model.p.x)<=235:
 			middle(Rect2(x-85,bar.position.y-24,170,21),"%s  %d" % [e.name,ceili(e.hp)],12)
 	for bolt in model.bolts:
@@ -1472,6 +1528,12 @@ func draw_world() -> void:
 		actor_transform(Vector2.ZERO)
 	for fx in model.effects:
 		var origin: Vector2 = fx.pos-Vector2(cam,0)
+		if fx.kind=="mark_burst":
+			# Thin, brief ring distinguishes the passive from a second manual Mark.
+			var progress := 1.0-clampf(float(fx.life)/.38,0.,1.)
+			var radius := Run.Passives.BURST_RADIUS*sqrt(progress+.0001)
+			draw_arc(origin,radius,0.,TAU,32,Color(1.,.26,.31,(1.-progress)*.8),2.3,true)
+			continue
 		if fx.kind in ["blood_apply","frost_hit"]:
 			FX.skill_impact(self,origin,fx.life,float(fx.get("duration",.42 if fx.kind=="frost_hit" else .40)),fx.kind=="frost_hit")
 			continue

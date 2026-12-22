@@ -2,6 +2,7 @@ extends SceneTree
 # Drive the actual mobile scene from main menu through the existing first
 # portal and inter-level shop. First-stage combat is removed for the test,
 # but that stage's terrain, controls and normal portal remain in place.
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run:=preload("res://game/run_model.gd")
 const Route:=preload("res://game/cave_slice.gd")
 const Ink:=preload("res://game/cave_slice_ink.gd")
@@ -124,7 +125,7 @@ func art_and_topology(run) -> void:
 		ck(paired,"decor fixture missing the production light source")
 		fixtures+=1
 	ck(fixtures==6,"light reaches the cave floor, both decks and both slopes")
-	ck(run.foes.size()==9 and run.world.chunks(1).size()==4,"authored route must not add rooms or combat")
+	ck(run.foes.size()==10 and run.foes.back().style=="seeker_boss" and run.world.chunks(1).size()==4,"authored terrace preserves nine regulars and the one separate boss")
 
 func combat_clearance(view) -> void:
 	var run=view.model
@@ -175,6 +176,7 @@ func exercise() -> void:
 	run.foes.clear()
 	travel(view,run.gate_x()-40.0,1,"first_level")
 	tap(view,view.GATE)
+	ck(PassiveFixture.on_arena(view),"Choose real passive before preparation")
 	ck(run.pending_stage==1 and run.state=="preparing","real portal opens existing inter-level shop")
 	tap(view,view.SHOP_START)
 	ck(run.stage==1 and run.state=="combat" and run.p==Vector2(130,421),"real shop enters cave")

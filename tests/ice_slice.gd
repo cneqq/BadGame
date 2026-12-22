@@ -1,6 +1,7 @@
 extends SceneTree
 # Cover the physical touch route into the real Ice Cave arena plus alpha
 # registration and reference parity for layouts that pre-date the ridge.
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Arena=preload("res://game/arena.tscn")
 const World=preload("res://game/world.gd")
 const Route=preload("res://game/ice_slice.gd")
@@ -175,10 +176,14 @@ func reach_ice_as_player(a,hero:int,boots:bool)->void:
 	# touch events and shop transitions. No direct begin_stage for the ice.
 	for stage in 2:
 		var m=a.model
+		if stage==1:
+			m.harm(m.foes.back(),10000.0)
+			m.advance(1.0/60.0,0.0,false)
 		m.foes.clear()
 		m.p=Vector2(m.gate_x(),421.)
 		m.grounded=true
 		tap(a,a.hud_action_rect("gate").get_center())
+		ck(PassiveFixture.on_arena(a),"Choose real passive before preparation")
 		ck(m.state=="preparing" and m.pending_stage==stage+1,"gate starts ordinary next-stage preparation")
 		tap(a,a.SHOP_START.get_center())
 		ck(m.state=="combat" and m.stage==stage+1,"keep playable campaign transition")

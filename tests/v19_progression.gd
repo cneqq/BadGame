@@ -1,6 +1,7 @@
 extends SceneTree
 # Seeded campaign routes use real enemy rewards, gate transitions, shops and skills.
 # Damage is injected to isolate the economy from fight AI.
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run=preload("res://game/run_model.gd")
 const Shop=preload("res://game/shop.gd")
 var checks:=0
@@ -36,10 +37,6 @@ func all_gear()->void:
 		for stat in row.bonuses:
 			check(s.bonus(stat)==row.bonuses[stat]*2,"Two times original at III (not cumulative): "+row.id+"/"+stat)
 
-func spend_all(r)->void:
-	for track in [0,1]:
-		while r.points>0 and r.skill_ranks[track]<Run.MAX_SKILL_RANK: r.upgrade(track)
-
 func campaign(hero:int,seed_value:int)->void:
 	var r=Run.new()
 	r.prepare_run(hero,seed_value)
@@ -62,15 +59,15 @@ func campaign(hero:int,seed_value:int)->void:
 			if e.style=="night_butcher": continue
 			r.harm(e,99999.0)
 			r.advance(1.0/60,0,false)
-			spend_all(r)
-		if st==1: check(r.skill_ranks[0]==6 and r.skill_ranks[1]==1,"Focused rank VI reachable in ordinary cave")
+		if st==1: check(r.skill_ranks==[6,6],"Both skills automatically reach VI in ordinary cave")
 		if st<3:
 			r.p=Vector2(r.gate_x(),r.FLOOR)
 			check(r.enter_gate(),"Clearing foes advances to next shop")
+			check(PassiveFixture.on_model(r),"Choose a real passive before shopping")
 	check(r.foes.size()==1 and r.foes[0].style=="night_butcher" and not r.final_boss_defeated and r.skill_ranks==[6,6] and r.level==11,"Both VI earned before final boss; no XP injection")
 	check(r.shop.bonus("damage")==28 and r.shop.bonus("max_hp")==300,"Full gear remains equipped")
 	r.gain_xp(999999)
-	check(r.points==0 and r.xp==0 and r.xp_target()==0,"No leveling/points overflow at cap")
+	check(r.skill_ranks==[6,6] and r.xp==0 and r.xp_target()==0,"No XP or skill overflow at cap")
 	var saved_mana:float=r.mana
 	r.ability(0)
 	match hero:
@@ -79,14 +76,13 @@ func campaign(hero:int,seed_value:int)->void:
 		2: check(r.butcher.power_rank==6 and r.butcher_hook_damage(6)>r.butcher_hook_damage(5),"Rank VI hook uses new damage")
 	check(r.mana<saved_mana and r.skill_ranks==[6,6],"Uses fully upgraded skill")
 	r.prepare_run(hero,seed_value)
-	check(r.skill_ranks==[1,1] and r.points==0 and r.shop.item_tier("edge")==0,"New run resets progression")
+	check(r.skill_ranks==[1,1] and r.level==1 and r.xp==0 and r.shop.item_tier("edge")==0,"New run resets progression")
 
 func skill_pair()->void:
 	for h in range(3):
 		var r=Run.new()
 		r.start(h,25)
 		r.gain_xp(1444)
-		spend_all(r)
 		match h:
 			0:
 				r.ability(1)
@@ -102,9 +98,8 @@ func skill_pair()->void:
 				r.ability(1)
 				for i in 12: r.advance(1.0/60,0,false)
 				check(is_equal_approx(target.hp,665.0),"Rank VI cleave actually deals 335 damage")
-		r.points=1
-		r.upgrade(0);r.upgrade(1)
-		check(r.points==1 and r.skill_ranks==[6,6],"Neither capped skill takes an extra point")
+		r.gain_xp(4000)
+		check(r.skill_ranks==[6,6],"Neither skill exceeds the rank cap as hero levels continue")
 
 func _initialize()->void:
 	all_gear()

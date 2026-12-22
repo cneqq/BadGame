@@ -86,6 +86,7 @@ const PROP_SIZE := {"night_ruin":Vector2(88,124),"ruin":Vector2(128,112), "tower
 const SPECIES := [[0,1,2,3,4,2,1,0,3], [2,0,1,3,2,4,1,4,0], [1,2,0,4,2,3,1,4], [3,0,1,3,4,2]]
 const ICE_BOSS_SPECIES := 5
 const NIGHT_BOSS_SPECIES := 6
+const CAVE_BOSS_SPECIES := 7
 
 var run_seed := 0
 var _stages: Array[Dictionary] = []
@@ -120,8 +121,14 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 		var mirror := rng.randi_range(0,1) != 0
 		_emit(s,room,x,mirror,stage)
 		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
-	# Empty arrival/departure pads avoid spawns or blocks inside the transition.
-	s.gate_x = x+34.0
+	# The shaft has a clear fighting floor before the guardian's portal.
+	# Keep the plains, previous seeded rooms and ordinary enemies unchanged.
+	if stage==1:
+		var boss_x := x+235.0
+		s.enemies.append([CAVE_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
+		_add_prop(s,"crystal",boss_x-124.0,FLOOR)
+		_add_prop(s,"lantern",boss_x+121.0,FLOOR)
+	s.gate_x = x+(464.0 if stage==1 else 34.0)
 	s.width = s.gate_x+120.0
 	if stage == 0:
 		_add_prop(s,"crates",x-156.0,FLOOR)

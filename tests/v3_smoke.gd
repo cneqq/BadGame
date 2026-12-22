@@ -1,4 +1,5 @@
 extends SceneTree
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run = preload("res://game/run_model.gd")
 var errors: Array[String] = []
 
@@ -118,6 +119,7 @@ func test_generated_route(view,seed_value: int,which: int) -> void:
 			var kept_level: int = r.level
 			r.p=Vector2(r.gate_x(),Run.FLOOR)
 			tap(view,view.GATE.get_center())
+			check(PassiveFixture.on_arena(view),"Choose real portal passive before cave shop")
 			check(r.state=="preparing" and r.pending_stage==1 and r.stage==0 and view.overlay=="shop","Gate opens shop before preparing the cave")
 			check(r.buy("health_potion") and r.buy("health_potion") and r.buy("health_potion"),"Stock all three potions before cave combat")
 			check(r.buy("heart") and r.buy("edge"),"Earned gold equips HP and damage for the cave")

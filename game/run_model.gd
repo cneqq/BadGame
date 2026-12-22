@@ -6,7 +6,9 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const Night = preload("res://game/night_butcher.gd")
+const Mine = preload("res://game/mine_seeker.gd")
 const Butcher = preload("res://game/butcher_player.gd")
+const Passives = preload("res://game/hero_passives.gd")
 const FLOOR := World.FLOOR
 const MARK_DAMAGE := 178.0
 const MARK_RANK_DAMAGE := 36.0
@@ -34,7 +36,7 @@ const ARCHER_DRAW := 0.09
 const ARCHER_PLANT := 0.16
 const START_GOLD := 20
 const MAX_SKILL_RANK := 6
-# One point per level. Ten upgrades fill both six-rank skill paths.
+# Skills grow together through rank VI. The original hero XP curve continues beyond that.
 const XP_STEP := [30,50,64,100,140,200,200,210,220,230]
 const STAGE_XP_MULTIPLIERS := [1,1,2,2]
 const FOE_HP_SCALE := [1.23,1.50,1.57,1.62]
@@ -56,19 +58,21 @@ const PLAYER_HALF := 19.0
 const PLAYER_HEIGHT := 55.0
 
 var butcher = Butcher.new()
+var passives = Passives.new()
 var butcher_chain: Dictionary:
 	get: return butcher.chain
 
 func butcher_hook_frame() -> int: return butcher.hook_frame()
 func butcher_hook_hand() -> Vector2: return butcher.hand(self)
-func butcher_hook_damage(rank:int) -> float: return 96.0+26.0*rank_steps(rank)
-func butcher_cleave_damage(rank:int) -> float: return 145.0+38.0*rank_steps(rank)
+func butcher_hook_damage(rank:int) -> float: return (96.0+26.0*rank_steps(rank))*(Passives.HEAVY_HOOK_MULT if passives.has("heavy_hook") else 1.0)
+func butcher_cleave_damage(rank:int) -> float: return (145.0+38.0*rank_steps(rank))*(Passives.MEAT_CLEAVE_MULT if passives.has("meat_cleave") else 1.0)
 
 var world = World.new()
 var shop = Shop.new()
 var state := "menu"
 var stage := 0
 var pending_stage := -1
+var mine_boss_defeated := false
 var boss_defeated := false # Actual Drow defeat in this run.
 var final_boss_defeated := false
 var hero := 0
@@ -114,7 +118,6 @@ var elapsed := 0.0
 var kills := 0
 var level := 1
 var xp := 0
-var points := 0
 var mana_flash := 0.0
 var foes: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
@@ -162,11 +165,11 @@ func fury_duration(rank: int) -> float: return FURY_DURATION+FURY_RANK_DURATION*
 func mark_bonus_fraction(rank: int) -> float: return MARK_BONUS+MARK_RANK_BONUS*rank_steps(rank)
 func mark_duration(rank: int) -> float: return MARK_DURATION+MARK_RANK_DURATION*rank_steps(rank)
 func mark_direct_damage(rank: int) -> float: return MARK_DAMAGE+MARK_RANK_DAMAGE*rank_steps(rank)
-func frost_root_duration(rank: int) -> float: return FROST_ROOT+FROST_ROOT_PER_RANK*rank_steps(rank)
+func frost_root_duration(rank: int) -> float: return FROST_ROOT+FROST_ROOT_PER_RANK*rank_steps(rank)+(Passives.DEEP_FREEZE_TIME if passives.has("deep_freeze") else 0.0)
 func frost_damage(rank: int) -> float: return FROST_DAMAGE+FROST_RANK_DAMAGE*rank_steps(rank)
-func volley_damage(rank: int) -> float: return VOLLEY_DAMAGE+VOLLEY_RANK_DAMAGE*rank_steps(rank)
+func volley_damage(rank: int) -> float: return (VOLLEY_DAMAGE+VOLLEY_RANK_DAMAGE*rank_steps(rank))*(Passives.VOLLEY_MULT if passives.has("sharp_volley") else 1.0)
 func hp_regen() -> float: return stats().hp_regen
-func mana_regen() -> float: return stats().mana_regen
+func mana_regen() -> float: return stats().mana_regen+(Passives.COLD_FOCUS_REGEN if passives.has("cold_focus") else 0.0)
 func width() -> float: return world.width(stage)
 func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
 func rocks() -> Array: return world.rocks(stage)
@@ -235,8 +238,20 @@ func drop_one_level() -> bool:
 
 func total() -> int: return world.enemies(stage).size()
 
+func has_passive_draft() -> bool:
+	return state=="preparing" and pending_stage==stage+1 and pending_stage<World.NAMES.size() and passives.needs_choice(pending_stage)
+
+func passive_draft_options() -> Array[Dictionary]:
+	return passives.options(pending_stage) if has_passive_draft() else []
+
+func choose_passive(id: String) -> bool:
+	return has_passive_draft() and passives.choose(pending_stage,id)
+
+func active_passive_info() -> Array[Dictionary]:
+	return passives.active_info()
+
 func buy(id: String) -> bool:
-	if state != "preparing" or pending_stage < 0: return false
+	if state != "preparing" or pending_stage < 0 or has_passive_draft(): return false
 	if pending_stage >= 2 and not shop.is_consumable(id): return false
 	if not shop.buy(id): return false
 	refresh_equipped_caps()
@@ -250,10 +265,10 @@ func equipment_tier_cap() -> int:
 		_: return 1
 
 func can_upgrade_item(id: String) -> bool:
-	return shop.can_upgrade(id,equipment_tier_cap())
+	return not has_passive_draft() and shop.can_upgrade(id,equipment_tier_cap())
 
 func upgrade_item(id: String,expected_tier: int=0) -> bool:
-	if not shop.upgrade(id,equipment_tier_cap(),expected_tier): return false
+	if has_passive_draft() or not shop.upgrade(id,equipment_tier_cap(),expected_tier): return false
 	refresh_equipped_caps()
 	return true
 
@@ -299,7 +314,7 @@ func prepare_run(which: int, explicit_seed: int = -1) -> void:
 	state = "preparing"
 
 func begin_prepared_stage() -> bool:
-	if state != "preparing" or pending_stage < 0 or pending_stage >= World.NAMES.size():
+	if state != "preparing" or pending_stage < 0 or pending_stage >= World.NAMES.size() or has_passive_draft():
 		return false
 	stage = pending_stage
 	enter_stage()
@@ -311,6 +326,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	visual_basic_variant = -1
 	shop = Shop.new()
 	stage = 0
+	mine_boss_defeated = false
 	boss_defeated = false
 	final_boss_defeated = false
 	state = "combat"
@@ -333,17 +349,19 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	kills = 0
 	level = 1
 	xp = 0
-	points = 0
 	mana_flash = 0.0
 	if explicit_seed < 0:
 		rng.randomize()
 	else:
 		rng.seed = explicit_seed
-	world.generate(rng.randi() if explicit_seed < 0 else explicit_seed)
+	var world_seed := rng.randi() if explicit_seed < 0 else explicit_seed
+	world.generate(world_seed)
+	passives.reset(hero,world_seed)
 	pending_stage = -1
 
 func enter_stage() -> void:
 	butcher.reset()
+	if stage==1: mine_boss_defeated=false
 	pending_stage = -1
 	visual_attack_at = -1.0
 	visual_attack_duration = 0.0
@@ -379,15 +397,19 @@ func enter_stage() -> void:
 	combat_solids = rocks() + scaffolds()
 	route_edges = build_foe_routes()
 	for spawn in world.enemies(stage):
-		var e: Dictionary = Night.SPEC.duplicate() if spawn[0] == World.NIGHT_BOSS_SPECIES else STATS.NEUTRALS[spawn[0]].duplicate()
+		var e: Dictionary
+		match spawn[0]:
+			World.NIGHT_BOSS_SPECIES: e = Night.SPEC.duplicate()
+			World.CAVE_BOSS_SPECIES: e = Mine.SPEC.duplicate()
+			_: e = STATS.NEUTRALS[spawn[0]].duplicate()
 		e.x = float(spawn[1])
 		e.y = float(spawn[2])
 		e.low = float(spawn[3]) if spawn[3] > 0 else 18.0
 		e.high = float(spawn[4]) if spawn[4] > 0 else width()-18.0
-		e.gold = 9+spawn[0]*2
+		e.gold = int(e.get("gold",9+spawn[0]*2))
 		e.xp *= STAGE_XP_MULTIPLIERS[stage]
 		e.chill = 0.0
-		e.is_boss = spawn[0] in [World.ICE_BOSS_SPECIES,World.NIGHT_BOSS_SPECIES]
+		e.is_boss = spawn[0] in [World.CAVE_BOSS_SPECIES,World.ICE_BOSS_SPECIES,World.NIGHT_BOSS_SPECIES]
 		e.mist_life = 0.0
 		e.mist_tick = 0.0
 		e.boss_mode = "aim"
@@ -441,7 +463,9 @@ func enter_stage() -> void:
 func near_gate() -> bool:
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96
 
-func gate_open() -> bool: return state == "combat" and stage+1 < World.NAMES.size() and foes.is_empty() and (stage!=2 or boss_defeated)
+func gate_open() -> bool:
+	# Neither the first exit nor normal/optional enemies block onward travel.
+	return state == "combat" and stage+1 < World.NAMES.size() and (stage!=1 or mine_boss_defeated) and (stage!=2 or boss_defeated)
 
 func enter_gate() -> bool:
 	if not near_gate(): return false
@@ -464,15 +488,12 @@ func gain_xp(amount: int) -> void:
 	while target > 0 and xp >= target:
 		xp -= target
 		level += 1
-		points += 1
+		# Only the two basic abilities belong to the automatic rank track.
+		for i in range(2):
+			skill_ranks[i] = mini(skill_ranks[i]+1,MAX_SKILL_RANK)
 		audio_cue.emit("level_up")
 		target = xp_target()
 	if target==0: xp=0
-
-func upgrade(i: int) -> void:
-	if i < 0 or i >= skill_ranks.size() or points <= 0 or skill_ranks[i] >= MAX_SKILL_RANK: return
-	skill_ranks[i] += 1
-	points -= 1
 
 func jump() -> void:
 	if state == "combat" and not night_controls_locked() and (grounded or climbing):
@@ -493,20 +514,25 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	var dealt: float = amount * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0)
 	e.hp = maxf(0.0, e.hp-dealt)
 	# Only harm() represents a hit by the player. A removed/despawned creep is not a kill heal.
-	if e.hp <= 0.0: e.slain_by_hero = true
-	e.flash = 0.17
-	e.alert = not e.returning
-	if not e.returning: e.aggro_time = maxf(e.aggro_time,FOE_MEMORY_ON_HIT)
+	if e.hp <= 0.0:
+		e.slain_by_hero=true
+		e.slain_by_kind=shot_kind
+		if shot_kind!="passive_mark_burst" and not e.get("elite_add",false) and passives.has("mark_burst") and float(e.get("marked",0.0))>0.0:
+			e.pending_mark_burst=true
+	if shot_kind!="passive_bleed":
+		e.flash = 0.17
+		e.alert = not e.returning
+		if not e.returning: e.aggro_time = maxf(e.aggro_time,FOE_MEMORY_ON_HIT)
 	var impact := {"pos":foe_center(e),"kind":"damage","life":0.46,"amount":roundi(dealt),"boosted":boosted}
 	if not shot_kind.is_empty():
 		impact["shot_kind"] = shot_kind
 		impact["shot_dir"] = shot_dir
 	effects.append(impact)
-	audio_cue.emit("hit")
+	if shot_kind!="passive_bleed": audio_cue.emit("hit")
 
 func take_hit(e: Dictionary) -> void:
 	if immunity > 0 or state != "combat": return
-	var damage := rng.randf_range(e.damage_min,e.damage_max)
+	var damage := rng.randf_range(e.damage_min,e.damage_max)*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
 	hp = maxf(0.0,hp-damage)
 	immunity = 0.34
 	effects.append({"pos":p-Vector2(0,83),"kind":"hurt","life":0.46,"amount":roundi(damage)})
@@ -585,15 +611,19 @@ func attack() -> void:
 		hit_cd = 0.57
 		archer_shot([Vector3(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"),0.0,0.0)])
 		return
-	show_attack(.28 if fury>0 else .40)
+	var recovery_mult: float = passives.hunter_swing_recovery(hp,max_hp)
+	show_attack((.28 if fury>0 else .40)*recovery_mult)
 	audio_cue.emit("swing")
-	attack_anim = 0.17
-	hit_cd = 0.30 if fury > 0 else 0.56
+	attack_anim = 0.17*recovery_mult
+	hit_cd = (0.30 if fury > 0 else 0.56)*recovery_mult
+	var swing_bonus := 0.0
 	var aim := p - Vector2(0,35)
 	for e in foes:
 		var ahead: float = (e.x-p.x)*face
 		if e.hp > 0 and ahead >= -25 and ahead <= 108 and absf(aim.y-foe_center(e).y) < 76 and clear_line(aim,foe_center(e)):
-			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0))
+			if swing_bonus==0.0: swing_bonus=passives.hunter_swing_multiplier()
+			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0)*swing_bonus)
+			passives.refresh_bleed(e,elapsed)
 
 func shoot(damage: float, root_seconds: float, spread: float, shot_kind:String="attack") -> void:
 	var start := p-Vector2(0,39)
@@ -712,7 +742,12 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 					hit_index = enemy_index
 			if hit_index >= 0:
 				var hit_foe := foes[hit_index]
-				harm(hit_foe,a.damage,true,str(a.get("shot_kind","attack")),Vector2(a.vel).normalized())
+				var shot_kind := str(a.get("shot_kind","attack"))
+				var dmg: float = a.damage
+				if shot_kind=="attack" and hero==Passives.ARCHER:
+					if float(hit_foe.rooted)>0.0 and passives.has("shatter"): dmg*=Passives.SHATTER_MULT
+					if passives.has("recover_arrow"): mana=minf(max_mana,mana+Passives.ARROW_MANA)
+				harm(hit_foe,dmg,true,shot_kind,Vector2(a.vel).normalized())
 				if hit_foe.hp > 0.0 and a.root_seconds > 0.0:
 					hit_foe.rooted = maxf(hit_foe.rooted,a.root_seconds)
 					hit_foe.root_total = hit_foe.rooted
@@ -742,9 +777,12 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 							e.mark_bonus = maxf(e.mark_bonus,m.boost)
 							effects.append({"pos":foe_center(e),"kind":"blood_apply","life":0.40,"amount":0})
 			else: marks.remove_at(i)
+	passives.tick_bleeds(self)
+	passives.flush_death_bursts(self)
 	for i in range(foes.size()-1,-1,-1):
 		var e := foes[i]
 		if e.hp <= 0:
+			if stage==1 and e.style=="seeker_boss": mine_boss_defeated=true
 			if stage==2 and e.style=="archer_boss": boss_defeated = true
 			if stage==3 and e.style=="night_butcher":
 				final_boss_defeated=true
@@ -754,9 +792,10 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			shop.add_gold(e.gold)
 			audio_cue.emit("coin")
 			if e.get("slain_by_hero",false) and hp > 0.0:
-				var restored := minf(maxf(0.0,max_hp-hp),max_hp*float(stats().kill_heal))
+				var heal_ratio: float = float(stats().kill_heal)+passives.kill_heal_for(str(e.get("slain_by_kind","")))
+				var restored := minf(maxf(0.0,max_hp-hp),max_hp*heal_ratio)
 				hp += restored
-				if hero == 0 and restored >= .5:
+				if (hero==0 or hero==2) and restored>=.5:
 					effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":roundi(restored)})
 			effects.append({"pos":Vector2(e.x,e.y-foe_hover(e)-85),"kind":"xp","life":0.76,"amount":e.xp})
 			foes.remove_at(i)
@@ -796,7 +835,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			if bolts[i].get("kind","")=="night_chain":
 				bolts[i].source.hook_phase=""
 				bolts.remove_at(i)
-	elif foes.is_empty() and stage+1 == World.NAMES.size() and final_boss_defeated:
+	elif stage+1 == World.NAMES.size() and final_boss_defeated:
 		state = "won"
 		butcher.reset()
 
@@ -1147,6 +1186,12 @@ func update_foe(e: Dictionary, dt: float) -> void:
 		if e.wind <= 0.0:
 			match e.style:
 				"archer_boss": fire_boss_bow(e,origin)
+				"seeker_boss":
+					e.boss_cast_timer=Mine.SWING_ART
+					audio_cue.emit("swing")
+					var forward:float = gap*e.aim
+					if forward>=-18.0 and forward<e.range+9.0 and absf(p.y-e.y)<43.0 and line:
+						take_hit(e)
 				"bolt":
 					var vel := (Vector2(e.aim_point)-origin).normalized()*(360.0 if stage==0 else 398.0)
 					bolts.append({"pos":origin,"vel":vel,"source":e,"life":1.02})
@@ -1160,7 +1205,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 					var fwd: float = gap*e.aim
 					if fwd>=-18.0 and fwd<e.range+9.0 and absf(p.y-e.y)<(53.0 if e.style=="slam" else 43.0) and line:
 						take_hit(e)
-			e.cooldown = e.recovery + (0.32 if e.is_boss and e.boss_mode == "volley" else 0.0)
+			e.cooldown = Mine.FURY_REST if e.style=="seeker_boss" and Mine.enraged(e) else e.recovery+(0.32 if e.style=="archer_boss" and e.boss_mode=="volley" else 0.0)
 		return
 	if not rooted and not e.alert and foe_return_route(e,dt): return
 	# Don't chase thin jump arcs between tiers when a player is merely jumping.
@@ -1171,13 +1216,15 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	var height_ok: bool = absf(p.y-e.y)<(114.0 if e.style in ["bolt","archer_boss"] else 48.0)
 	if e.alert and height_ok and line and absf(gap)<=e.range:
 		if e.cooldown <= 0.0:
-			if e.is_boss:
+			if e.style=="archer_boss":
 				e.boss_mode = "volley" if e.boss_cast_count%3==2 else "aim"
 				e.windup = 0.84 if e.boss_mode=="volley" else 0.68
+			elif e.style=="seeker_boss":
+				e.windup=Mine.FURY_WINDUP if Mine.enraged(e) else float(Mine.SPEC.windup)
 			e.wind = e.windup
 			e.aim = e.facing
 			e.aim_point = target
-		elif e.is_boss and not rooted and absf(gap)<88.0 and e.cooldown>0.22:
+		elif e.style=="archer_boss" and not rooted and absf(gap)<88.0 and e.cooldown>0.22:
 			# Recover a short bit of firing space, but slower than the hunter.
 			foe_walk(e,e.x-e.facing*32.0,dt,0.63,false)
 		return

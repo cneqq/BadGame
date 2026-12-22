@@ -120,10 +120,9 @@ func exercise() -> void:
 	tap(view,view.HUD_ACTIONS.pause);await paint(view)
 	tap(view,view.PLAY)
 	check(view.overlay=="","Styled pause still resumes via Play")
-	r.points=1
-	tap(view,view.HUD_ACTIONS.upgrade);await paint(view)
-	tap(view,view.UPGRADE_CARDS[0])
-	check(r.skill_ranks[0]==2 and r.points==0,"Styled cards spend one rank")
+	r.gain_xp(r.xp_target())
+	key(view,KEY_U)
+	check(r.skill_ranks==[2,2] and view.overlay=="","Old shortcut does nothing; both skills rank up automatically")
 	r.state="lost"
 	view._process(.34)
 	await paint(view)

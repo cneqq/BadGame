@@ -1,6 +1,7 @@
 extends SceneTree
 # Controlled encounter positions keep this a short combat/flow smoke. Separate
 # world_traversal and topology fixtures exercise continuous level traversal.
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
 const Run=preload("res://game/run_model.gd")
 const STEP:=1.0/60.0
 var failed:Array[String]=[]
@@ -56,9 +57,6 @@ func engage(r,e:Dictionary)->void:
 					var d:float=(edge-r.p.x)*axis
 					if d>0.0 and d<33.0 and r.p.y>rock.position.y+4.0: r.jump()
 		use_supplies(r)
-		if r.points>0:
-			r.upgrade(1)
-			r.upgrade(0)
 		if absf(dx)<230: r.ability(1)
 		if absf(dx)<150: r.ability(0)
 		r.advance(STEP,axis,true)
@@ -74,6 +72,7 @@ func campaign(seed_value:int,hero:int=0)->void:
 		if i<3:
 			r.p=Vector2(r.gate_x(),Run.FLOOR)
 			check(r.enter_gate(),"Clear opens next prep")
+			check(PassiveFixture.on_model(r),"Choose a real passive before preparing")
 			if i==0:
 				check(r.buy("heart"),"Earned gold buys heart")
 				for potion in range(3): check(r.buy("health_potion"),"Earned gold stocks healing")
