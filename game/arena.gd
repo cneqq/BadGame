@@ -1318,9 +1318,9 @@ func draw_world() -> void:
 		elif tex.has("rock"): draw_texture_rect(tex["rock"],PropContact.rock_rect(rr,false),false)
 		else: panel(rr,Color("#5d6467"),Color("#c1c4b8"))
 	for r in model.ladders():
-		if model.stage==0 and Run.World.Forest.is_ladder(r):
-			ForestInk.ladder(self,r,cam)
-			continue
+		# The fixed Plains ladders are drawn behind the terrain so the lower
+		# rails are seated in its actual slope, not floating above it.
+		if model.stage==0 and Run.World.Forest.is_ladder(r): continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < 0 or rr.position.x > 960: continue

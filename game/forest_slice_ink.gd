@@ -23,20 +23,35 @@ const RUNGS := {
 	"ladder_bottom":preload("res://assets/regions/forest/platforms/ladder_bottom.png"),
 }
 
-static func _draw(canvas: CanvasItem, art: Texture2D, r: Rect2, cam: float) -> void:
+const PALISADE_ART := Rect2(278,358,164,74.7)
+const OUTPOST_ART := Rect2(900,346,72,106)
+const DISTANT_TINT := Color(.84,.89,.92,.51)
+const LADDER_FOOT_CUT := 122
+const POST_FOOT_CUT := 224
+const LADDER_FOOT_LIMIT := 12.0
+const POST_FOOT_LIMIT := 3.0
+const FOOT_SINK := 1.10
+static var _extensions := {}
+
+static func _draw(canvas: CanvasItem, art: Texture2D, r: Rect2, cam: float, tint: Color=Color.WHITE) -> void:
 	r.position.x-=cam
 	if r.end.x<0.0 or r.position.x>960.0: return
-	canvas.draw_texture_rect(art,r,false)
+	canvas.draw_texture_rect(art,r,false,tint)
 
 static func distant(canvas: CanvasItem, cam: float) -> void:
-	# Quiet silhouettes; no floor/props or other colliders in this layer.
-	_draw(canvas,PALISADE,Rect2(439,333,246,112),cam*.90)
-	_draw(canvas,OUTPOST,Rect2(788,265,90,133),cam*.90)
+	# Leave the ravine itself clear. The faint footings run behind the
+	# foreground banks, not above the slope or in front of the usable ladder.
+	_draw(canvas,PALISADE,PALISADE_ART,cam*.90,DISTANT_TINT)
+	_draw(canvas,OUTPOST,OUTPOST_ART,cam*.90,DISTANT_TINT)
 
 static func structures(canvas: CanvasItem, cam: float) -> void:
+	# The ground is drawn next. It trims the embedded feet against the slope,
+	# while the joints and all cross-rungs keep their original positions.
 	for x in Route.SUPPORT_X:
-		_draw(canvas,FOOT,Route.support_rect(x),cam)
+		_draw_seated(canvas,FOOT,Route.support_rect(x),cam,POST_FOOT_CUT,POST_FOOT_LIMIT)
 	_draw(canvas,WATCH,Route.TOWER_ART,cam)
+	ladder(canvas,Route.LEFT_LADDER,cam)
+	ladder(canvas,Route.TOWER_LADDER,cam)
 
 static func decks(canvas: CanvasItem, cam: float) -> void:
 	_draw(canvas,DECK,Route.LEFT_PLANK,cam)
@@ -45,7 +60,79 @@ static func decks(canvas: CanvasItem, cam: float) -> void:
 static func ladder(canvas: CanvasItem, r: Rect2, cam: float) -> void:
 	var n:=maxi(1,roundi(r.size.y/46.0))
 	for i in range(n):
-		_draw(canvas,RUNGS[Wood.ladder_piece(i,n)],Wood.ladder_rect(r,i,n),cam)
+		var art: Texture2D=RUNGS[Wood.ladder_piece(i,n)]
+		var piece:=Wood.ladder_rect(r,i,n)
+		if i==n-1:
+			_draw_seated(canvas,art,piece,cam,LADDER_FOOT_CUT,LADDER_FOOT_LIMIT)
+		else:
+			_draw(canvas,art,piece,cam)
+
+static func _draw_seated(canvas: CanvasItem, art: Texture2D, r: Rect2, cam: float, cut: int, limit: float) -> void:
+	if r.end.x<cam or r.position.x>cam+960.0: return
+	var extra:=foot_extension(art,r,cut,limit)
+	if extra<=.01:
+		_draw(canvas,art,r,cam)
+		return
+	var size:=art.get_size()
+	var h:=r.size.y*cut/size.y
+	var shift:=Vector2(cam,0)
+	var pos:=r.position-shift
+	canvas.draw_texture_rect_region(art,Rect2(pos,Vector2(r.size.x,h)),Rect2(0,0,size.x,cut))
+	canvas.draw_texture_rect_region(art,Rect2(pos+Vector2(0,h),Vector2(r.size.x,r.size.y-h+extra)),
+		Rect2(0,cut,size.x,size.y-cut))
+
+static func foot_extension(art: Texture2D, r: Rect2, cut: int, limit: float) -> float:
+	# The two new ladders / two braces are at fixed world positions. Read
+	# their PNGs only once, then reuse the measurement while scrolling.
+	var key: Vector2=r.position
+	if _extensions.has(key): return _extensions[key]
+	var foot:=art.get_image()
+	var profiles: Dictionary={}
+	var target:=0.0
+	for x in range(foot.get_width()):
+		var end:=last_foot_pixel(foot,x,cut)
+		if end<0: continue
+		var world_x:=r.position.x+(float(x)+.5)/foot.get_width()*r.size.x
+		var mainland:=opaque_ground_y(world_x,profiles)
+		var present:=r.position.y+(float(end)+.5)/foot.get_height()*r.size.y
+		var tail_fraction:=(float(end)+.5-cut)/(foot.get_height()-cut)
+		target=maxf(target,(mainland+FOOT_SINK-present)/tail_fraction)
+	_extensions[key]=minf(target,limit)
+	return _extensions[key]
+
+static func last_foot_pixel(image: Image, x: int, cut: int) -> int:
+	# Ignore antialiased edge flecks, and the top of the strip near the rung.
+	var y0:=cut+ceili((image.get_height()-cut)*.6)
+	for y in range(image.get_height()-1,y0-1,-1):
+		if image.get_pixel(x,y).a>=.82: return y
+	return -1
+
+static func opaque_ground_y(x: float, profiles: Dictionary) -> float:
+	# Sample the stable grass crown, not isolated blades. Art outside a narrow
+	# band would be decoration, not a suitable anchor for the structure.
+	var art: Texture2D
+	var u:=0.0
+	if x<Route.DOWN_TO:
+		art=DOWN
+		u=clampf((x-Route.DOWN_FROM)/(Route.DOWN_TO-Route.DOWN_FROM),0.0,1.0)
+	elif x<Route.UP_FROM:
+		art=LOWER
+		u=(x-Route.DOWN_TO)/(Route.UP_FROM-Route.DOWN_TO)
+	else:
+		art=UP
+		u=clampf((x-Route.UP_FROM)/(Route.UP_TO-Route.UP_FROM),0.0,1.0)
+	var center:=Route.height(x)
+	var top:=Route.BOTTOM if art==LOWER else Route.FLOOR
+	var expected:=roundi((center-top)/TILE_H_SCALE+CREST)
+	if not profiles.has(art): profiles[art]=art.get_image()
+	var image: Image=profiles[art]
+	var col:=clampi(floori(u*image.get_width()),0,image.get_width()-1)
+	for y in range(expected-6,expected+10):
+		var count:=0
+		for j in range(3):
+			if image.get_pixel(col,y+j).a>=.88: count+=1
+		if count==3: return top+(float(y)-CREST)*TILE_H_SCALE
+	return center
 
 static func _tile(canvas: CanvasItem, art: Texture2D, x: float, y: float, w: float, cam: float) -> void:
 	var r := Rect2(x,y-CREST*TILE_H_SCALE,w,art.get_height()*TILE_H_SCALE)
