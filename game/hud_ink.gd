@@ -17,10 +17,10 @@ const GLYPHS := {
 	"blade":preload("res://assets/hud/g_blade.png"),
 	"bow":preload("res://assets/hud/g_bow.png"),
 	"climb":preload("res://assets/hud/g_climb.png"),
-	"down":preload("res://assets/hud/g_down.png"),
+	"down":preload("res://assets/hud/traverse_down.svg"),
 	"drop":preload("res://assets/hud/g_drop.png"),
 	"heart":preload("res://assets/hud/g_heart.png"),
-	"jump":preload("res://assets/hud/g_jump.png"),
+	"jump":preload("res://assets/hud/traverse_jump.svg"),
 	"left":preload("res://assets/hud/g_left.png"),
 	"pause":preload("res://assets/hud/g_pause.png"),
 	"right":preload("res://assets/hud/g_right.png"),
@@ -145,24 +145,32 @@ static func corners(r:Rect2) -> PackedVector2Array:
 	var c:=minf(r.size.x,r.size.y)*.19
 	return PackedVector2Array([Vector2(x+c,y),Vector2(e.x-c,y),Vector2(e.x,y+c),Vector2(e.x,e.y-c),Vector2(e.x-c,e.y),Vector2(x+c,e.y),Vector2(x,e.y-c),Vector2(x,y+c),Vector2(x+c,y)])
 
-static func plate(v, r:Rect2,kind:String,hero:int,state:int,preset:int) -> void:
+static func plate(v, r:Rect2,kind:String,hero:int,state:int) -> void:
 	var a:=accent(hero)
 	var attack:=kind=="attack"
 	var colored:=attack or kind=="skill"
 	var rim:=a.darkened(.19) if colored else Color("#9b9485")
-	var fill:=Color("#1a2024")
-	if preset==0: fill.a=.83
-	elif preset==2: fill.a=.40
+	# Keep the approved default treatment for every legacy profile.
+	var fill:=Color("#1a2024d4")
 	if state==v.ControlSkins.PRESSED: fill=Color("#453b38") if hero!=1 else Color("#34444e")
 	elif state==v.ControlSkins.COOLDOWN: fill=Color("#20272be8")
 	var pts:=corners(r.grow(-2))
 	v.draw_colored_polygon(pts.slice(0,8),fill)
-	v.draw_polyline(pts,Color(rim,.88 if preset!=2 else 1.0),1.6,true)
+	v.draw_polyline(pts,Color(rim,.88),1.6,true)
 	var inner:=corners(r.grow(-5))
-	v.draw_polyline(inner,Color(rim,.44 if preset==1 else .27),1,true)
+	v.draw_polyline(inner,Color(rim,.27),1,true)
 	var mid:=r.get_center().x
 	var y:=r.position.y+2
 	v.draw_line(Vector2(mid-r.size.x*.16,y),Vector2(mid+r.size.x*.16,y),a if colored else Color("#c1b6a2"),2.0,true)
+
+static func action_glyph(key:String,hero:int,climbing:bool=false) -> Texture2D:
+	match key:
+		"drop": return GLYPHS.down
+		"jump": return GLYPHS.climb if climbing else GLYPHS.jump
+		"attack":
+			if hero==2: return skill_icon(2,1)
+			return GLYPHS.bow if hero==1 else GLYPHS.blade
+		_: return GLYPHS[key]
 
 static func battle_controls(v,edit:bool) -> void:
 	var m=v.model
@@ -175,7 +183,7 @@ static func battle_controls(v,edit:bool) -> void:
 		var down:bool=v.held.values().has(key) or (edit and v.layout.active_name==key)
 		var state:int=v.ControlSkins.state_for(down,cd)
 		var kind:String=v.ControlSkins.kind_for(key)
-		v.control_skin(r,kind,hero,state)
+		plate(v,r,kind,hero,state)
 		var c:=r.get_center()+Vector2(0,1 if down else 0)
 		var shrink:=.93 if down else 1.0
 		if idx>=0:
@@ -190,11 +198,9 @@ static func battle_controls(v,edit:bool) -> void:
 			elif no_mana:
 				icon(v,GLYPHS.drop,Vector2(r.end.x-16,r.position.y+15),11)
 		else:
-			var sym:String=key
-			if key=="drop": sym="down"
-			elif key=="jump" and not edit and m.ascent_candidate()!=null: sym="climb"
-			elif key=="attack": sym="bow" if hero==1 else "blade"
-			var tex:Texture2D=skill_icon(2,1) if key=="attack" and hero==2 else GLYPHS[sym]
+			var climbing:bool=key=="jump" and not edit and m.ascent_candidate()!=null
+			var tex:=action_glyph(key,hero,climbing)
 			var color:=Color("#c4daeb") if hero==1 and key=="attack" else Color.WHITE
-			icon(v,tex,c,minf(r.size.x,r.size.y)*(.59 if key=="attack" else .45)*shrink,color)
+			var glyph_size:=.59 if key=="attack" else (.57 if key in ["jump","drop"] else .45)
+			icon(v,tex,c,minf(r.size.x,r.size.y)*glyph_size*shrink,color)
 	if not edit: fixed_controls(v)

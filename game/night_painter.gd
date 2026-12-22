@@ -56,8 +56,8 @@ static func area(v,e:Dictionary)->void:
 		var aim:Vector2=e.aim_point-origin
 		var direction:Vector2=aim.normalized()
 		if direction==Vector2.ZERO: direction=Vector2(e.aim,0)
-		var length:float=427.0*v.model.segment_limit(origin,origin+direction*427.0)
-		var end:=origin+direction*length-Vector2(v.cam,0) # physical limit is unchanged
+		var length:float=Night.HOOK_TRAVEL*v.model.segment_limit(origin,origin+direction*Night.HOOK_TRAVEL)
+		var end:=origin+direction*length-Vector2(v.cam,0)
 		origin=WorldInk.socket(v.foe_ink_feet(e),origin)-Vector2(v.cam,0)
 		v.draw_dashed_line(origin,end,Color(c,.45+.48*part),2,8,true,true)
 		var sigil:Vector2=e.aim_point-Vector2(v.cam,0)

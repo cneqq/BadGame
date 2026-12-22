@@ -35,8 +35,10 @@ const GATE := Rect2(316,76,275,45)
 const SHOP_START := Rect2(704,469,222,50)
 const OVERLAY_BACK := Rect2(362,458,236,58)
 const UPGRADE_BACK := Rect2(704,469,222,50)
-const STYLE_RECTS := [Rect2(56,180,254,64),Rect2(353,180,254,64),Rect2(650,180,254,64)]
-const AUDIO_MENU := Rect2(650,274,254,70)
+const LAYOUT_MENU := Rect2(157,219,310,132)
+const AUDIO_MENU := Rect2(493,219,310,132)
+const MOVE_OPTION = preload("res://assets/hud/settings_reposition.svg")
+const SOUND_OPTION = preload("res://assets/hud/settings_audio.svg")
 const AUDIO_OPTIONS := [Rect2(254,182,452,54),Rect2(254,253,452,54)]
 const MASTER_VOLUME := Rect2(310,347,340,50)
 const UPGRADE_CARDS := [Rect2(47,374,408,47),Rect2(505,374,408,47)]
@@ -105,7 +107,6 @@ var held: Dictionary = {}
 var overlay := ""
 var outcome := OutcomeInk.new()
 var appearance = Preferences.new()
-var appearance_note := ""
 var audio_drag_id := -2
 var ui_styles: Dictionary = {}
 var title_font := FontVariation.new()
@@ -661,11 +662,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		return
 	match overlay:
 		"settings":
-			for i in range(STYLE_RECTS.size()):
-				if STYLE_RECTS[i].has_point(point):
-					appearance_note = "" if appearance.select_preset(i) else "Вид применён до перезапуска"
-					return
-			if SETTINGS.has_point(point):
+			if LAYOUT_MENU.has_point(point):
 				layout_note = ""
 				open_overlay("layout")
 			elif AUDIO_MENU.has_point(point): open_overlay("audio")
@@ -791,15 +788,6 @@ func ui_section(eyebrow: String, title: String, hint: String, accent: Color=GOLD
 	ui_heading(Rect2(56,40,848,50),title,35)
 	middle(Rect2(56,95,848,32),hint,17,MUTED)
 
-func control_skin(r: Rect2, kind: String, hero: int, state: int=ControlSkins.IDLE, preset: int=-1) -> void:
-	HudInk.plate(self,r,kind,hero,state,appearance.control_preset if preset<0 else preset)
-
-func control_caption(r: Rect2,label: String,size: int,color: Color) -> void:
-	# Keep the gameplay labels vector-rendered, rather than baking words into the
-	# skin or replacing short skill names with unapproved graphics.
-	middle(Rect2(r.position+Vector2(0,1.2),r.size),label,size,Color("#100d14"))
-	middle(r,label,size,color)
-
 func painted_player_pose() -> Vector2i:
 	if model.hero==2: return ButcherInk.player_pose(model,stride_turns,landing_compress)
 	return HeroInk.player_pose(model,stride_turns,
@@ -810,31 +798,23 @@ func draw_home() -> void:
 
 func draw_settings() -> void:
 	ui_backdrop(0)
-	ui_section("ПАРАМЕТРЫ","Настройки","Вид, расположение и звук можно настроить отдельно.")
+	ui_section("ПАРАМЕТРЫ","Настройки","Подстрой управление и звук под себя.")
 	ui_divider(122)
-	txt(Vector2(56,161),"Вид кнопок",20,LIGHT)
-	for i in range(STYLE_RECTS.size()):
-		var r: Rect2 = STYLE_RECTS[i]
-		var selected: bool = appearance.control_preset==i
-		ui_face(r,Color("#27394d") if selected else Color("#142234"),GOLD if selected else Color("#475a6f"),16,2 if selected else 1)
-		txt(r.position+Vector2(15,26),Preferences.PRESET_NAMES[i],19,GOLD if selected else LIGHT)
-		txt(r.position+Vector2(15,48),Preferences.PRESET_HINTS[i],13,MUTED)
-		var sample := Rect2(r.position+Vector2(196,10),Vector2(49,43))
-		control_skin(sample,"move",model.hero,ControlSkins.PRESSED if selected else ControlSkins.IDLE,i)
-		HudInk.icon(self,HudInk.GLYPHS.right,sample.get_center(),19)
-	var live := Rect2(56,274,254,70)
-	ui_face(live,Color("#142234"),Color("#475a6f"),15)
-	txt(live.position+Vector2(15,22),"Так выглядят в бою",15,MUTED)
-	for k in range(2):
-		var preview := Rect2(live.position+Vector2(15+k*119,32),Vector2(38,32))
-		control_skin(preview,"attack",k)
-		HudInk.icon(self,HudInk.GLYPHS.bow if k==1 else HudInk.GLYPHS.blade,preview.get_center(),19)
-		txt(preview.position+Vector2(44,21),"Охотник" if k==0 else "Дровка",12,LIGHT)
-	btn(SETTINGS,"Расположение")
-	btn(AUDIO_MENU,"Звук")
-	var hint := "Размер и позиции от смены вида не меняются."
-	middle(Rect2(56,381,848,32),appearance_note if appearance_note!="" else hint,16,MUTED)
+	draw_settings_card(LAYOUT_MENU,MOVE_OPTION,"Расположение кнопок","Настрой позиции боевых кнопок")
+	var sound_note := "Звук выключен" if appearance.muted else "Громкость · %d%%" % roundi(appearance.volume*100.0)
+	draw_settings_card(AUDIO_MENU,SOUND_OPTION,"Звук",sound_note)
 	btn(GUIDEBACK,"Назад")
+
+func draw_settings_card(r:Rect2, icon:Texture2D, title:String, detail:String) -> void:
+	ui_face(Rect2(r.position+Vector2(0,4),r.size),Color("#101820"),Color("#101820"),14)
+	ui_face(r,Color("#1e2932"),Color("#636059"),14)
+	var origin := r.position
+	var badge := Rect2(origin+Vector2(21,19),Vector2(43,43))
+	ui_face(badge,Color("#2b3439"),Color("#665746"),10)
+	HudInk.icon(self,icon,badge.get_center(),28)
+	txt(origin+Vector2(21,92),title,21,LIGHT)
+	txt(origin+Vector2(21,115),detail,15,MUTED)
+	HudInk.icon(self,HudInk.GLYPHS.right,origin+Vector2(r.size.x-27,64),18)
 
 func apply_audio_preferences() -> void:
 	var sound = get("soundscape")

@@ -78,7 +78,7 @@ func _exercise() -> void:
 	tap(a,a.UPGRADE_CARDS[1])
 	ck(r.skill_ranks[1]==6 and r.points==0 and a.overlay=="","Second upgrade returns to battle when points are spent")
 	var boss: Dictionary = r.foes[-1]
-	ck(boss.style=="night_butcher" and boss.max_hp==5184.0,"Strong boss loads in the normal stage")
+	ck(boss.style=="night_butcher" and boss.max_hp==6480.0,"Strong boss loads in the normal stage")
 	r.foes.assign([boss])
 	r.p=Vector2(float(boss.x)-264.0,boss.y)
 	r.grounded=true
@@ -86,11 +86,11 @@ func _exercise() -> void:
 	for i in range(160):
 		a._physics_process(STEP)
 		if r.night_hook_latched: break
-	ck(r.night_hook_latched and r.night_stun_left==0.0,"Reel starts without consuming the one-second stun")
+	ck(r.night_hook_latched and r.night_stun_left>1.0,"Stun is already active once the reel starts")
 	for i in range(35):
 		a._physics_process(STEP)
-		if r.night_stun_left>0.0: break
-	ck(r.night_stun_left>=.99 and absf(r.p.x-boss.x)<63.0,"Confirmed arrival starts a full stun at the boss")
+		if not r.night_hook_latched: break
+	ck(is_equal_approx(r.night_stun_left,1.0) and absf(r.p.x-boss.x)<63.0,"Confirmed arrival leaves one full second at the boss")
 	var old_hp: float = r.hp
 	tap(a,a.slot_rect(0))
 	tap(a,a.layout.rect_for("attack"))

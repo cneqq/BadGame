@@ -126,8 +126,9 @@ var night_stun_left := 0.0
 func night_controls_locked() -> bool:
 	return night_hook_latched or night_stun_left>0.0
 
-func begin_night_reel() -> void:
+func begin_night_reel(duration: float) -> void:
 	night_hook_latched=true
+	night_stun_left=duration+Night.STUN_TIME
 	v.x=0.0
 	ascent_rail=Rect2()
 	climbing=false
@@ -141,8 +142,9 @@ func begin_night_reel() -> void:
 	visual_attack_duration=0.0
 	attack_anim=0.0
 
-func begin_night_stun() -> void:
-	night_stun_left=Night.STUN_TIME
+func end_night_reel(arrived: bool) -> void:
+	night_hook_latched=false
+	night_stun_left=Night.STUN_TIME if arrived else 0.0
 
 var rng := RandomNumberGenerator.new()
 var combat_solids: Array = []
@@ -756,8 +758,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			if e.falling: foe_air(e,e.x,dt,false)
 			butcher_chain.pos=foe_center(e)
 		else: update_foe(e,dt)
-	# Advance the existing stun after input and before the hook can arrive:
-	# the arrival frame does not consume any of the one-second status.
+	# Consume the previous frame of stun after input but before processing a
+	# new latch/arrival. Neither frame steals time from the updated status.
 	night_stun_left=maxf(0.0,night_stun_left-dt)
 	if night_stun_left<.000001: night_stun_left=0.0
 	for i in range(bolts.size()-1,-1,-1):

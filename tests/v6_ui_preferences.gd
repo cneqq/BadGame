@@ -50,7 +50,8 @@ func exercise() -> void:
 	var opts_path:="user://ui_probe_"+id+".cfg"
 	view.appearance.save_path=opts_path
 	view.appearance.load_saved()
-	view.layout.setup(view.CONTROLS,"user://layout_probe_"+id+".cfg")
+	var layout_path:="user://layout_probe_"+id+".cfg"
+	view.layout.setup(view.CONTROLS,layout_path)
 	view.layout.set_forbidden([Rect2(0,0,960,128)])
 	var original: Rect2=view.layout.rect_for("left")
 	check(view.appearance.control_preset==0,"Default style without prior settings")
@@ -61,17 +62,17 @@ func exercise() -> void:
 	tap(view,view.GUIDEBACK)
 	tap(view,view.home_art.action_rect(1))
 	check(view.overlay=="settings","Main Settings touch target")
-	tap(view,view.STYLE_RECTS[1]);await paint(view)
-	tap(view,view.STYLE_RECTS[2]);await paint(view)
-	check(view.appearance.control_preset==2 and view.layout.rect_for("left")==original,"Preset changes visuals only")
 	var fresh=Prefs.new()
 	fresh.save_path=opts_path
-	fresh.load_saved()
-	check(fresh.control_preset==2,"A fresh preferences instance loads the last style")
-	for i in range(3):
-		check(Prefs.button_palette(i,Color.GOLD,true)!=Prefs.button_palette(i,Color.GOLD,false),"Distinct pressed state in preset %d" % i)
-	tap(view,view.SETTINGS)
-	check(view.overlay=="layout","Layout editor opens independently of appearance")
+	fresh.control_preset=2
+	check(fresh.save(),"Existing profile includes a legacy appearance value")
+	view.appearance.load_saved()
+	for former in [Vector2(183,212),Vector2(480,212),Vector2(777,212)]:
+		touch(view,former,true)
+		touch(view,former,false)
+	check(view.overlay=="settings" and view.appearance.control_preset==2 and view.layout.rect_for("left")==original,"No hidden style controls remain at the former targets")
+	tap(view,view.LAYOUT_MENU)
+	check(view.overlay=="layout","Settings offers an explicit layout editor without style selection")
 	var relocated:=Vector2(70,344)
 	touch(view,original.get_center(),true,1)
 	drag(view,relocated,1)
@@ -89,7 +90,7 @@ func exercise() -> void:
 	touch(view,left,true,1);drag(view,right,1);touch(view,right,false,1)
 	check(is_equal_approx(view.appearance.volume,.58),"Master volume uses drag between direct endpoints")
 	fresh.load_saved()
-	check(is_equal_approx(fresh.volume,.58) and fresh.muted and fresh.control_preset==2,"Audio preferences persist without erasing style")
+	check(is_equal_approx(fresh.volume,.58) and fresh.muted and fresh.control_preset==2,"Audio preferences persist without erasing the legacy style value")
 	if view.soundscape!=null:
 		check(view.soundscape.muted and is_equal_approx(view.soundscape.volume,.58),"Master audio settings applied to player")
 	tap(view,view.AUDIO_OPTIONS[0]);tap(view,view.GUIDEBACK)
@@ -128,6 +129,12 @@ func exercise() -> void:
 	await paint(view)
 	tap(view,view.outcome_button_rect(2))
 	check(r.state=="menu","Styled results exit returns home")
+	tap(view,view.home_art.action_rect(1)); tap(view,view.LAYOUT_MENU)
+	view.layout.setup(view.CONTROLS,layout_path)
+	check(view.layout.rect_for("left").get_center().is_equal_approx(relocated),"Existing relocated controls reload unchanged")
+	tap(view,view.LAYRESET)
+	view.layout.setup(view.CONTROLS,layout_path)
+	check(view.layout.rect_for("left")==original,"Reset returns to defaults and persists")
 	check(draws>=9,"Main and secondary screens dispatched CanvasItem draw")
 	# Let the Dummy mixer process pending voice stops before freeing players.
 	view.soundscape.set_muted(true)

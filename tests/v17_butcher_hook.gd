@@ -35,10 +35,10 @@ func catch_and_reel(hero:int,dt:float)->void:
 	var r=setup(hero)
 	var e:Dictionary=r.foes[-1]
 	var start:Vector2=r.p
-	check(e.hp==5184.0 and e.max_hp==5184.0,"night boss 3200 base × 1.62")
+	check(e.hp==6480.0 and e.max_hp==6480.0,"night boss 4000 base × 1.62")
 	check(step_to(r,"reel",dt),"stationary hero can be caught")
 	check(r.night_hook_latched and e.hook_phase=="reel" and e.hook_frame==3,"hand, hook and hero agree")
-	check(r.night_stun_left==0.0,"catch locks the tether, not the stun timer")
+	check(is_equal_approx(r.night_stun_left,1.30),"stun starts at the latch")
 	check(r.p==start and r.bolts[0].pos.is_equal_approx(r.p-Vector2(0,30)),"no teleport at impact, hook touches hero")
 	var duration:=0.0
 	var last:float=r.p.x
@@ -53,14 +53,14 @@ func catch_and_reel(hero:int,dt:float)->void:
 		largest=maxf(largest,distance)
 		steps+=1 if distance>.01 else 0
 		check(distance>=-.01 and distance<32.0 and absf(r.p.y-Run.FLOOR)<.01,"continuous movement toward boss; not a single large snap")
-		if r.night_hook_latched: check(r.bolts[0].pos.is_equal_approx(r.p-Vector2(0,30)),"latch remains on torso during reel")
+		if r.night_hook_latched: check(r.bolts[0].pos.is_equal_approx(r.p-Vector2(0,30)) and r.night_stun_left>1.0,"stun stays active while latch remains on torso")
 		if r.hp<last_hp-.1: damage_count+=1
 		last_hp=r.hp
 		last=r.p.x
 		duration+=dt
 	check(duration>=.26 and duration<=.34 and steps>=8,"~0.30s pull across multiple movement ticks")
 	check(absf(e.x-r.p.x-Night.STANDOFF)<.1 and damage_count==0,"stops before overlap and never hits twice")
-	check(r.night_stun_left==1.0 and r.bolts.is_empty() and Night.rapid_age(r,e)==0.0,"successful return begins full stun and flurry together")
+	check(r.night_stun_left==1.0 and r.bolts.is_empty() and Night.rapid_age(r,e)==0.0,"return leaves a full second and starts the flurry")
 	var end_x:float=r.p.x
 	r.advance(dt,-1,false)
 	check(absf(r.p.x-end_x)<.001 and not r.night_hook_latched and r.night_stun_left>0.0,"tether releases but confirmed catch still stuns")

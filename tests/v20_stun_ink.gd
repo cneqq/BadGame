@@ -48,11 +48,11 @@ func _exercise()->void:
 		for i in range(160):
 			a._physics_process(STEP)
 			if m.night_hook_latched: break
-		ck(m.night_hook_latched and not Ink.visible(m.night_stun_left),"No visual while the boss reel is pulling")
+		ck(m.night_hook_latched and Ink.visible(m.night_stun_left),"Stun visual switches on at hook contact before the pull")
 		for i in range(35):
 			a._physics_process(STEP)
-			if m.night_stun_left>0.0: break
-		ck(Ink.visible(m.night_stun_left) and is_equal_approx(m.night_stun_left,1.0),"Actual arrival immediately turns on the visual")
+			if not m.night_hook_latched: break
+		ck(Ink.visible(m.night_stun_left) and is_equal_approx(m.night_stun_left,1.0),"Stun visual stays active through arrival")
 		a.queue_redraw()
 		await process_frame
 		await process_frame

@@ -1,9 +1,11 @@
 extends RefCounted
-## PvE final boss. Only a completed pull stuns for one second and starts
-## a two-second cleaver flurry; an intercepted or broken hook cannot trigger it.
+## PvE final boss. Latching stuns during the pull; only a completed pull
+## extends that stun by one second and starts the two-second cleaver flurry.
+const HOOK_CAST_RANGE := 475.0
+const HOOK_TRAVEL := 555.0
 const SPEC := {"name":"Ночной мясник","sprite":"boss_night_butcher","source":"Original Boss",
-	"hp":3200.0,"mana":0.0,"damage_min":28.0,"damage_max":35.0,"xp":115,"x":0.0,
-	"speed":113.0,"range":365.0,"h":116.0,"hover":0.0,"style":"night_butcher","windup":0.78,"recovery":1.20}
+	"hp":4000.0,"mana":0.0,"damage_min":28.0,"damage_max":35.0,"xp":115,"x":0.0,
+	"speed":88.0,"range":HOOK_CAST_RANGE,"h":116.0,"hover":0.0,"style":"night_butcher","windup":0.78,"recovery":1.20}
 const RADII := {"slam":101.0,"mist":117.0}
 const CAST_TIME := {"chain":0.86,"slam":0.78,"mist":1.00}
 const LABEL := {"chain":"Цепной захват","slam":"Раскол земли","mist":"Мёртвый туман"}
@@ -43,7 +45,7 @@ static func release(r,e:Dictionary)->void:
 			if direction.length_squared()<.001: direction=Vector2(e.aim,0)
 			e.hook_phase="out"
 			e.hook_frame=0
-			r.bolts.append({"pos":origin,"vel":direction*HOOK_SPEED,"life":0.88,"source":e,"kind":"night_chain","origin":origin,"phase":"out","clock":0.0})
+			r.bolts.append({"pos":origin,"vel":direction*HOOK_SPEED,"life":HOOK_TRAVEL/HOOK_SPEED,"source":e,"kind":"night_chain","origin":origin,"phase":"out","clock":0.0})
 		"slam":
 			if absf(r.p.x-e.x)<=RADII.slam and absf(r.p.y-e.y)<35 and r.clear_line(r.foe_center(e),r.p-Vector2(0,30)):
 				r.take_hit(e)
@@ -126,13 +128,13 @@ static func tick(r,e:Dictionary,dt:float)->void:
 # a returning hook is visual only, never damages or catches a second time.
 static func retract(r,bolt:Dictionary)->void:
 	var e:Dictionary=bolt.source
-	if bolt.phase=="reel": r.night_hook_latched=false
+	if bolt.phase=="reel": r.end_night_reel(false)
 	bolt.phase="return"
 	bolt.clock=0.0
 	e.hook_phase="return"
 
-static func remove(r,bolt:Dictionary)->bool:
-	if bolt.phase=="reel": r.night_hook_latched=false
+static func remove(r,bolt:Dictionary,arrived:bool=false)->bool:
+	if bolt.phase=="reel": r.end_night_reel(arrived)
 	bolt.source.hook_phase=""
 	return true
 
@@ -170,9 +172,13 @@ static func projectile(r,bolt:Dictionary,dt:float)->bool:
 				else:
 					r.take_hit(e)
 					if r.hp<=0.0: return remove(r,bolt)
-					r.begin_night_reel()
+					# Keep short pulls brisk but don't fling the hero in a
+					# single jump merely because the hook now travels farther.
+					var reel_time:=maxf(REEL_TIME,(absf(r.p.x-e.x)-STANDOFF)/RETURN_SPEED)
+					r.begin_night_reel(reel_time)
 					bolt.phase="reel"
 					bolt.clock=0.0
+					bolt.reel_time=reel_time
 					bolt.pos=chest
 					e.hook_phase="reel"
 					e.hook_frame=3
@@ -182,25 +188,25 @@ static func projectile(r,bolt:Dictionary,dt:float)->bool:
 			if not r.clear_line(hand,chest):
 				retract(r,bolt)
 				return false
-			# Override voluntary lateral movement for at most 0.30 s. Normal
-			# jump/fall and platform/ground support continue through Run.move.
+			# Override voluntary motion for the time it takes to retract.
+			# Falling and platform/ground support continue through Run.move.
 			var dx:float=float(e.x)-r.p.x
 			var spare:float=maxf(0.0,absf(dx)-STANDOFF)
-			var portion:float=clampf(dt/maxf(.00001,REEL_TIME-(float(bolt.clock)-dt)),0.0,1.0)
+			var reel_time:float=bolt.reel_time
+			var portion:float=clampf(dt/maxf(.00001,reel_time-(float(bolt.clock)-dt)),0.0,1.0)
 			var blocked:bool=reel_x(r,r.p.x+signf(dx)*spare*portion)
 			bolt.pos=r.p-Vector2(0,30)
-			e.hook_frame=clampi(3+floori(bolt.clock/REEL_TIME*4),3,6)
+			e.hook_frame=clampi(3+floori(bolt.clock/reel_time*4),3,6)
 			if blocked or not r.clear_line(hand,bolt.pos):
 				retract(r,bolt)
 			elif absf(e.x-r.p.x)<=STANDOFF+.05 and absf(r.p.y-e.y)<=RAPID_HEIGHT:
-				# The hero and hook have reached the boss together. Reclaim
-				# the hook and start both clocks, with none of the reel counted.
-				r.begin_night_stun()
+				# The hero and hook reach the boss together. Retain one
+				# second of stun and start the cleaver flurry on arrival.
 				e.rapid_started_at=r.elapsed
 				if absf(r.p.x-e.x)>1.0: e.aim=1 if r.p.x>e.x else -1
 				e.facing=e.aim
-				return remove(r,bolt)
-			elif bolt.clock>=REEL_TIME-.00001:
+				return remove(r,bolt,true)
+			elif bolt.clock>=reel_time-.00001:
 				retract(r,bolt)
 		"return":
 			e.hook_frame=6

@@ -68,11 +68,12 @@ func probe() -> void:
 		tap(a,a.GUIDEBACK)
 		ck(a.model.hero==hero and a.model.state=="combat","Picked hero through unchanged route")
 		for prep in 3:
-			ck(a.appearance.select_preset(prep),"Settings presets still persist by old numeric index")
+			a.appearance.control_preset=prep
+			ck(a.appearance.save(),"Old numeric appearance values still survive profile updates")
 			var copy:=Prefs.new()
 			copy.save_path=a.appearance.save_path
 			copy.load_saved()
-			ck(copy.control_preset==prep,"Restored current preference")
+			ck(copy.control_preset==prep,"Preserved legacy appearance setting")
 			for key in ["left","right","jump","fury","mark","attack"]:
 				var r: Rect2=a.layout.rect_for(key)
 				ck(a.at(r.get_center())==key and r==a.CONTROLS[key],"Themed pixels do not change gameplay hit target "+key)
@@ -108,10 +109,10 @@ func probe() -> void:
 		ck(moved.get_center().is_equal_approx(moved_to) and moved.size==old.size,"Editor can move unchanged button plate and hitbox")
 		a.layout.reset_defaults()
 		a.clear_overlay()
-	ck(draws>=12,"Both skins rendered in idle, cooldown, lower mana, all presets and layout")
+	ck(draws>=12,"Both hero themes rendered in idle, cooldown, lower mana, across legacy profiles and layout")
 	a.menu()
 	tap(a,a.home_art.action_rect(1))
-	ck(a.overlay=="settings" and not a.home_art.visible,"Both hero previews available from unchanged fullscreen menu")
+	ck(a.overlay=="settings" and not a.home_art.visible,"Simplified settings panel opens from the unchanged fullscreen menu")
 	await paint(a)
 	a.soundscape.set_muted(true)
 	Engine.max_fps=60

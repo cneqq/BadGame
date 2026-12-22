@@ -1,5 +1,5 @@
 extends SceneTree
-# Confirmed return -> 1.00 s stun + 2.00 s of three cleaver attacks. Run actual
+# Stun starts at latch, successful return -> one more second and three swings.
 # combat at several input rates, including evasion, broken reel and state reset.
 const Run=preload("res://game/run_model.gd")
 const N=preload("res://game/night_butcher.gd")
@@ -30,7 +30,7 @@ func step_to(r,phase:String,dt:float)->bool:
 func arrive(r,dt:float)->bool:
 	for _i in range(ceili(.4/dt)):
 		if not r.night_hook_latched: return r.night_stun_left==N.STUN_TIME
-		ck(r.night_controls_locked() and r.night_stun_left==0 and N.rapid_age(r,r.foes[0])<0.0,"pull itself locks inputs without starting timers")
+		ck(r.night_controls_locked() and r.night_stun_left>1.0 and N.rapid_age(r,r.foes[0])<0.0,"the whole pull is stunned without starting the cleaver flurry")
 		r.attack();r.ability(0);r.jump()
 		r.advance(dt,-1,true)
 	return false
@@ -39,9 +39,9 @@ func fight(hero:int,hz:int,reverse:bool,escape:bool)->void:
 	var r=setup(hero,-264.0 if reverse else 264.0)
 	var dt:=1.0/hz
 	var e:Dictionary=r.foes[0]
-	ck(e.hp==5184 and r.max_hp==[620,520,780][hero],"only final NPC HP doubled")
+	ck(e.hp==6480 and r.max_hp==[620,520,780][hero],"only final NPC HP was raised")
 	ck(step_to(r,"reel",dt),"a live boss hook caught the hero")
-	ck(arrive(r,dt),"successful arrival gives a fresh one-second stun")
+	ck(arrive(r,dt),"successful arrival leaves a full second on the stun")
 	ck(not r.night_hook_latched and r.bolts.is_empty() and e.hook_phase=="" and N.rapid_age(r,e)==0.0,"hook returned, flurry starts at the same instant")
 	r.shop.add_gold(50)
 	r.shop.buy("health_potion")
