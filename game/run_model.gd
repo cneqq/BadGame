@@ -8,6 +8,7 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
+const ManaWell := preload("res://game/mana_well.gd")
 const GearDash = preload("res://game/gear_dash.gd")
 const Night = preload("res://game/night_butcher.gd")
 const Mine = preload("res://game/mine_seeker.gd")
@@ -78,6 +79,7 @@ var world = World.new()
 var next_shop := false
 var shop = Shop.new()
 var loot = World.LootProps.new()
+var mana_well := ManaWell.new()
 var haste_left:=0.0
 var guard_left:=0.0
 var haste_scale:=0.0
@@ -403,6 +405,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	guard_scale=0.0
 	last_supply_effect=""
 	loot.reset()
+	mana_well.reset()
 	stage = 0
 	mine_boss_defeated = false
 	boss_defeated = false
@@ -476,6 +479,7 @@ func enter_stage() -> void:
 	night_stun_left=0.0
 	arrows.clear()
 	loot.enter(stage,world.loot_props(stage))
+	mana_well.enter(world,stage)
 	combat_solids = rocks() + scaffolds()
 	route_edges = build_foe_routes()
 	for spawn in world.enemies(stage):
@@ -545,6 +549,13 @@ func enter_stage() -> void:
 		e.charge_hit = false
 		foes.append(e)
 	elites.assign(self)
+
+func world_action() -> String:
+	if mana_well.status(self)==ManaWell.READY: return ManaWell.READY
+	return loot.interaction(self)
+
+func interact_world() -> bool:
+	return mana_well.use(self) or loot.interact(self)
 
 func near_gate() -> bool:
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96

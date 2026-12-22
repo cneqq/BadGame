@@ -11,6 +11,7 @@ const MINE := {"id":"lift_gallery",
 	"prop":[["route_lift",386,0],["route_ore",594,0],["lantern",199,84],["lantern",469,159]]}
 const ROOMS := [PLAINS,MINE]
 # Local XY: X from the room origin, Y as height above the ground.
+const PLAINS_WELL := Vector2(247,72)
 const MINE_LEVER := Vector2(485,76)
 const MINE_CACHE := Vector2(502,159)
 

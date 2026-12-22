@@ -113,6 +113,25 @@ func play(c:CanvasItem, kind:String, p:Vector2, t:float, sample_reward:=true) ->
 			else:
 				sprite(c,"combat",10 if kind=="dash" else 11,p,32+u*42,1-smoothstep(.05,.29,t))
 
+func well(c:CanvasItem,p:Vector2,age:float,time:float) -> void:
+	# events/well is the exact supplied alpha region. Only the light changes;
+	# the stone stays anchored to its platform before and after the draw.
+	var ready:=age<0.0
+	var water:=Color("#73d9ff")
+	if ready:
+		var pulse:=sin(time*2.7)*.5+.5
+		c.draw_circle(p-Vector2(0,24),23.0+4.0*pulse,Color(water,.09+.07*pulse))
+	sprite(c,"events",8,p,51.0,1.0,1.0,Color.WHITE if ready else Color("#77848e"))
+	if ready:
+		var y:=p.y-64.0+2.6*sin(time*2.5)
+		var drop:=Vector2(p.x,y)
+		c.draw_colored_polygon(PackedVector2Array([drop-Vector2(0,8),drop+Vector2(5,0),drop+Vector2(3,5),drop+Vector2(-3,5),drop+Vector2(-5,0)]),water)
+		c.draw_line(drop+Vector2(-2,1),drop+Vector2(-1,-2),Color("#dcf7ff"),1.4,true)
+	elif age<.64:
+		var t:=age/.64
+		c.draw_arc(p-Vector2(0,23+12*t),6+28*sqrt(t),0,TAU,22,Color(water,.72*(1.0-t)),2.0,true)
+		sparks(c,p-Vector2(0,27),age,water,6)
+
 func weather(c:CanvasItem, stage:int, cam:float, time:float) -> void:
 	for i in (38 if stage==2 else 13):
 		var phase:=time*(.8+.06*(i%6))+i*3.71

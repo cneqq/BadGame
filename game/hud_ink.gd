@@ -88,7 +88,7 @@ static func vitals(v) -> void:
 		var r:=Rect2(Vector2(428,y)+center,Vector2(104,24))
 		panel(v,r)
 		v.middle(r,"Оглушение",13,GOLD)
-	elif not m.near_gate() and m.loot.interaction(m).is_empty() and not m.loot.near_locked_chest(m) and (v.use_note_time>0.0 or m.mana_flash>0.0):
+	elif not m.near_gate() and m.world_action().is_empty() and m.mana_well.status(m).is_empty() and not m.loot.near_locked_chest(m) and (v.use_note_time>0.0 or m.mana_flash>0.0):
 		v.middle(Rect2(Vector2(328,y)+center,Vector2(300,24)),v.use_note if v.use_note_time>0 else "Не хватает маны",16,GOLD if v.use_note_time>0 else CYAN)
 
 static func fixed_controls(v) -> void:
@@ -149,12 +149,15 @@ static func fixed_controls(v) -> void:
 			v.middle(Rect2(r.position+Vector2(0,43),Vector2(r.size.x,21)),"Можно оставить врагов: %d" % m.foes.size(),13,CREAM)
 
 	else:
-		var action:String=m.loot.interaction(m)
-		if not action.is_empty() or m.loot.near_locked_chest(m):
+		var action:String=m.world_action()
+		var well_hint:String=m.mana_well.status(m)
+		if not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m):
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
-			var label:String={"lever":"Поднять решётку  ›","chest":"Открыть сундук  ›"}.get(action,"Рычаг на ярусе ниже")
-			v.middle(r,label,18,GOLD if not action.is_empty() else CREAM)
+			var label:String={"lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›"}.get(action,"Рычаг на ярусе ниже")
+			if action.is_empty() and well_hint=="full": label="Мана уже полная"
+			if action.is_empty() and well_hint=="spent": label="Колодец иссяк"
+			v.middle(r,label,18,CYAN if action=="well" else (GOLD if not action.is_empty() else CREAM))
 
 static func corners(r:Rect2) -> PackedVector2Array:
 	var x:=r.position.x

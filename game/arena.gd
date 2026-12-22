@@ -305,7 +305,7 @@ func _input(event: InputEvent) -> void:
 			KEY_DOWN, KEY_S: model.drop_one_level()
 			KEY_F:
 				if model.near_gate(): try_gate()
-				else: model.loot.interact(model)
+				else: model.interact_world()
 			KEY_Q, KEY_L: model.ability(0)
 			KEY_E, KEY_K: model.ability(1)
 			KEY_J: model.attack()
@@ -560,7 +560,7 @@ func back() -> void:
 func at(point: Vector2) -> String:
 	for name in HUD_ACTIONS:
 		if name == "gate" and not model.near_gate(): continue
-		if name == "loot" and (model.near_gate() or model.loot.interaction(model).is_empty()): continue
+		if name == "loot" and (model.near_gate() or model.world_action().is_empty()): continue
 		if hud_action_rect(name).has_point(point): return name
 	for i in range(Shop.CONSUMABLE_SLOTS):
 		if slot_rect(i).has_point(point): return "slot_%d" % i
@@ -834,7 +834,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		"mark": model.ability(1)
 		"pause": open_overlay("pause")
 		"gate": try_gate()
-		"loot": model.loot.interact(model)
+		"loot": model.interact_world()
 
 func txt(pos: Vector2,s: String,size: int,color: Color=LIGHT) -> void:
 	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
@@ -1486,6 +1486,11 @@ func draw_world() -> void:
 			for i in range(sections): draw_texture_rect(tex[deck],Rect2(rr.position+Vector2(stepx*i,0),Vector2(stepx,24.0 if deck=="ice_scaffold" else (16.0 if deck=="scaffold_deck" else 62.0))),false)
 		else: panel(rr,Color("#805c3d"),Color("#cba776"))
 	LootInk.objects(self)
+	if model.mana_well.present:
+		var well:Vector2=model.mana_well.foot-Vector2(cam,0)
+		if well.x>=-65 and well.x<=1025:
+			var used:float=model.mana_well.used_at
+			expansion_motion.well(self,well,model.elapsed-used if used>=0 else -1.0,model.elapsed)
 	if model.stage<Run.World.NAMES.size()-1: draw_gate(floor_y)
 	var world_lights: Array = model.world.lights(model.stage) if model.world.has_method("lights") else []
 	draw_set_transform(Vector2.ZERO)
@@ -1653,7 +1658,7 @@ func draw_world() -> void:
 				FX.volley_hit(self,origin,fx.get("shot_dir",Vector2.RIGHT),1.-FX.timer_part(fx.life,.46))
 			else:
 				impact_sparks(origin,fx.life,FX.MARK_CORE if boosted else Color("#ffe6b2"))
-		var positive: bool = fx.kind in ["xp","heal","mana","loot_gold"]
+		var positive: bool = fx.kind in ["xp","heal","mana","mana_well","loot_gold"]
 		var fade := clampf(float(fx.life)*3,0.0,1.0)
 		var c := FX.MARK_CORE if boosted else LIGHT
 		var label := str(fx.amount)
@@ -1662,6 +1667,7 @@ func draw_world() -> void:
 			"xp": c = GOLD; label = "+%d XP" % fx.amount
 			"heal": c = Color("#98e59c"); label = "+%d HP" % fx.amount
 			"mana": c = BLUE; label = "+%d MP" % fx.amount
+			"mana_well": c = BLUE; label = "Мана восстановлена"
 			"hurt": c = RED
 		var rise: float = 31.0*(1.0-fx.life/(.76 if positive else .46))
 		txt(origin-Vector2(14,rise),label,16,Color(c,fade))
