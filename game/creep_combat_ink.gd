@@ -54,6 +54,13 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 				_path(view,a,start.x,stop.x,Color(AMBER,.22),12)
 				_path(view,a,start.x,stop.x,Color(AMBER,.73+.22*t),3.0,true)
 				_warning(view,a,16.0,AMBER,t)
+				if a.get("retry",false):
+					# Two bold chevrons at the re-brace, in addition to the fresh route below.
+					for offset in [12.0,24.0]:
+						var tip:=toe+Vector2(float(e.aim)*offset,-13)
+						var back:=Vector2(float(e.aim)*7.0,0.0)
+						view.draw_line(tip-back-Vector2(0,5),tip,Color(AMBER,.61+.37*t),2.2,true)
+						view.draw_line(tip,tip-back+Vector2(0,5),Color(AMBER,.61+.37*t),2.2,true)
 			"mole": _warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,t)
 			"toad": _warning(view,a,float(Move.IMPACT_RADII.toad),LIME,t)
 			"bird":

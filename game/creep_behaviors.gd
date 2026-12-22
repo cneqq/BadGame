@@ -64,6 +64,32 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 		"terrain":absf(e.y-r.floor_y_at(e.x))<=.08}
 	return true
 
+# One readable second attempt, never a loop. A collision, frozen cast or
+# target who left the lane gets ordinary recovery instead. An immune player
+# still counts as a contacted target; repeated attempts are for clean misses.
+static func _ram_retry(r,e:Dictionary,a:Dictionary) -> bool:
+	if a.spent or a.get("retry",false): return false
+	var gap:float=r.p.x-e.x
+	if absf(gap)<33.0 or absf(gap)>float(e.range)+24.0 or absf(r.p.y-e.y)>42.0: return false
+	if not r.clear_line(r.foe_center(e),r.p-Vector2(0,30)): return false
+	var aim:=int(signf(gap))
+	var reach:=float(430 if r.stage==0 else 470)*float(MOVE.ram)
+	var spot:=_spot(r,e,e.x+aim*reach)
+	if absf(spot.x-e.x)<33.0: return false
+	e.facing=aim
+	e.aim=aim
+	a.aim=r.p-Vector2(0,30)
+	a.phase="tell"
+	a.age=0.0
+	a.duration=e.windup
+	a.start=Vector2(e.x,e.y)
+	a.spot=spot
+	a.terrain=absf(e.y-r.floor_y_at(e.x))<=.08
+	a.retry=true
+	e.wind=e.windup
+	e.charge_timer=0.0
+	return true
+
 static func _fall_if_unsupported(r,e:Dictionary,direction:float) -> void:
 	if e.y<r.floor_y_at(e.x)-.06 and r.foe_support(e)==null:
 		e.falling=true
@@ -144,6 +170,7 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 			r.take_hit(e)
 		a.last=center
 	if t<1.0: return true
+	if kind=="ram" and _ram_retry(r,e,a): return true
 	if kind=="moth":
 		# Return to the launch space without a second hit. This consumes the
 		# ordinary recovery rather than stacking a second cooldown window.

@@ -114,6 +114,95 @@ func test_ram() -> void:
 	r.advance(STEP,0,false)
 	ck(Move.session(e).is_empty() and losses(r,35)==0,"frost cancels an ordinary charge tell")
 
+func missed_ram(gap:float) -> Run:
+	var r:=fixture("ram",94.0)
+	var e:=commit(r,"ram")
+	place(r,float(e.x)+gap,Run.FLOOR)
+	ready(r,e)
+	var before:=r.hp
+	for i in range(32):
+		r.advance(STEP,0,false)
+		if Move.session(e).get("retry",false): break
+	ck(r.hp==before,"dodging the first ram route causes no contact damage")
+	return r
+
+func test_ram_retry() -> void:
+	var r:=missed_ram(203.0)
+	var e:=r.foes.front() as Dictionary
+	var a:=Move.session(e)
+	ck(a.get("retry",false) and a.get("phase")=="tell" and e.wind>=.64 and e.charge_timer==0.0,"clean miss starts a new full, non-damaging warning")
+	if not a.get("retry",false): return
+	ck(absf(Vector2(a.start).x-e.x)<.02 and Vector2(a.spot).x>r.p.x+30.0,"second tell starts at the stopped ram and draws a new route")
+	ready(r,e)
+	ck(losses(r,32)==1 and Move.session(e).is_empty() and e.cooldown>0.0,"ignoring the second tell hits once and ends the cast")
+	r=missed_ram(203.0)
+	e=r.foes.front()
+	a=Move.session(e)
+	place(r,Vector2(a.get("spot",r.p)).x+45.0,Run.FLOOR)
+	ready(r,e)
+	ck(losses(r,32)==0 and Move.session(e).is_empty() and e.cooldown>0.0,"second clean miss has no third wind-up")
+	r=missed_ram(203.0)
+	e=r.foes.front()
+	e.rooted=1.0
+	r.advance(STEP,0,false)
+	ck(Move.session(e).is_empty() and losses(r,35)==0,"frost cancels the second warning")
+	r=missed_ram(315.0)
+	e=r.foes.front()
+	ck(Move.session(e).is_empty() and e.cooldown>0.0,"a distant player does not trigger a retry")
+	r=fixture("ram",94.0)
+	e=commit(r,"ram")
+	r.immunity=2.0
+	ready(r,e)
+	ck(losses(r,32)==0 and Move.session(e).is_empty(),"immunity still counts as a contacted target, not a miss")
+
+func ram_normal_scene(view) -> void:
+	view.menu()
+	tap(view,view.home_art.action_rect(0))
+	tap(view,view.HERO_PICK[0])
+	tap(view,view.SHOP_START)
+	var r:Run=view.model
+	ck(r.state=="combat" and r.stage==0,"ram test started through normal menu and shop inputs")
+	var ram:Dictionary={}
+	for e in r.foes:
+		if Move.mode(e)=="ram":
+			ram=e
+			break
+	if ram.is_empty():
+		ck(false,"real plains encounter includes an ordinary ram")
+		return
+	r.foes.assign([ram])
+	r.rocks().clear()
+	r.scaffolds().clear()
+	r.combat_solids.clear()
+	r.route_edges.clear()
+	ram.x=180.0
+	ram.y=r.floor_y_at(180.0)
+	ram.home=ram.x
+	ram.home_y=ram.y
+	ram.cooldown=0.0
+	ram.elite=""
+	ram.speed=0.0
+	place(r,274.0,r.floor_y_at(274.0))
+	view.cam=0.0
+	view._physics_process(STEP)
+	var before:=draws
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	var right:Rect2=view.layout.rect_for("right")
+	input(view,right,true,1)
+	for i in range(28): view._physics_process(STEP)
+	input(view,right,false,1)
+	for i in range(61):
+		view._physics_process(STEP)
+		if Move.session(ram).get("retry",false): break
+	var retry:=Move.session(ram)
+	ck(retry.get("retry",false) and retry.get("phase")=="tell","dodging through real touch controls triggers the second warning")
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	ck(draws>=before+2,"real arena draws the first and second warnings")
+
 func test_mole() -> void:
 	var r:=fixture("mole",63.0)
 	var e:=commit(r,"mole")
@@ -253,10 +342,12 @@ func exercise() -> void:
 	view.draw.connect(func(): draws+=1)
 	test_moth()
 	test_ram()
+	test_ram_retry()
 	test_mole()
 	test_bird()
 	test_toad()
 	await cave(view)
+	await ram_normal_scene(view)
 	view.queue_free()
 	await process_frame
 	print("Creep behaviors: ",checks," checks, ",draws," live draws, both bosses excluded; ",fails," failures.")
