@@ -291,6 +291,8 @@ func _input(event: InputEvent) -> void:
 			return
 		if model.state != "combat": return
 		match event.keycode:
+			KEY_A, KEY_LEFT: model.press_gear_dash(-1)
+			KEY_D, KEY_RIGHT: model.press_gear_dash(1)
 			KEY_SPACE: model.jump_or_climb()
 			KEY_UP, KEY_W:
 				if model.near_gate() and not model.near_ladder(): try_gate()
@@ -448,6 +450,7 @@ func reset_motion() -> void:
 	boot_dust.clear()
 
 func menu() -> void:
+	model.cancel_dash()
 	passive_draft.enter()
 	home_art.focal=0
 	home_art.cancel_press()
@@ -507,6 +510,7 @@ func open_shop() -> void:
 	open_overlay("shop")
 
 func open_overlay(which: String) -> void:
+	model.clear_dash_taps()
 	held.clear()
 	if overlay!=which: _cue("tap")
 	overlay = which
@@ -801,7 +805,11 @@ func pointer_down(id: int, point: Vector2) -> void:
 	if action.begins_with("slot_"):
 		use_slot(int(action.trim_prefix("slot_")))
 		return
+	var previous: String=held.get(id,"")
 	held[id] = action
+	if previous.is_empty():
+		if action=="left": model.press_gear_dash(-1)
+		elif action=="right": model.press_gear_dash(1)
 	match action:
 		"jump": model.jump_or_climb()
 		"drop": model.drop_one_level()
@@ -1590,6 +1598,14 @@ func draw_world() -> void:
 	for fx in model.effects:
 		var origin: Vector2 = fx.pos-Vector2(cam,0)
 		if CreepCombatInk.effect(self,fx,origin) or LootInk.effect(self,fx,origin): continue
+		if fx.kind=="gear_dash":
+			var to: Vector2=fx.to-Vector2(cam,0)
+			var strength:=clampf(float(fx.life)/.19,0.0,1.0)
+			var color:=Color(hero_accent(model.hero),strength*.36)
+			draw_line(origin,to,color,5.0,true)
+			draw_line(origin-Vector2(0,6),to-Vector2(0,6),Color(color,strength*.19),2.0,true)
+			draw_line(origin+Vector2(0,8),to+Vector2(0,8),Color(1.0,.90,.63,strength*.26),2.0,true)
+			continue
 		if fx.kind=="mark_burst":
 			# Thin, brief ring distinguishes the passive from a second manual Mark.
 			var progress := 1.0-clampf(float(fx.life)/.38,0.,1.)

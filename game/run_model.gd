@@ -8,6 +8,7 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
+const GearDash = preload("res://game/gear_dash.gd")
 const Night = preload("res://game/night_butcher.gd")
 const Mine = preload("res://game/mine_seeker.gd")
 const Mini = preload("res://game/optional_minibosses.gd")
@@ -82,6 +83,8 @@ var guard_left:=0.0
 var haste_scale:=0.0
 var guard_scale:=0.0
 var last_supply_effect:=""
+var gear_dash := GearDash.new()
+var dash_contact_frame := false
 func _init(enable_new_shop: bool=false) -> void:
 	next_shop=enable_new_shop
 	if next_shop: shop=ShopNext.new()
@@ -147,6 +150,7 @@ func night_controls_locked() -> bool:
 	return night_hook_latched or night_stun_left>0.0
 
 func begin_night_reel(duration: float) -> void:
+	cancel_dash()
 	night_hook_latched=true
 	night_stun_left=duration+Night.STUN_TIME
 	v.x=0.0
@@ -288,8 +292,24 @@ func gear_modifier(stat: String) -> float:
 
 func basic_attack_rate() -> float: return 1.0+(haste_scale if haste_left>0.0 else 0.0)
 
-func branch_released(id: String,branch: String) -> bool:
-	return not (id=="boots" and branch==ShopNext.ALTERNATE)
+func branch_released(_id: String,_branch: String) -> bool: return true
+
+func has_gear_dash() -> bool: return gear_modifier("dash")>0.0
+
+## Body contact only. No flags that grant protection from damage or scenery.
+func gear_dash_active() -> bool: return gear_dash.active() or dash_contact_frame
+
+func press_gear_dash(direction: int) -> bool:
+	var allowed:=has_gear_dash() and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
+	if not gear_dash.press(direction,elapsed,allowed): return false
+	face=direction
+	return true
+
+func clear_dash_taps() -> void: gear_dash.clear_taps()
+
+func cancel_dash() -> void:
+	gear_dash.cancel()
+	dash_contact_frame=false
 
 func can_upgrade_item(id: String, branch: String=ShopNext.STANDARD) -> bool:
 	if state!="preparing" or has_passive_draft() or not branch_released(id,branch): return false
@@ -371,6 +391,8 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	gear_dash.reset()
+	dash_contact_frame=false
 	hero = clampi(which,0,STATS.HEROES.size()-1)
 	butcher.reset()
 	visual_basic_variant = -1
@@ -417,6 +439,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 
 func enter_stage() -> void:
 	creep_contact.reset()
+	cancel_dash()
 	butcher.reset()
 	if stage==1: mine_boss_defeated=false
 	pending_stage = -1
@@ -928,7 +951,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		butcher.reset()
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
-	if absf(axis) > 0.05: face = 1 if axis > 0 else -1
+	dash_contact_frame=false
+	if night_controls_locked(): gear_dash.cancel()
+	if not gear_dash.active() and absf(axis) > 0.05: face = 1 if axis > 0 else -1
 	if ascent_rail.has_area():
 		# Don't chain two vertically aligned rails from one press.
 		p.x=ascent_rail.get_center().x
@@ -940,7 +965,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			p.y=ascent_rail.position.y
 			ascent_rail=Rect2()
 		return
-	if climb_axis != 0 and not dropping_through:
+	if climb_axis != 0 and not dropping_through and not gear_dash.active():
 		var rung = world.ladder_for(stage,p,climb_axis)
 		if rung != null:
 			var r: Rect2 = rung
@@ -956,7 +981,12 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	climbing = false
 	v.x = axis*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 else 1.0)
 	v.y += 1040.0*dt
+	var old_p:=p
 	var old_x := p.x
+	var dash_dx:=gear_dash.request_dx(dt)
+	if dash_dx!=0.0:
+		dash_contact_frame=true
+		v.x=dash_dx/maxf(.00001,dt)
 	var step_from:=p.y if stage==3 and grounded and v.y>=0.0 and not dropping_through else INF
 	p.x = clampf(p.x+v.x*dt,PLAYER_HALF,width()-PLAYER_HALF)
 	for r in rocks():
@@ -998,6 +1028,11 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			p.y=step_y
 			v.y=0.0
 			grounded=true
+
+	if dash_contact_frame:
+		gear_dash.finish_step(dash_dx,p.x-old_x)
+		if absf(p.x-old_x)>.04:
+			effects.append({"pos":old_p-Vector2(0,39),"to":p-Vector2(0,39),"kind":"gear_dash","life":.19,"amount":0})
 
 # Flying foes lower their hover when passing underneath a scaffold.
 # Positions for both collision and visuals use this clearance, not a ray launched in wood.

@@ -45,6 +45,93 @@ func complete_draw(a)->void:
 	await process_frame
 	ck(draws>before,"real headless Arena draws")
 
+func key(a,code:Key,echo:bool=false)->void:
+	var e:=InputEventKey.new()
+	e.pressed=true
+	e.keycode=code
+	e.echo=echo
+	a._input(e)
+
+func boots(a)->void:
+	var r=a.model
+	a.begin(0)
+	r.shop.add_gold(170)
+	tap(a,a.PAGE_RIGHT.get_center())
+	tap(a,a.item_rect(0).get_center())
+	ck(r.shop.item_tier("boots")==1,"boots bought from real second-page card")
+	tap(a,a.SHOP_START.get_center())
+	transit(a)
+	tap(a,a.SHOP_START.get_center())
+	transit(a)
+	tap(a,a.PAGE_RIGHT.get_center())
+	tap(a,a.item_rect(0).get_center())
+	tap(a,TreeInk.action_rect(1).get_center())
+	ck(r.shop.bonus("speed")==60,"II boots applies real speed bonus")
+	tap(a,TreeInk.CLOSE.get_center())
+	tap(a,a.SHOP_START.get_center())
+	transit(a)
+	tap(a,a.PAGE_RIGHT.get_center())
+	tap(a,a.item_rect(0).get_center())
+	tap(a,TreeInk.action_rect(3).get_center())
+	ck(r.has_gear_dash() and r.shop.bonus("speed")==0,"boots alternate grants movement, not II movement speed")
+	tap(a,TreeInk.CLOSE.get_center())
+	tap(a,a.SHOP_START.get_center())
+	var blocker:Dictionary={}
+	for e in r.foes:
+		if e.hover==0.0 and not e.is_boss:
+			blocker=e
+			break
+	ck(not blocker.is_empty(),"night has actual grounded creature for dash-contact check")
+	r.foes.assign([blocker])
+	blocker.x=263.0
+	blocker.home=263.0
+	blocker.y=r.floor_y_at(263.0)
+	blocker.home_y=blocker.y
+	blocker.rooted=30.0
+	blocker.cooldown=30.0
+	r.rocks().clear()
+	r.p=Vector2(185.0,r.floor_y_at(185.0))
+	for _i in range(60): r.move(DT,1,0)
+	ck(r.p.x<250.0,"ordinary walking cannot pass through one living grounded creep")
+	r.p=Vector2(185.0,r.floor_y_at(185.0))
+	tap(a,a.hud_control_rect("right").get_center())
+	ck(not r.gear_dash_active(),"first isolated tap does not start dash")
+	a._physics_process(.06)
+	tap(a,a.hud_control_rect("right").get_center())
+	ck(r.gear_dash_active() and is_equal_approx(r.gear_dash.cooldown_left(r.elapsed),4.0),"double direction touch starts four-second cooldown")
+	var x: float=r.p.x
+	for i in range(13): a._physics_process(DT)
+	ck(absf(r.p.x-x-140.0)<.01 and not r.gear_dash_active(),"normal mover travels exactly 140 and ends dash")
+	ck(r.p.x>blocker.x+40.0,"dash crosses the blocking creature without changing its occupancy")
+	r.foes.clear()
+	ck(r.effects.any(func(e):return e.kind=="gear_dash"),"dash has actual trail draw data")
+	await complete_draw(a)
+	r.gear_dash.reset()
+	r.p=Vector2(185.0,r.floor_y_at(185.0))
+	r.rocks().append(Rect2(255.0,265.0,12.0,160.0))
+	key(a,KEY_D)
+	key(a,KEY_D,true)
+	ck(not r.gear_dash_active(),"held-key echo is not a second dash press")
+	a._physics_process(.08)
+	key(a,KEY_D)
+	ck(r.gear_dash_active(),"separate keyboard press starts dash")
+	var before:float=r.hp
+	r.immunity=0.0
+	r.take_hit({"hp":0.0,"mana":0.0,"style":"fixture","damage_min":20.0,"damage_max":20.0})
+	ck(is_equal_approx(before-r.hp,20.0),"dash never grants invulnerability")
+	for i in range(13): a._physics_process(DT)
+	ck(absf(r.p.x-(255.0-Run.PLAYER_HALF))<.01 and not r.gear_dash_active(),"real mover stops against solid rock boundary")
+	r.gear_dash.reset()
+	r.rocks().clear()
+	r.p=Vector2(185.0,350.0)
+	r.v=Vector2.ZERO
+	r.grounded=false
+	tap(a,a.hud_control_rect("left").get_center())
+	a._physics_process(DT)
+	tap(a,a.hud_control_rect("left").get_center())
+	for i in range(9): a._physics_process(DT)
+	ck(r.p.x<95.0 and r.p.y>350.0 and not r.grounded,"mid-air dash retains original gravity")
+
 func _exercise()->void:
 	var a=load("res://game/arena.tscn").instantiate()
 	root.add_child(a)
@@ -141,6 +228,18 @@ func _exercise()->void:
 	targets.harm(e,50.0,true,"attack")
 	ck(targets.mana==m,"regular attacks never trigger absorption")
 	ck(a.shop_art_cache.size()>=8,"game/hud actually load original catalog and upgrade PNGs; not placeholders only")
+	var vamp=Run.new(true)
+	vamp.start(0,32)
+	vamp.shop.add_gold(150)
+	vamp.shop.buy("edge")
+	vamp.shop.upgrade("edge")
+	vamp.shop.upgrade("edge",3,2,Next.ALTERNATE)
+	vamp.hp=100.0
+	var last:Dictionary=vamp.foes[0]
+	last.hp=6.0
+	vamp.harm(last,500.0,true,"attack")
+	ck(is_equal_approx(vamp.hp,101.2),"lifesteal caps to real basic damage, excluding overkill")
+	await boots(a)
 	a.queue_free()
 	await process_frame
 	print("Next shop production input, effects and images: %d checks; %d failures."%[checks,failures])

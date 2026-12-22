@@ -119,6 +119,7 @@ static func fixed_controls(v) -> void:
 	var active:Array=[]
 	if m.haste_left>0.0: active.append(["haste_potion",m.haste_left])
 	if m.guard_left>0.0: active.append(["guard_potion",m.guard_left])
+	if m.has_gear_dash() and m.gear_dash.cooldown_left(m.elapsed)>0.0: active.append(["boots",m.gear_dash.cooldown_left(m.elapsed)])
 	for i in active.size():
 		var marker:=Rect2(Vector2(18+62*i,124)+v.hud_left_offset(),Vector2(58,26))
 		panel(v,marker)
