@@ -7,6 +7,11 @@ const TILE_H_SCALE := .30
 const CREST := 58.0
 const TILE_W := 160.0
 const BED := Color("#17222d")
+# Material fade on the existing flat ground; no changes to Route.height or
+# room coordinates. The old grass/underlay keep their world tiling phase.
+const SOIL_BLEND_FROM := Route.ROOMS_FROM-60.0
+const SOIL_BLEND_TO := Route.ROOMS_FROM+60.0
+const SOIL_STRIPS := 6
 const FLAT := preload("res://assets/regions/forest/terrain/flat.png")
 const LOWER := preload("res://assets/regions/forest/terrain/ledge.png")
 const DOWN := preload("res://assets/regions/forest/terrain/down.png")
@@ -140,38 +145,73 @@ static func _tile(canvas: CanvasItem, art: Texture2D, x: float, y: float, w: flo
 
 static func _legacy_tiles(canvas: CanvasItem, art: Texture2D, y: float, size: Vector2, cam: float, width: float) -> void:
 	if not art: return
-	var min_x:=maxf(Route.ROOMS_FROM,cam)
+	var min_x:=maxf(SOIL_BLEND_FROM,cam)
 	var end_x:=minf(width,cam+960.0)
 	for i in range(floori(min_x/size.x),ceili(end_x/size.x)):
 		var world_x:=i*size.x
-		var cut:=maxf(Route.ROOMS_FROM-world_x,0.0)
+		var cut:=maxf(SOIL_BLEND_FROM-world_x,0.0)
 		var right:=minf(size.x,width-world_x)
 		if right<=cut: continue
 		var region:=Rect2(cut/size.x*art.get_width(),0,(right-cut)/size.x*art.get_width(),art.get_height())
 		canvas.draw_texture_rect_region(art,Rect2(world_x+cut-cam,y,right-cut,size.y),region)
 
+static func soil_coverage(x: float) -> float:
+	var t:=clampf((x-SOIL_BLEND_FROM)/(SOIL_BLEND_TO-SOIL_BLEND_FROM),0.0,1.0)
+	return 1.0-t*t*(3.0-2.0*t)
+
+static func _flat_tail(canvas: CanvasItem, cam: float) -> void:
+	var start_x:=Route.UP_TO
+	var width:=SOIL_BLEND_TO-start_x
+	var image_top:=Route.FLOOR-CREST*TILE_H_SCALE
+	var image_height:=FLAT.get_height()*TILE_H_SCALE
+	var bottom:=image_top+image_height
+	var hold:=SOIL_BLEND_FROM-start_x
+	if cam<SOIL_BLEND_FROM and cam+960.0>start_x:
+		canvas.draw_rect(Rect2(start_x-cam,bottom,hold,541.0-bottom),BED)
+		var src:=Rect2(0,0,hold/width*FLAT.get_width(),FLAT.get_height())
+		canvas.draw_texture_rect_region(FLAT,Rect2(start_x-cam,image_top,hold,image_height),src)
+	var span:=SOIL_BLEND_TO-SOIL_BLEND_FROM
+	for i in range(SOIL_STRIPS):
+		var x0:=SOIL_BLEND_FROM+span*float(i)/SOIL_STRIPS
+		var x1:=SOIL_BLEND_FROM+span*float(i+1)/SOIL_STRIPS
+		if x1<=cam or x0>=cam+960.0: continue
+		var s0:=x0-cam
+		var s1:=x1-cam
+		var a0:=soil_coverage(x0)
+		var a1:=soil_coverage(x1)
+		var lower:=PackedVector2Array([Vector2(s0,bottom),Vector2(s1,bottom),Vector2(s1,541),Vector2(s0,541)])
+		var lower_color:=PackedColorArray([Color(BED,a0),Color(BED,a1),Color(BED,a1),Color(BED,a0)])
+		canvas.draw_polygon(lower,lower_color)
+		# Only the flat soil overlaps, and once per pixel. The sky and terrain
+		# silhouette stay at the same height; the tail has the original UVs.
+		var top:=PackedVector2Array([Vector2(s0,image_top),Vector2(s1,image_top),Vector2(s1,bottom),Vector2(s0,bottom)])
+		var colors:=PackedColorArray([Color(Color.WHITE,a0),Color(Color.WHITE,a1),Color(Color.WHITE,a1),Color(Color.WHITE,a0)])
+		var u0:=(x0-start_x)/width
+		var u1:=(x1-start_x)/width
+		var uv:=PackedVector2Array([Vector2(u0,0),Vector2(u1,0),Vector2(u1,1),Vector2(u0,1)])
+		canvas.draw_polygon(top,colors,uv,FLAT)
+
 static func terrain(canvas: CanvasItem, cam: float, width: float, grass: Texture2D, underlay: Texture2D) -> void:
-	# The fixed pilot ends before the unchanged seeded grass rooms. Crop the
-	# single tile that crosses the seam instead of moving the old tile grid.
-	if cam+960.0>Route.ROOMS_FROM:
-		var old_x:=maxf(0.0,Route.ROOMS_FROM-cam)
+	# The fixed pilot crosses into old materials on a short flat overlap.
+	# Legacy tiles are clipped at its left edge but not moved or rescaled.
+	if cam+960.0>SOIL_BLEND_FROM:
+		var old_x:=maxf(0.0,SOIL_BLEND_FROM-cam)
 		canvas.draw_rect(Rect2(old_x,Route.FLOOR,960.0-old_x,540.0-Route.FLOOR),Color("#473a42"))
 		_legacy_tiles(canvas,underlay,Route.FLOOR+32.0,Vector2(192,88),cam,width)
 		_legacy_tiles(canvas,grass,Route.FLOOR,Vector2(64,32),cam,width)
-	if cam>=Route.ROOMS_FROM: return
-	# Fill only beneath the top. A rectangular fill at the legacy height would
-	# paint a false surface across the whole open ravine.
-	var fill := PackedVector2Array([
-		Vector2(-cam,Route.FLOOR+7.0),Vector2(Route.DOWN_FROM-cam,Route.FLOOR+7.0),
-		Vector2(Route.DOWN_TO-cam,Route.BOTTOM+7.0),Vector2(Route.UP_FROM-cam,Route.BOTTOM+7.0),
-		Vector2(Route.UP_TO-cam,Route.FLOOR+7.0),Vector2(Route.ROOMS_FROM-cam,Route.FLOOR+7.0),
-		Vector2(Route.ROOMS_FROM-cam,541),Vector2(-cam,541)])
-	canvas.draw_colored_polygon(fill,BED)
+	if cam>=SOIL_BLEND_TO: return
 	if cam<Route.UP_TO:
+		# Fill only beneath the top. A rectangular fill at the legacy height
+		# would paint a false surface across the whole open ravine.
+		var fill := PackedVector2Array([
+			Vector2(-cam,Route.FLOOR+7.0),Vector2(Route.DOWN_FROM-cam,Route.FLOOR+7.0),
+			Vector2(Route.DOWN_TO-cam,Route.BOTTOM+7.0),Vector2(Route.UP_FROM-cam,Route.BOTTOM+7.0),
+			Vector2(Route.UP_TO-cam,Route.FLOOR+7.0),Vector2(Route.UP_TO-cam,541),Vector2(-cam,541)])
+		canvas.draw_colored_polygon(fill,BED)
 		for i in range(3):
 			var x:=i*TILE_W
 			_tile(canvas,FLAT,x,Route.FLOOR,minf(TILE_W,Route.DOWN_FROM-x),cam)
 		_tile(canvas,DOWN,Route.DOWN_FROM,Route.FLOOR,Route.DOWN_TO-Route.DOWN_FROM,cam)
 		_tile(canvas,LOWER,Route.DOWN_TO,Route.BOTTOM,Route.UP_FROM-Route.DOWN_TO,cam)
 		_tile(canvas,UP,Route.UP_FROM,Route.FLOOR,Route.UP_TO-Route.UP_FROM,cam)
-	_tile(canvas,FLAT,Route.UP_TO,Route.FLOOR,Route.ROOMS_FROM-Route.UP_TO,cam)
+	if cam+960.0>Route.UP_TO: _flat_tail(canvas,cam)
