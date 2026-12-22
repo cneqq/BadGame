@@ -1,11 +1,13 @@
 extends Node2D
 
+const CreepCombatInk := preload("res://game/creep_combat_ink.gd")
 const WorldInk = preload("res://game/world_ink.gd")
 const ForestInk = preload("res://game/forest_slice_ink.gd")
 const CaveInk = preload("res://game/cave_slice_ink.gd")
 const IceInk = preload("res://game/ice_slice_ink.gd")
 const REGION_INK := [ForestInk,CaveInk,IceInk]
 const CreepInk = preload("res://game/creep_ink.gd")
+const EliteInk = preload("res://game/elite_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
 const PropContact = preload("res://game/prop_contact.gd")
@@ -1421,6 +1423,8 @@ func draw_world() -> void:
 		var center := Vector2(m.x-cam,m.y-6)
 		var progress := 1.0-FX.timer_part(float(m.timer),.28 if m.hit else Run.MARK_DELAY)
 		FX.ground_mark(self,center,m.radius,progress,m.hit)
+	CreepCombatInk.pools(self)
+	EliteInk.field(self,model.elites,model.elapsed,cam)
 	for e in model.foes:
 		var x: float = e.x-cam
 		if x < -110 or x > 1070: continue
@@ -1434,6 +1438,7 @@ func draw_world() -> void:
 		if e.style=="night_butcher": NightPainter.area(self,e)
 		elif e.wind>0 and e.style=="seeker_boss": seeker_telegraph(e)
 		elif e.wind>0 and e.style=="archer_boss": boss_telegraph(e)
+		elif CreepCombatInk.before_actor(self,e,toe): pass
 		elif e.wind>0:
 			var start := x-12 if e.aim > 0 else x-float(e.range)
 			draw_rect(Rect2(start,e.y-5,e.range+12,4),Color("#f5a85a"))
@@ -1449,7 +1454,8 @@ func draw_world() -> void:
 		if not e.get("falling",false) and not (ground_body and climbing):
 			actor_shadow(Vector2(x,e.y-1),ink_h*.31,.22)
 			if ground_body: actor_shadow(Vector2(x,e.y+.45),ink_h*.23,.32)
-		enemy_actor(e,toe,tint)
+		enemy_actor(e,toe,CreepCombatInk.actor_tint(e,tint))
+		EliteInk.body(self,e,toe,ink_h,model.elapsed,_world_draw_y)
 		if frost>0.0: FX.root_feet(self,toe-Vector2(0,1),maxf(19.0,ink_h*.31),frost)
 		var bar_w := 105.0 if boss else 74.0
 		var bar_clearance:=CreepInk.bar_offset(e.sprite,ink_h,tex.get(str(e.sprite)+"_motion")) if ground_body else ink_h+9.0
@@ -1458,18 +1464,22 @@ func draw_world() -> void:
 		if e.max_mana>0 and not boss: strip(Rect2(bar.position+Vector2(0,8),Vector2(bar.size.x,3)),e.mana,e.max_mana,BLUE)
 		FX.status_badge(self,bar.position+Vector2(-11,3.5),mark,false)
 		FX.status_badge(self,bar.position+Vector2(bar_w+11,3.5),frost,true)
+		EliteInk.badge(self,e,bar.position+Vector2(bar_w+29,3.5))
 		if boss:
 			var danger := ""
 			if e.wind>0.0 and e.style=="night_butcher": danger=Run.Night.LABEL.get(e.boss_mode,"")
 			elif e.wind>0.0 and e.style=="seeker_boss": danger = "Яростный удар" if Run.Mine.enraged(e) else "Замах"
 			elif e.wind>0.0: danger = "Шквал" if e.boss_mode=="volley" else "Прицел"
 			middle(Rect2(x-85,bar.position.y-25,170,23),e.name if danger=="" else danger,16,Run.Mine.TELL if e.style=="seeker_boss" else FX.ICE_CORE)
+		elif EliteInk.shown(e):
+			middle(Rect2(x-92,bar.position.y-24,184,21),EliteInk.label(e),13,EliteInk.tone(e))
 		elif absf(e.x-model.p.x)<=235:
 			middle(Rect2(x-85,bar.position.y-24,170,21),"%s  %d" % [e.name,ceili(e.hp)],12)
 	for bolt in model.bolts:
 		var b: Vector2 = bolt.pos-Vector2(cam,0)
 		var vel: Vector2 = bolt.vel.normalized()
 		if bolt.get("kind","")=="night_chain": continue # Draw over the hero so the catch is visible.
+		elif bolt.get("kind","")=="creep_feather": CreepCombatInk.feather(self,bolt)
 		elif bolt.get("kind","")=="ice_boss":
 			var c := FX.ICE_EDGE if bolt.get("volley",false) else Color("#d4e4ff")
 			var length := 33.0 if bolt.get("volley",false) else 42.0
@@ -1528,6 +1538,7 @@ func draw_world() -> void:
 		actor_transform(Vector2.ZERO)
 	for fx in model.effects:
 		var origin: Vector2 = fx.pos-Vector2(cam,0)
+		if CreepCombatInk.effect(self,fx,origin): continue
 		if fx.kind=="mark_burst":
 			# Thin, brief ring distinguishes the passive from a second manual Mark.
 			var progress := 1.0-clampf(float(fx.life)/.38,0.,1.)

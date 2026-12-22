@@ -1,0 +1,263 @@
+extends SceneTree
+const PassiveFixture = preload("res://tests/fixtures/passive_draft_fixture.gd")
+# Real combat stepping; armour/geometry isolates each ordinary cast, and the
+# scene starts through the usual touch menu and cave portal.
+const Run:=preload("res://game/run_model.gd")
+const Move:=preload("res://game/creep_behaviors.gd")
+const STEP:=1.0/60
+var fails:=0
+var checks:=0
+var draws:=0
+
+func _initialize() -> void: call_deferred("exercise")
+
+func ck(ok:bool,msg:String) -> void:
+	checks+=1
+	if not ok:
+		fails+=1
+		if fails<16: push_error(msg)
+
+func input(view,rect:Rect2,on:bool,finger:int=0) -> void:
+	var ev:=InputEventScreenTouch.new()
+	ev.index=finger
+	ev.position=view.get_global_transform_with_canvas()*rect.get_center()
+	ev.pressed=on
+	view._input(ev)
+
+func tap(view,rect:Rect2) -> void:
+	input(view,rect,true)
+	input(view,rect,false)
+
+func place(r,x:float,y:float) -> void:
+	r.p=Vector2(x,y)
+	r.v=Vector2.ZERO
+	r.grounded=true
+	r.climbing=false
+	r.dropping_through=false
+	r.ascent_rail=Rect2()
+
+func fixture(kind:String,gap:float) -> Run:
+	var r:=Run.new()
+	r.start(0,27)
+	r.rocks().clear()
+	r.scaffolds().clear()
+	r.ladders().clear()
+	r.combat_solids.clear()
+	r.route_edges.clear()
+	for e in r.foes.duplicate():
+		if Move.mode(e)==kind:
+			r.foes.assign([e])
+			e.x=1260.0
+			e.y=Run.FLOOR
+			e.home=e.x
+			e.home_y=e.y
+			e.cooldown=0.0
+			e.speed=0.0
+			e.hp=1000.0
+			e.max_hp=1000.0
+			break
+	place(r,1260.0+gap,Run.FLOOR)
+	return r
+
+func commit(r,kind:String) -> Dictionary:
+	r.advance(STEP,0,false)
+	var e:Dictionary=r.foes[0]
+	var a:=Move.session(e)
+	ck(a.get("kind")==kind and a.get("phase")=="tell" and e.wind>=.60,"ready "+kind+" starts a visible wind-up")
+	return e
+
+func ready(r,e:Dictionary) -> void:
+	var hp:float=r.hp
+	while Move.session(e).get("phase")=="tell" and e.wind>STEP+.0001:
+		r.advance(STEP,0,false)
+	ck(r.hp==hp,"no damage during warning")
+	r.advance(STEP,0,false)
+
+func losses(r,count:int) -> int:
+	var hits:=0
+	for i in range(count):
+		var hp:float=r.hp
+		r.advance(STEP,0,false)
+		if r.hp<hp-.05: hits+=1
+	return hits
+
+func test_moth() -> void:
+	var r:=fixture("moth",102.0)
+	var e:=commit(r,"moth")
+	var at:float=e.x
+	var lift:=r.foe_hover(e)
+	for i in range(10): r.advance(STEP,0,false)
+	ck(absf(e.x-at)>6.0 and r.foe_hover(e)>lift+3.0,"moth visibly circles before its dive")
+	for i in range(10): r.advance(STEP,0,false)
+	ck(absf(e.x-at)<8.0 and r.foe_hover(e)>lift+13.0,"moth traces an orbit, not a diagonal shuffle")
+	ready(r,e)
+	ck(losses(r,32)==1,"moth crossing its locked target hits once")
+	r=fixture("moth",102.0)
+	e=commit(r,"moth")
+	place(r,r.p.x+70.0,Run.FLOOR)
+	ready(r,e)
+	ck(losses(r,32)==0,"dodge outside the moth's locked route")
+
+func test_ram() -> void:
+	var r:=fixture("ram",94.0)
+	var wall:=Rect2(1390.0,320.0,26.0,101.0)
+	r.rocks().append(wall)
+	r.combat_solids.append(wall)
+	var e:=commit(r,"ram")
+	ready(r,e)
+	ck(losses(r,35)==1,"ram's body makes one charge contact only")
+	ck(e.x<=wall.position.x-17.0+.06 and e.x>=wall.position.x-21.0,"charge is stopped at the wall")
+	ck(Move.session(e).is_empty() and e.charge_timer==0.0 and e.cooldown>0.0,"wall impact ends the active attack and enforces recovery")
+	r=fixture("ram",94.0)
+	e=commit(r,"ram")
+	e.rooted=1.0
+	r.advance(STEP,0,false)
+	ck(Move.session(e).is_empty() and losses(r,35)==0,"frost cancels an ordinary charge tell")
+
+func test_mole() -> void:
+	var r:=fixture("mole",63.0)
+	var e:=commit(r,"mole")
+	var patch:Vector2=Move.session(e).spot
+	ck(patch.x==r.p.x and patch.y==r.floor_y_at(patch.x),"mole previews a real ground point")
+	ready(r,e)
+	ck(losses(r,24)==1 and absf(e.x-patch.x)<.08,"erupts once at the shown spot")
+	r=fixture("mole",63.0)
+	e=commit(r,"mole")
+	place(r,r.p.x+58.0,Run.FLOOR)
+	ready(r,e)
+	ck(losses(r,25)==0,"locked mole warning can be dodged")
+	r=fixture("mole",63.0)
+	e=commit(r,"mole")
+	var barrier:=Rect2(1299.0,345.0,19.0,76.0)
+	r.rocks().append(barrier)
+	r.combat_solids.append(barrier)
+	ready(r,e)
+	ck(losses(r,25)==0 and e.x<barrier.position.x,"burrowing does not tunnel through a solid wall")
+
+func test_bird() -> void:
+	var r:=fixture("bird",184.0)
+	var e:=commit(r,"bird")
+	ready(r,e)
+	ck(r.bolts.size()==3,"bird casts a fan of exactly three feathers")
+	if r.bolts.size()!=3: return
+	var saved:=r.bolts.duplicate()
+	ck(saved[0].kind=="creep_feather" and absf(saved[0].vel.angle_to(saved[2].vel))>.30,"fan opens instead of making stacked darts")
+	var hits:=0
+	for bolt in saved:
+		r.immunity=0.0 # test the shared receipt, not the usual immunity.
+		var old:float=r.hp
+		bolt.pos=r.p-Vector2(7.0,30.0)
+		bolt.vel=Vector2(420,0)
+		ck(Move.feather(r,bolt,STEP),"feather contact consumes the projectile")
+		if r.hp<old: hits+=1
+	ck(hits==1,"overlap cannot multiply one feather fan's damage")
+	r=fixture("bird",184.0)
+	e=commit(r,"bird")
+	ready(r,e)
+	ck(losses(r,39)==1,"ordinary simulation does hit with a centered feather")
+
+func test_toad() -> void:
+	var r:=fixture("toad",80.0)
+	var e:=commit(r,"toad")
+	var target:Vector2=Move.session(e).spot
+	ready(r,e)
+	var min_y:=INF
+	for i in range(27):
+		r.advance(STEP,0,false)
+		min_y=minf(min_y,e.y)
+	ck(min_y<Run.FLOOR-38.0 and absf(e.y-target.y)<.04,"toad jumps in real XY and lands on the marked surface")
+	ck(r.creep_pools.size()==1,"landing creates one visible poison pool instead of an instant stacked hit")
+	if r.creep_pools.is_empty(): return
+	ck(r.creep_pools[0].pos.is_equal_approx(target),"pool position equals the original tell")
+	e.cooldown=20.0
+	ck(losses(r,145)==3 and r.creep_pools.is_empty(),"persistent exposure takes at most three spaced ticks and expires")
+	r=fixture("toad",80.0)
+	e=commit(r,"toad")
+	place(r,r.p.x+80.0,Run.FLOOR)
+	ready(r,e)
+	ck(losses(r,150)==0,"running out of the lit pool avoids poison")
+	for i in range(13):
+		e.combat_id=i
+		Move._add_pool(r,e,target,true)
+	ck(r.creep_pools.size()==Move.MAX_POOLS,"effect budget limits concurrent pools")
+	var keep:=r.creep_pools.size()
+	Move._add_pool(r,e,target,true)
+	ck(r.creep_pools.size()==keep,"one toad replaces its previous pool")
+	r.enter_stage()
+	ck(r.creep_pools.is_empty(),"no lingering attack terrain on re-entry")
+
+func cave(view) -> void:
+	tap(view,view.home_art.action_rect(0))
+	tap(view,view.HERO_PICK[0])
+	tap(view,view.SHOP_START)
+	var r=view.model
+	ck(r.state=="combat" and r.stage==0 and r.p==Vector2(130,421),"real game entry")
+	r.foes.clear()
+	var right:Rect2=view.layout.rect_for("right")
+	input(view,right,true,1)
+	for i in range(2280):
+		if r.near_gate(): break
+		var prev:float=r.p.x
+		view._physics_process(STEP)
+		if absf(prev-r.p.x)<.02 and r.grounded: tap(view,view.layout.rect_for("jump"))
+	input(view,right,false,1)
+	tap(view,view.GATE)
+	ck(r.state=="preparing" and r.pending_stage==1,"first actual portal opens the passive selection")
+	ck(PassiveFixture.on_arena(view),"Select one offered passive through ordinary touch before entering the shop")
+	tap(view,view.SHOP_START)
+	ck(r.stage==1 and r.state=="combat","shop starts ordinary dark cave")
+	var found:Dictionary={}
+	for e in r.foes:
+		if e.style=="seeker_boss": ck(e.is_boss and Move.mode(e)=="","Seeker is not routed through ordinary attacks")
+		if found.is_empty() and Move.mode(e)=="mole": found=e
+	ck(not found.is_empty(),"mine still spawns the original mole")
+	if found.is_empty(): return
+	r.foes.assign([found])
+	# Isolate paint and melee at the first connected slope. Keep actual
+	# slopes, decks, lanterns and ambient light, only adjust actor positions.
+	found.x=486.0
+	found.y=r.floor_y_at(found.x)
+	found.home=found.x
+	found.home_y=found.y
+	found.cooldown=0.0
+	place(r,551.0,r.floor_y_at(551.0))
+	view.cam=250.0
+	view._physics_process(STEP)
+	var tell:=Move.session(found)
+	ck(tell.get("kind")=="mole" and is_equal_approx(Vector2(tell.get("spot",Vector2.ZERO)).y,r.floor_y_at(551.0)),"mole marker follows the live mined slope and terrace")
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	var prev:=draws
+	for i in range(26): view._physics_process(STEP)
+	tap(view,view.layout.rect_for("jump"))
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	ck(draws>prev,"live dark-cave telegraph drawn through arena")
+	r.stage=2
+	r.enter_stage()
+	var ice:Dictionary=r.foes[-1]
+	ck(Move.mode(ice)=="" and ice.is_boss,"the ice boss does not enter ordinary-species behavior")
+	r.stage=3
+	r.enter_stage()
+	var night:Dictionary=r.foes[-1]
+	ck(Move.mode(night)=="" and night.is_boss,"the Night Butcher remains untouched")
+
+func exercise() -> void:
+	var view=load("res://game/arena.tscn").instantiate()
+	root.add_child(view)
+	view.set_process(false)
+	view.set_physics_process(false)
+	view.soundscape.set_muted(true)
+	view.draw.connect(func(): draws+=1)
+	test_moth()
+	test_ram()
+	test_mole()
+	test_bird()
+	test_toad()
+	await cave(view)
+	view.queue_free()
+	await process_frame
+	print("Creep behaviors: ",checks," checks, ",draws," live draws, both bosses excluded; ",fails," failures.")
+	quit(0 if fails==0 else 1)

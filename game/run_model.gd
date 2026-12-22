@@ -2,6 +2,7 @@ extends RefCounted
 
 signal audio_cue(id: String)
 
+const CreepActions := preload("res://game/creep_behaviors.gd")
 const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
@@ -10,6 +11,7 @@ const Mine = preload("res://game/mine_seeker.gd")
 const Butcher = preload("res://game/butcher_player.gd")
 const Passives = preload("res://game/hero_passives.gd")
 const FLOOR := World.FLOOR
+const EliteCreeps := preload("res://game/elite_creeps.gd")
 const MARK_DAMAGE := 178.0
 const MARK_RANK_DAMAGE := 36.0
 const MARK_DELAY := 0.42
@@ -150,7 +152,9 @@ func end_night_reel(arrived: bool) -> void:
 	night_stun_left=Night.STUN_TIME if arrived else 0.0
 
 var rng := RandomNumberGenerator.new()
+var elites := EliteCreeps.new()
 var combat_solids: Array = []
+var creep_pools: Array[Dictionary] = []
 var route_edges: Array[Dictionary] = []
 
 func hero_data() -> Dictionary: return STATS.HEROES[hero]
@@ -304,6 +308,7 @@ func prepare_run(which: int, explicit_seed: int = -1) -> void:
 	effects.clear()
 	marks.clear()
 	bolts.clear()
+	creep_pools.clear()
 	night_hook_latched=false
 	night_stun_left=0.0
 	arrows.clear()
@@ -391,6 +396,7 @@ func enter_stage() -> void:
 	effects.clear()
 	marks.clear()
 	bolts.clear()
+	creep_pools.clear()
 	night_hook_latched=false
 	night_stun_left=0.0
 	arrows.clear()
@@ -459,6 +465,7 @@ func enter_stage() -> void:
 		e.alert = false
 		e.charge_hit = false
 		foes.append(e)
+	elites.assign(self)
 
 func near_gate() -> bool:
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96
@@ -511,7 +518,7 @@ func jump() -> void:
 func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="", shot_dir:Vector2=Vector2.ZERO) -> void:
 	if e.hp <= 0.0 or amount <= 0.0 or state != "combat": return
 	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
-	var dealt: float = amount * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0)
+	var dealt: float = EliteCreeps.incoming(e,elapsed,amount * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0))
 	e.hp = maxf(0.0, e.hp-dealt)
 	# Only harm() represents a hit by the player. A removed/despawned creep is not a kill heal.
 	if e.hp <= 0.0:
@@ -532,8 +539,10 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 
 func take_hit(e: Dictionary) -> void:
 	if immunity > 0 or state != "combat": return
-	var damage := rng.randf_range(e.damage_min,e.damage_max)*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
+	var damage := EliteCreeps.outgoing(e,rng.randf_range(e.damage_min,e.damage_max))*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
+	var before := hp
 	hp = maxf(0.0,hp-damage)
+	elites.after_hit(self,e,before-hp)
 	immunity = 0.34
 	effects.append({"pos":p-Vector2(0,83),"kind":"hurt","life":0.46,"amount":roundi(damage)})
 	audio_cue.emit("hurt")
@@ -782,6 +791,11 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	for i in range(foes.size()-1,-1,-1):
 		var e := foes[i]
 		if e.hp <= 0:
+			if e.get("elite_add",false):
+				# Summoned helpers never grant gold, XP, kill counters or sustain.
+				foes.remove_at(i)
+				continue
+			elites.on_drop(self,e)
 			if stage==1 and e.style=="seeker_boss": mine_boss_defeated=true
 			if stage==2 and e.style=="archer_boss": boss_defeated = true
 			if stage==3 and e.style=="night_butcher":
@@ -799,10 +813,13 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 					effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":roundi(restored)})
 			effects.append({"pos":Vector2(e.x,e.y-foe_hover(e)-85),"kind":"xp","life":0.76,"amount":e.xp})
 			foes.remove_at(i)
+		elif e.get("elite_add",false) and elites.expired(self,e): foes.remove_at(i)
 		elif hero==2 and butcher.holding(e):
+			if e.has("creep_cast"): CreepActions.cancel(self,e)
 			if e.falling: foe_air(e,e.x,dt,false)
 			butcher_chain.pos=foe_center(e)
 		else: update_foe(e,dt)
+	elites.step(self)
 	# Consume the previous frame of stun after input but before processing a
 	# new latch/arrival. Neither frame steals time from the updated status.
 	night_stun_left=maxf(0.0,night_stun_left-dt)
@@ -811,6 +828,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		var bolt := bolts[i]
 		if bolt.get("kind","")=="night_chain":
 			if Night.projectile(self,bolt,dt): bolts.remove_at(i)
+			continue
+		if bolt.get("kind","")=="creep_feather":
+			if CreepActions.feather(self,bolt,dt): bolts.remove_at(i)
 			continue
 		var tail: Vector2 = bolt.pos
 		bolt.pos += bolt.vel*dt
@@ -822,6 +842,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			take_hit(bolt.source)
 			bolts.remove_at(i)
 		elif bolt.life <= 0 or bolt.pos.y > floor_y_at(bolt.pos.x): bolts.remove_at(i)
+	CreepActions.tick_pools(self,dt)
 
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].life -= dt
@@ -906,6 +927,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 # Positions for both collision and visuals use this clearance, not a ray launched in wood.
 func foe_hover(e: Dictionary) -> float:
 	var lift: float = e.hover
+	if lift>0.0 and e.has("creep_cast"): lift=maxf(0.0,lift+CreepActions.hover_bonus(e))
 	for r in combat_solids:
 		if e.x >= r.position.x-1.0 and e.x <= r.end.x+1.0 and r.end.y <= e.y:
 			lift = minf(lift,maxf(0.0,e.y-r.end.y-43.0))
@@ -970,7 +992,7 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 func foe_walk(e: Dictionary, dest: float, dt: float, speed_factor: float=1.0, rock_hop: bool=true) -> void:
 	var dist: float = dest-e.x
 	if absf(dist) < 0.08: return
-	var step := minf(absf(dist),e.speed*speed_factor*dt*(0.6 if e.chill>0 else 1.0))
+	var step := minf(absf(dist),e.speed*speed_factor*EliteCreeps.walk_scale(e)*dt*(0.6 if e.chill>0 else 1.0))
 	var blocked := foe_slide(e,step*signf(dist),dt)
 	if blocked and rock_hop:
 		e.falling = true
@@ -1149,6 +1171,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	e.alert = memory_allowed and e.aggro_time > 0.0
 	var dest: float = p.x if e.alert else e.home
 	var dest_y: float = p.y if e.alert else e.home_y
+	if e.has("creep_cast") and (e.returning or e.falling or not is_nan(e.ladder_exit)): CreepActions.cancel(self,e)
 	if not is_nan(e.ladder_exit):
 		if rooted: return
 		e.y = move_toward(e.y,e.ladder_exit,145.0*dt)
@@ -1163,6 +1186,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	if e.style=="night_butcher":
 		Night.tick(self,e,dt)
 		return
+	if e.has("creep_cast") and CreepActions.advance(self,e,dt): return
 	if e.charge_timer > 0.0:
 		if rooted:
 			e.charge_timer = 0.0
@@ -1216,6 +1240,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	var height_ok: bool = absf(p.y-e.y)<(114.0 if e.style in ["bolt","archer_boss"] else 48.0)
 	if e.alert and height_ok and line and absf(gap)<=e.range:
 		if e.cooldown <= 0.0:
+			if CreepActions.begin(self,e,target): return
 			if e.style=="archer_boss":
 				e.boss_mode = "volley" if e.boss_cast_count%3==2 else "aim"
 				e.windup = 0.84 if e.boss_mode=="volley" else 0.68

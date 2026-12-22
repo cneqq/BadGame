@@ -76,6 +76,8 @@ func exercise()->void:
 		var target:Dictionary=m.foes[0]
 		m.foes.assign([target])
 		target.hover=0.; target.speed=0.; target.hp=99999.; target.max_hp=99999.
+		# This is a fixed aiming dummy, not a moth with a movable warning.
+		target.cooldown=100.0
 		target.y=Run.FLOOR;target.home_y=Run.FLOOR
 		var samples:Dictionary={}
 		var initial_draws:=draws
