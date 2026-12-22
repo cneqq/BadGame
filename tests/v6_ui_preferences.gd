@@ -123,8 +123,10 @@ func exercise() -> void:
 	tap(view,view.HUD_ACTIONS.upgrade);await paint(view)
 	tap(view,view.UPGRADE_CARDS[0])
 	check(r.skill_ranks[0]==2 and r.points==0,"Styled cards spend one rank")
-	r.state="lost";await paint(view)
-	tap(view,view.SETTINGS)
+	r.state="lost"
+	view._process(.34)
+	await paint(view)
+	tap(view,view.outcome_button_rect(2))
 	check(r.state=="menu","Styled results exit returns home")
 	check(draws>=9,"Main and secondary screens dispatched CanvasItem draw")
 	# Let the Dummy mixer process pending voice stops before freeing players.

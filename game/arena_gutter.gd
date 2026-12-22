@@ -7,6 +7,7 @@ var area := Rect2(Vector2.ZERO,BOARD)
 var palette := [Color("#122034"),Color("#0d1724")]
 var last_stage:=-1
 var was_running:=false
+var result_shade := 0.0
 
 func set_area(rect: Rect2) -> void:
 	area=rect
@@ -39,7 +40,13 @@ func _draw() -> void:
 	if area.end.x>BOARD.x:
 		paint(Rect2(Vector2(BOARD.x,0),Vector2(area.end.x-BOARD.x,BOARD.y)))
 
+func shade(amount: float) -> void:
+	if is_equal_approx(result_shade,amount): return
+	result_shade=amount
+	queue_redraw()
+
 func paint(r: Rect2) -> void:
 	var c0: Color=palette[0].lerp(palette[1],clampf(r.position.y/BOARD.y,0.,1.))
 	var c1: Color=palette[0].lerp(palette[1],clampf(r.end.y/BOARD.y,0.,1.))
 	draw_polygon(PackedVector2Array([r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)]),PackedColorArray([c0,c0,c1,c1]))
+	if result_shade>0.0: draw_rect(r,Color(Color("#0c141b"),result_shade))

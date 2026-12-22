@@ -22,6 +22,7 @@ const Preferences = preload("res://game/ui_prefs.gd")
 const ControlSkins = preload("res://game/control_skins.gd")
 const GUIDE := Rect2(337,364,286,65)
 const MenuInk = preload("res://game/menu_ink.gd")
+const OutcomeInk = preload("res://game/outcome_ink.gd")
 const SHOP_TABS := [Rect2(32,87,135,48),Rect2(177,87,136,48)]
 const PAGE_LEFT := Rect2(540,89,47,44)
 const PAGE_RIGHT := Rect2(601,89,47,44)
@@ -99,6 +100,7 @@ var frost_trails: Array[Dictionary] = []
 var boot_dust: Array[Dictionary] = []
 var held: Dictionary = {}
 var overlay := ""
+var outcome := OutcomeInk.new()
 var appearance = Preferences.new()
 var appearance_note := ""
 var audio_drag_id := -2
@@ -174,6 +176,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST: back()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		if home_art: home_art.cancel_press()
+		if outcome: outcome.cancel()
 		held.clear()
 		layout.cancel_drag()
 		save_audio_drag()
@@ -201,6 +204,7 @@ func layout_view(view: Rect2, safe: Rect2) -> void:
 	gutter.set_area(local)
 	# A touch started before a resize must never become a different action.
 	held.clear()
+	outcome.cancel()
 	layout.cancel_drag()
 	if audio_drag_id!=-2: save_audio_drag()
 	queue_redraw()
@@ -210,9 +214,13 @@ func local_pointer(p: Vector2) -> Vector2:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.canceled and in_illustrated_home():
-			if home_art.press_id==event.index: home_art.cancel_press()
-			return
+		if event.canceled:
+			if OutcomeInk.terminal(model.state):
+				if outcome.press_id==event.index: outcome.cancel()
+				return
+			if in_illustrated_home():
+				if home_art.press_id==event.index: home_art.cancel_press()
+				return
 		if event.pressed: pointer_down(event.index,local_pointer(event.position))
 		else: pointer_up(event.index,local_pointer(event.position))
 	elif event is InputEventScreenDrag:
@@ -225,6 +233,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			back()
+			return
+		if OutcomeInk.terminal(model.state):
+			if event.keycode in [KEY_ENTER,KEY_KP_ENTER]: outcome_action(1)
 			return
 		if model.state == "preparing":
 			if event.keycode == KEY_ENTER and not shop_exit_confirm: start_prepared()
@@ -258,9 +269,7 @@ func _input(event: InputEvent) -> void:
 				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: open_overlay(HomeArt.ROUTES[home_art.focal])
 			queue_redraw()
 			return
-		if model.state != "combat":
-			if event.keycode==KEY_ENTER: replay()
-			return
+		if model.state != "combat": return
 		match event.keycode:
 			KEY_SPACE: model.jump_or_climb()
 			KEY_UP, KEY_W:
@@ -312,6 +321,7 @@ func _physics_process(dt: float) -> void:
 	frost_trails = FX.trail_update(frost_trails,model.arrows,dt)
 	if model.state != "combat":
 		held.clear()
+		outcome.track(model.state)
 		if model.state=="won": _cue("victory")
 		elif model.state=="lost": _cue("defeat")
 	if model.stage==2 and model.boss_defeated and not hero_unlocks.archer_unlocked:
@@ -348,12 +358,15 @@ func update_home_visibility() -> void:
 	if is_instance_valid(gutter):
 		gutter.visible=not on
 		gutter.appearance(model.stage,model.state in ["combat","lost","won"])
+		gutter.shade(outcome.shade_amount())
 
 func _process(dt: float) -> void:
+	outcome.track(model.state)
+	outcome.advance(dt)
 	update_home_visibility()
 	if home_art.visible: home_art.advance(dt)
 	if soundscape!=null: soundscape.set_scene(model.stage,model.state=="combat" and overlay=="")
-	if overlay == "":
+	if overlay == "" and not OutcomeInk.terminal(model.state):
 		clock += dt
 		use_note_time = maxf(0.0,use_note_time-dt)
 	queue_redraw()
@@ -378,6 +391,17 @@ func replay() -> void:
 		hero_focus = maxi(0,newest_unlock)
 		open_overlay("heroes")
 	else: begin(model.hero)
+
+func outcome_button_rect(action: int) -> Rect2:
+	return outcome.button(hud_safe(),action)
+
+func outcome_action(action: int) -> void:
+	outcome.track(model.state)
+	if not outcome.ready(): return
+	if action==1: replay()
+	elif action==2: menu()
+	outcome.track(model.state)
+	update_home_visibility()
 
 func start_prepared() -> void:
 	if not model.begin_prepared_stage(): return
@@ -439,7 +463,9 @@ func leave_preparation() -> void:
 		shop_exit_confirm = not shop_exit_confirm
 
 func back() -> void:
-	if model.state == "preparing":
+	if OutcomeInk.terminal(model.state):
+		outcome_action(2)
+	elif model.state == "preparing":
 		leave_preparation()
 	elif overlay=="audio":
 		save_audio_drag()
@@ -464,6 +490,9 @@ func at(point: Vector2) -> String:
 	return name
 
 func pointer_drag(id: int, point: Vector2) -> void:
+	if OutcomeInk.terminal(model.state):
+		outcome.move_touch(id,hud_safe(),point)
+		return
 	if in_illustrated_home():
 		home_art.move_pointer(id,point)
 		queue_redraw()
@@ -482,6 +511,10 @@ func pointer_drag(id: int, point: Vector2) -> void:
 	elif old == "attack" and next != "attack": held.erase(id)
 
 func pointer_up(id: int, point: Vector2) -> void:
+	if OutcomeInk.terminal(model.state):
+		var action:=outcome.end_touch(id,hud_safe(),point)
+		if action!=0: outcome_action(action)
+		return
 	if in_illustrated_home():
 		var i: int=home_art.end_press(id,point)
 		if i>=0: open_overlay(HomeArt.ROUTES[i])
@@ -613,6 +646,10 @@ func preparation_input(point: Vector2) -> void:
 			return
 
 func pointer_down(id: int, point: Vector2) -> void:
+	if OutcomeInk.terminal(model.state):
+		outcome.track(model.state)
+		outcome.start_touch(id,hud_safe(),point)
+		return
 	if not in_illustrated_home() and not Rect2(Vector2.ZERO,BOARD).has_point(point):
 		return
 	if model.state=="preparing":
@@ -668,10 +705,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		home_art.begin_press(id,point)
 		queue_redraw()
 		return
-	if model.state != "combat":
-		if PLAY.has_point(point): replay()
-		elif SETTINGS.has_point(point): menu()
-		return
+	if model.state != "combat": return
 	var action := at(point)
 	if action == "": return
 	if action.begins_with("slot_"):
@@ -890,18 +924,13 @@ func draw_hero_picker() -> void:
 			ui_primary(Rect2(at+Vector2(17,222),Vector2(246,41)),"Выбрать  ›",accent,17)
 	btn(GUIDEBACK,"Назад")
 
-func draw_modal_shell(won: bool=false, paused: bool=false) -> void:
+func draw_pause() -> void:
 	draw_rect(Rect2(0,0,960,540),Color(.032,.052,.086,.78))
-	var c := GOLD if paused or won else Color("#f0a392")
-	ui_face(Rect2(287,68,386,316),Color("#142235"),Color(c,.74),22,1)
-	ui_chip(Rect2(418,81,124,25),"ЗАБЕГ",c)
-	var headline := "Пауза" if paused else ("Забег завершён" if won else "Герой повержен")
-	ui_heading(Rect2(304,108,352,48),headline,32)
-	if won and hero_unlocked_notice:
-		middle(Rect2(304,151,352,25),"Мясник открыт!" if newest_unlock==2 else "Ледяная лучница открыта!",18,BUTCHER_ACCENT if newest_unlock==2 else FX.ICE_CORE)
-	elif paused: middle(Rect2(311,151,338,25),Run.World.NAMES[model.stage],16,MUTED)
-	var replay_label := "Выбрать героя" if won and hero_unlocked_notice else "Играть снова"
-	ui_primary(PLAY,"Продолжить" if paused else replay_label,c)
+	ui_face(Rect2(287,68,386,316),Color("#142235"),Color(GOLD,.74),22,1)
+	ui_chip(Rect2(418,81,124,25),"ЗАБЕГ",GOLD)
+	ui_heading(Rect2(304,108,352,48),"Пауза",32)
+	middle(Rect2(311,151,338,25),Run.World.NAMES[model.stage],16,MUTED)
+	ui_primary(PLAY,"Продолжить",GOLD)
 	btn(SETTINGS,"В меню")
 
 func strip(r: Rect2,n: float,total: float,c: Color) -> void:
@@ -1110,11 +1139,11 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_hud()
 	if model.state!="combat":
-		draw_modal_shell(model.state=="won",false)
+		outcome.draw(self)
 		return
 	draw_controls()
 	match overlay:
-		"pause": draw_modal_shell(false,true)
+		"pause": draw_pause()
 		"upgrade": draw_upgrades()
 
 func spend_upgrade(i: int) -> void:

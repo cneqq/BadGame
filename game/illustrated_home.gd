@@ -184,7 +184,7 @@ func paint_foreground(canvas: Node2D,font: Font) -> void:
 	# Keep the tiny release label clear of Android cutouts and corner clipping;
 	# unlike the painting it is rendered text and can move a few pixels.
 	var size:=clampi(roundi(12*k/(SCREEN.x/SOURCE.x)),10,15)
-	const LABEL := "Альфа 0.1.0"
+	const LABEL := "Альфа 0.1.1"
 	var extent:=font.get_string_size(LABEL,HORIZONTAL_ALIGNMENT_LEFT,-1,size)
 	origin_badge.x=clampf(origin_badge.x,safe.position.x+9,maxf(safe.position.x+9,safe.end.x-extent.x-9))
 	origin_badge.y=clampf(origin_badge.y,safe.position.y+extent.y+8,maxf(safe.position.y+extent.y+8,safe.end.y-8))
