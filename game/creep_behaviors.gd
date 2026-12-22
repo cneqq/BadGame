@@ -10,6 +10,8 @@ const SpitPath := preload("res://game/poison_spit_path.gd")
 const TELL := {"moth":.64,"ram":.65,"mole":.67,"bird":.62,"toad":.84}
 const MOVE := {"moth":.34,"ram":.34,"mole":.30}
 const IMPACT_RADII := {"mole":42.0,"toad":51.0}
+const MOLE_BACK:=34.0
+const MOLE_FOOT:=13.0
 const FAN := [-.19,0.0,.19]
 const POOL_TIME := 2.4
 const POOL_DELAY := .20
@@ -46,6 +48,34 @@ static func _spot(r,e:Dictionary,x:float) -> Vector2:
 		return Vector2(safe_x,deck.position.y)
 	return Vector2(safe_x,r.floor_y_at(safe_x))
 
+static func _mole_safe(r,e:Dictionary,spot:Vector2) -> bool:
+	var start:=Vector2(e.x,e.y)
+	if spot.x<19.0 or spot.x>r.width()-19.0: return false
+	var lane:int=r.support_id(start.x,start.y)
+	if lane<0 or r.support_id(spot.x,spot.y)!=lane: return false
+	if lane<r.combat_solids.size():
+		var deck:Rect2=r.combat_solids[lane]
+		if spot.x-MOLE_FOOT<deck.position.x or spot.x+MOLE_FOOT>deck.end.x: return false
+	# Match solid-body clearance at the footprint, in addition to the burrow ray.
+	for rock:Rect2 in r.rocks():
+		if spot.x+MOLE_FOOT>rock.position.x and spot.x-MOLE_FOOT<rock.end.x and spot.y>rock.position.y+.06 and spot.y-28.0<rock.end.y:
+			return false
+	return r.clear_line(start-Vector2(0,18),spot-Vector2(0,18))
+
+static func _mole_plan(r,e:Dictionary) -> Dictionary:
+	var feet:Vector2=r.p
+	var facing:float=1.0 if r.face>=0 else -1.0
+	var back_x:=feet.x-facing*MOLE_BACK
+	var back:=_spot(r,e,back_x)
+	if absf(back.x-back_x)<.06 and _mole_safe(r,e,back): return {"spot":back,"rear":true}
+	# Fall back to the old marked lane, or stay on the original footing if
+	# that route is blocked too. An unsafe/restricted target never teleports.
+	var front:=_spot(r,e,feet.x)
+	if _mole_safe(r,e,front): return {"spot":front,"rear":false}
+	var origin:=Vector2(e.x,e.y)
+	if _mole_safe(r,e,origin): return {"spot":origin,"rear":false}
+	return {}
+
 static func begin(r, e:Dictionary, target:Vector2) -> bool:
 	var kind:=mode(e)
 	if kind.is_empty(): return false
@@ -57,12 +87,21 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 	e.wind=e.windup
 	e.aim_point=target
 	var spot:=_spot(r,e,r.p.x)
+	var rear:=false
+	if kind=="mole":
+		var plan:=_mole_plan(r,e)
+		if plan.is_empty():
+			e.wind=0.0
+			e.cooldown=maxf(e.cooldown,e.recovery)
+			return true
+		spot=plan.spot
+		rear=plan.rear
 	if kind=="ram":
 		var reach:=float(430 if r.stage==0 else 470)*float(MOVE.ram)
 		spot=_spot(r,e,e.x+aim*reach)
 	e.creep_cast={"kind":kind,"phase":"tell","age":0.0,"duration":e.windup,
 		"start":Vector2(e.x,e.y),"spot":spot,"aim":target,"spent":false,
-		"terrain":absf(e.y-r.floor_y_at(e.x))<=.08}
+		"terrain":absf(e.y-r.floor_y_at(e.x))<=.08,"rear":rear}
 	if kind=="toad":
 		var cast:Dictionary=e.creep_cast
 		var origin:Vector2=r.foe_center(e)+Vector2(aim*7.0,-6.0)
@@ -198,7 +237,7 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 		a.start=Vector2(e.x,e.y)
 		e.cooldown=maxf(e.cooldown,e.recovery)
 		return true
-	if kind=="mole" and absf(e.x-spot.x)<=2.0 and absf(e.y-spot.y)<=2.5:
+	if kind=="mole" and absf(e.x-spot.x)<=2.0 and absf(e.y-spot.y)<=2.5 and _mole_safe(r,e,spot):
 		_effect(r,"creep_dust",spot,.46)
 		if _ground_has(r,spot,float(IMPACT_RADII.mole),a.terrain):
 			r.take_hit(e)

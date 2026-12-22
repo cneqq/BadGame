@@ -205,23 +205,87 @@ func ram_normal_scene(view) -> void:
 
 func test_mole() -> void:
 	var r:=fixture("mole",63.0)
+	var original_x:=r.p.x
+	r.face=-1
 	var e:=commit(r,"mole")
 	var patch:Vector2=Move.session(e).spot
-	ck(patch.x==r.p.x and patch.y==r.floor_y_at(patch.x),"mole previews a real ground point")
+	ck(Move.session(e).rear and patch.x==original_x+Move.MOLE_BACK and patch.y==r.floor_y_at(patch.x),"left-facing hero gets a readable warning behind them to the right")
 	ready(r,e)
-	ck(losses(r,24)==1 and absf(e.x-patch.x)<.08,"erupts once at the shown spot")
+	ck(losses(r,24)==1 and absf(e.x-patch.x)<.08,"emerges once at the marked rear position, within existing impact reach")
 	r=fixture("mole",63.0)
+	r.face=1
 	e=commit(r,"mole")
+	patch=Move.session(e).spot
+	ck(Move.session(e).rear and patch.x==original_x-Move.MOLE_BACK,"mirrored facing locks the mirrored rear position")
 	place(r,r.p.x+58.0,Run.FLOOR)
+	r.face=-1
+	for i in range(12): r.advance(STEP,0,false)
+	ck(Move.session(e).spot==patch,"preparation never follows later hero movement or turn")
 	ready(r,e)
-	ck(losses(r,25)==0,"locked mole warning can be dodged")
+	ck(losses(r,25)==0 and absf(e.x-patch.x)<.08,"dodging a locked rear warning avoids the eruption")
 	r=fixture("mole",63.0)
+	r.face=1
+	e=commit(r,"mole")
+	ck(Move.session(e).spot==patch,"same seed, facing and starting positions pick the same point")
+	r=fixture("mole",63.0)
+	r.face=-1
 	e=commit(r,"mole")
 	var barrier:=Rect2(1299.0,345.0,19.0,76.0)
 	r.rocks().append(barrier)
 	r.combat_solids.append(barrier)
 	ready(r,e)
-	ck(losses(r,25)==0 and e.x<barrier.position.x,"burrowing does not tunnel through a solid wall")
+	ck(losses(r,25)==0 and e.x<barrier.position.x,"burrowing does not tunnel through a wall added after the warning")
+
+func test_mole_rear_fallback() -> void:
+	var r:=fixture("mole",63.0)
+	r.face=-1
+	var wall:=Rect2(1343.0,345.0,27.0,76.0)
+	r.rocks().append(wall)
+	r.combat_solids.append(wall)
+	var e:=commit(r,"mole")
+	var warning:=Move.session(e)
+	ck(not warning.rear and warning.spot==r.p,"rear obstructed by a solid wall falls back to the marked reachable point")
+	ready(r,e)
+	ck(losses(r,25)==1 and e.x<wall.position.x,"fallback erupts once, never on the other side of the wall")
+
+	r=fixture("mole",63.0)
+	r.face=-1
+	e=r.foes[0]
+	var deck:=Rect2(1210.0,346.0,130.0,15.0)
+	r.scaffolds().append(deck)
+	r.combat_solids.append(deck)
+	e.y=deck.position.y
+	e.home_y=e.y
+	place(r,r.p.x,deck.position.y)
+	e=commit(r,"mole")
+	warning=Move.session(e)
+	ck(not warning.rear and warning.spot==r.p,"rear over an unsupported edge falls back on the same platform")
+	ready(r,e)
+	ck(losses(r,25)==1 and e.y==deck.position.y and not e.falling,"fall back stays above the ground under the deck")
+
+	r=fixture("mole",63.0)
+	e=r.foes[0]
+	r.face=1
+	e.x=88.0
+	e.home=e.x
+	place(r,21.0,Run.FLOOR)
+	e=commit(r,"mole")
+	warning=Move.session(e)
+	ck(not warning.rear and Vector2(warning.spot).x>=19.0,"map edge can't produce an off-screen rear eruption")
+
+	r=fixture("mole",63.0)
+	e=r.foes[0]
+	var isolated:=Rect2(1279.0,315.0,22.0,106.0)
+	r.rocks().append(isolated)
+	r.combat_solids.append(isolated)
+	r.face=-1
+	# Existing aggro won't choose this obstructed cast; directly validate the
+	# planner's last-resort behavior if geometry changed on that same frame.
+	Move.begin(r,e,r.p-Vector2(0,30))
+	warning=Move.session(e)
+	ck(not warning.get("rear",true) and Vector2(warning.get("spot",Vector2.ZERO))==Vector2(e.x,e.y),"when both target paths are blocked, stay on the original footing")
+	ready(r,e)
+	ck(losses(r,25)==0 and e.x<isolated.position.x,"last-resort eruption cannot harm an actor through a wall")
 
 func test_bird() -> void:
 	var r:=fixture("bird",184.0)
@@ -429,12 +493,18 @@ func cave(view) -> void:
 	view.cam=250.0
 	view._physics_process(STEP)
 	var tell:=Move.session(found)
-	ck(tell.get("kind")=="mole" and is_equal_approx(Vector2(tell.get("spot",Vector2.ZERO)).y,r.floor_y_at(551.0)),"mole marker follows the live mined slope and terrace")
+	var patch:Vector2=tell.get("spot",Vector2.ZERO)
+	ck(tell.get("kind")=="mole" and tell.get("rear",false) and absf(patch.x-551.0)==Move.MOLE_BACK and is_equal_approx(patch.y,r.floor_y_at(patch.x)),"rear marker follows the live mined slope and terrace")
+	var before_tell:=draws
 	view.queue_redraw()
 	await process_frame
 	await process_frame
+	ck(draws>before_tell,"actual dark-cave preview drawn")
 	var prev:=draws
+	input(view,right,true,1)
 	for i in range(26): view._physics_process(STEP)
+	input(view,right,false,1)
+	ck(Move.session(found).get("spot",Vector2.ZERO)==patch and view.model.p.distance_to(patch)>52.0,"real move input dodges the same locked mound")
 	tap(view,view.layout.rect_for("jump"))
 	view.queue_redraw()
 	await process_frame
@@ -460,6 +530,7 @@ func exercise() -> void:
 	test_ram()
 	test_ram_retry()
 	test_mole()
+	test_mole_rear_fallback()
 	test_bird()
 	test_toad()
 	test_toad_surfaces()
