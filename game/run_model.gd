@@ -72,6 +72,7 @@ func butcher_cleave_damage(rank:int) -> float: return (145.0+38.0*rank_steps(ran
 
 var world = World.new()
 var shop = Shop.new()
+var loot = World.LootProps.new()
 var state := "menu"
 var stage := 0
 var pending_stage := -1
@@ -331,6 +332,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	butcher.reset()
 	visual_basic_variant = -1
 	shop = Shop.new()
+	loot.reset()
 	stage = 0
 	mine_boss_defeated = false
 	boss_defeated = false
@@ -401,6 +403,7 @@ func enter_stage() -> void:
 	night_hook_latched=false
 	night_stun_left=0.0
 	arrows.clear()
+	loot.enter(stage,world.loot_props(stage))
 	combat_solids = rocks() + scaffolds()
 	route_edges = build_foe_routes()
 	for spawn in world.enemies(stage):
@@ -526,9 +529,9 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	e.hp = maxf(0.0, e.hp-dealt)
 	# Only harm() represents a hit by the player. A removed/despawned creep is not a kill heal.
 	if e.hp <= 0.0:
-		e.slain_by_hero=true
+		e.slain_by_hero=shot_kind!="loot_blast"
 		e.slain_by_kind=shot_kind
-		if shot_kind!="passive_mark_burst" and not e.get("elite_add",false) and passives.has("mark_burst") and float(e.get("marked",0.0))>0.0:
+		if shot_kind not in ["passive_mark_burst","loot_blast"] and not e.get("elite_add",false) and passives.has("mark_burst") and float(e.get("marked",0.0))>0.0:
 			e.pending_mark_burst=true
 	if shot_kind!="passive_bleed":
 		e.flash = 0.17
@@ -637,6 +640,7 @@ func attack() -> void:
 			if swing_bonus==0.0: swing_bonus=passives.hunter_swing_multiplier()
 			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0)*swing_bonus)
 			passives.refresh_bleed(e,elapsed)
+	loot.melee(self,aim,face,25.0,108.0,76.0)
 
 func shoot(damage: float, root_seconds: float, spread: float, shot_kind:String="attack") -> void:
 	var start := p-Vector2(0,39)
@@ -753,7 +757,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				if t <= hit_progress and target.distance_to(around) <= 25.0*float(e.get("body_scale",1.0)) and clear_line(start,target):
 					hit_progress = t
 					hit_index = enemy_index
-			if hit_index >= 0:
+			if loot.arrow(self,start,point,hit_progress+(.000001 if hit_index<0 and travel>=1.0 else 0.0)):
+				delete=true
+			elif hit_index >= 0:
 				var hit_foe := foes[hit_index]
 				var shot_kind := str(a.get("shot_kind","attack"))
 				var dmg: float = a.damage
@@ -790,6 +796,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 							e.mark_bonus = maxf(e.mark_bonus,m.boost)
 							effects.append({"pos":foe_center(e),"kind":"blood_apply","life":0.40,"amount":0})
 			else: marks.remove_at(i)
+	loot.tick(self,dt)
 	passives.tick_bleeds(self)
 	passives.flush_death_bursts(self)
 	for i in range(foes.size()-1,-1,-1):

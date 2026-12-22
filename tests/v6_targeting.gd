@@ -11,6 +11,7 @@ func tick(r,n:int)->void:
 
 func plain_fixture(r,seed_value:int=44)->void:
 	r.start(1,seed_value)
+	r.loot.objects.clear() # This fixture compares foe visibility, not breakable interception.
 	for x in range(160,floori(r.width()-350),9):
 		var origin:=Vector2(x,Run.FLOOR-39)
 		if r.clear_line(origin-Vector2(122,0),origin+Vector2(285,0)) and r.clear_line(origin,origin+Vector2(-115,-130)):
@@ -64,6 +65,7 @@ func _initialize():
 	check(r.frost_target(r.p-Vector2(0,39)).combat_id==rear.combat_id,"Equal-distance tie prefers left when facing left")
 
 	r.start(1,64)
+	r.loot.objects.clear() # Leave the generated rock as the only intervening geometry.
 	var stone: Rect2=r.rocks()[0]
 	r.p=Vector2(stone.end.x+52,Run.FLOOR)
 	var near_dark=foe(r,0,Vector2(-stone.size.x-90.0,0))

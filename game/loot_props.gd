@@ -1,0 +1,179 @@
+extends RefCounted
+## Optional run-local scenery. None of these become a standing surface or gate.
+const CHEST := "chest"
+const CRATE := "crate"
+const BARREL := "barrel"
+const SIZES := {CHEST:Vector2(45,34), CRATE:Vector2(37,39), BARREL:Vector2(37,46)}
+const OPEN_REACH := 65.0
+const OPEN_HEIGHT := 38.0
+const FUSE := .85
+const BLAST := 92.0
+const BLAST_FOE := 110.0
+const BLAST_HERO := 40.0
+const GEOMETRY_REACH := 112.0
+
+var per_stage: Dictionary = {}
+var objects: Array[Dictionary] = []
+
+static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
+	var random := RandomNumberGenerator.new()
+	# Do not perturb room order, enemy generation or combat randomness.
+	random.seed=hash([world.run_seed,stage,"loot-props-v1"])
+	var result: Array[Dictionary]=[]
+	if stage==3:
+		var pier: Rect2=world.NightRoute.PIERS[1]
+		_add(result,CHEST,pier.get_center().x,pier.position.y,random.randi_range(13,17),2)
+	var sites: Array[float]=[]
+	for room in s.chunks:
+		if stage==3 and room.id in ["ruined_aqueduct","abandoned_camp"]: continue
+		for offset in range(40,710,24): sites.append(float(room.origin)+offset)
+	if stage==0: sites.append_array([448.0,648.0,784.0,1008.0])
+	if stage==3:
+		# The draw-only props are not in World.props(); use verified clear lanes
+		# around the authored room interiors, then the third seeded room.
+		sites.append_array([1049.0,1065.0,1810.0,1870.0])
+	# Private deterministic Fisher–Yates. Array.shuffle would consume global RNG.
+	for i in range(sites.size()-1,0,-1):
+		var j:=random.randi_range(0,i)
+		var x:=sites[i]; sites[i]=sites[j]; sites[j]=x
+	var safety_end: float=float(s.gate_x)-175.0
+	if stage>0:
+		for e: Array in s.enemies:
+			if int(e[0]) in [world.CAVE_BOSS_SPECIES,world.ICE_BOSS_SPECIES,world.NIGHT_BOSS_SPECIES]:
+				safety_end=minf(safety_end,float(e[1])-(510.0 if stage==3 else 380.0))
+	var kinds: Array=[CRATE,BARREL] if stage==3 else [CHEST,CRATE,BARREL]
+	var tier:=1 if stage==2 else 0
+	for kind in kinds:
+		for x: float in sites:
+			if x<368.0 or x>safety_end: continue
+			var y: float=world.floor_y_at(stage,x)
+			if not _clear(world,stage,s,result,kind,x,y): continue
+			var reward := 0 if kind==BARREL else (random.randi_range(7+3*tier,11+3*tier) if kind==CHEST else random.randi_range(2,4))
+			_add(result,kind,x,y,reward,tier if kind==CHEST else 0)
+			break
+	return result
+
+static func _add(into: Array[Dictionary],kind: String,x: float,y: float,gold: int,tier: int) -> void:
+	into.append({"id":into.size(),"kind":kind,"foot":Vector2(x,y),"gold":gold,"tier":tier,"state":"ready","fuse":0.0})
+
+static func _clear(world,stage:int,s:Dictionary,result:Array[Dictionary],kind:String,x:float,y:float) -> bool:
+	var size:Vector2=SIZES[kind]
+	var half:=size.x*.5
+	# A wide level patch keeps the apparent feet flush against the visible ground.
+	for dx in [-half,half]:
+		if absf(float(world.floor_y_at(stage,x+dx))-y)>2.0: return false
+	var bounds:=Rect2(x-half-12,y-size.y-8,size.x+24,size.y+6)
+	for rect: Rect2 in s.rocks+s.scaffolds+s.ladders:
+		if bounds.intersects(rect): return false
+	for enemy: Array in s.enemies:
+		if absf(x-float(enemy[1]))<half+55.0 and absf(y-float(enemy[2]))<67.0: return false
+	for prop: Dictionary in s.props:
+		if bounds.intersects(Rect2(prop.x-prop.w*.5,prop.y-prop.h,prop.w,prop.h)): return false
+	for other in result:
+		if absf(x-float(other.foot.x))<GEOMETRY_REACH: return false
+	return true
+
+func reset() -> void:
+	per_stage.clear()
+	objects=[]
+
+func enter(stage:int,spec: Array[Dictionary]) -> void:
+	if not per_stage.has(stage): per_stage[stage]=spec.duplicate(true)
+	objects=per_stage[stage]
+
+static func middle(obj:Dictionary) -> Vector2:
+	return obj.foot-Vector2(0,float(SIZES[obj.kind].y)*.55)
+
+func nearby_chest(r) -> Dictionary:
+	if r.state!="combat" or r.night_controls_locked(): return {}
+	var chosen: Dictionary={}
+	var nearest:=INF
+	for obj in objects:
+		if obj.kind!=CHEST or obj.state!="ready": continue
+		var delta:Vector2=obj.foot-r.p
+		var sq:=delta.length_squared()
+		if absf(delta.x)>OPEN_REACH or absf(delta.y)>OPEN_HEIGHT or sq>=nearest: continue
+		if not r.clear_line(r.p-Vector2(0,30),middle(obj)): continue
+		nearest=sq; chosen=obj
+	return chosen
+
+func open_nearby(r) -> bool:
+	var obj:=nearby_chest(r)
+	if obj.is_empty(): return false
+	obj.state="open"
+	_pay(r,obj)
+	return true
+
+func _pay(r,obj:Dictionary) -> void:
+	var before: int=r.shop.gold
+	r.shop.add_gold(obj.gold)
+	var got: int=r.shop.gold-before
+	if got<=0: return
+	r.effects.append({"pos":middle(obj)-Vector2(0,20),"kind":"loot_gold","life":.76,"amount":got})
+	r.audio_cue.emit("coin")
+
+func _hit(r,obj:Dictionary) -> void:
+	if obj.kind==BARREL:
+		obj.state="live"
+		obj.fuse=FUSE
+	else:
+		obj.state="spent"
+		r.effects.append({"pos":middle(obj),"kind":"loot_wood","life":.35,"amount":0})
+		_pay(r,obj)
+
+func melee(r,origin:Vector2,facing:int,behind:float,reach:float,height:float) -> void:
+	for obj in objects:
+		if obj.state!="ready" or obj.kind==CHEST: continue
+		var center:=middle(obj)
+		var delta:=center-origin
+		var forward:=delta.x*facing
+		if forward>=-behind and forward<=reach and absf(delta.y)<=height and r.clear_line(origin,center): _hit(r,obj)
+
+func arrow(r,a:Vector2,b:Vector2,limit:float) -> bool:
+	var selected: Dictionary={}
+	var first:=limit
+	var run:=b-a
+	for obj in objects:
+		if obj.state!="ready" or obj.kind==CHEST: continue
+		var size:Vector2=SIZES[obj.kind]
+		var foot:Vector2=obj.foot
+		var rect:=Rect2(foot-Vector2(size.x*.5,size.y),size).grow(2.0)
+		var t:=_segment_rect(a,run,rect)
+		if t>=first or not r.clear_line(a,a+run*t): continue
+		selected=obj; first=t
+	if selected.is_empty(): return false
+	_hit(r,selected)
+	return true
+
+static func _segment_rect(start:Vector2,delta:Vector2,rect:Rect2) -> float:
+	var near:=0.0
+	var far:=1.0
+	for i in range(2):
+		if absf(delta[i])<.00001:
+			if start[i]<rect.position[i] or start[i]>rect.end[i]: return INF
+			continue
+		var t:=(rect.position[i]-start[i])/delta[i]
+		var u:=(rect.end[i]-start[i])/delta[i]
+		near=maxf(near,minf(t,u));far=minf(far,maxf(t,u))
+		if near>far: return INF
+	return near
+
+func tick(r,dt:float) -> void:
+	for obj in objects:
+		if obj.state!="live": continue
+		obj.fuse=maxf(0.0,float(obj.fuse)-dt)
+		if obj.fuse>.000001: continue
+		obj.state="spent"
+		var center:=middle(obj)
+		r.effects.append({"pos":center,"kind":"loot_blast","life":.42,"amount":0})
+		r.audio_cue.emit("night_slam")
+		for e: Dictionary in r.foes:
+			if e.hp<=0 or e.get("is_boss",false): continue
+			var p: Vector2=r.foe_center(e)
+			if p.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,p): r.harm(e,BLAST_FOE,false,"loot_blast")
+		var hero: Vector2=r.p-Vector2(0,30)
+		if r.immunity<=0.0 and hero.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,hero):
+			r.hp=maxf(0.0,r.hp-BLAST_HERO)
+			r.immunity=.34
+			r.effects.append({"pos":r.p-Vector2(0,83),"kind":"hurt","life":.46,"amount":int(BLAST_HERO)})
+			r.audio_cue.emit("hurt")

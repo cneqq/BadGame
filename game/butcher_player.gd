@@ -80,6 +80,7 @@ func strike(r) -> void:
 		if absf(center.y-origin.y)>(70.0 if special else 57.0) or not r.clear_line(origin,center): continue
 		var damage:float=r.butcher_cleave_damage(power_rank) if special else r.rng.randf_range(r.stats().damage_min,r.stats().damage_max)
 		r.harm(e,damage+bonus,true,"butcher_cleave" if special else "")
+	r.loot.melee(r,origin,direction,9.0,127.0 if special else 88.0,70.0 if special else 57.0)
 
 func holding(e:Dictionary) -> bool:
 	return chain.get("phase","")=="reel" and chain.get("target_id",-1)==e.combat_id

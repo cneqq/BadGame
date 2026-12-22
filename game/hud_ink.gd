@@ -88,7 +88,7 @@ static func vitals(v) -> void:
 		var r:=Rect2(Vector2(428,y)+center,Vector2(104,24))
 		panel(v,r)
 		v.middle(r,"Оглушение",13,GOLD)
-	elif not m.near_gate() and (v.use_note_time>0.0 or m.mana_flash>0.0):
+	elif not m.near_gate() and m.loot.nearby_chest(m).is_empty() and (v.use_note_time>0.0 or m.mana_flash>0.0):
 		v.middle(Rect2(Vector2(328,y)+center,Vector2(300,24)),v.use_note if v.use_note_time>0 else "Не хватает маны",16,GOLD if v.use_note_time>0 else CYAN)
 
 static func fixed_controls(v) -> void:
@@ -138,6 +138,11 @@ static func fixed_controls(v) -> void:
 		v.middle(r,"Войти в портал  ›" if opened else ("Сначала победите "+target if m.gate_flash>0 else "Портал закрыт"),18,GOLD if opened else CREAM)
 		if opened and not m.foes.is_empty():
 			v.middle(Rect2(r.position+Vector2(0,43),Vector2(r.size.x,21)),"Можно оставить врагов: %d" % m.foes.size(),13,CREAM)
+
+	elif not m.loot.nearby_chest(m).is_empty():
+		var r:Rect2=v.hud_action_rect("loot")
+		panel(v,r)
+		v.middle(r,"Открыть сундук  ›",18,GOLD)
 
 static func corners(r:Rect2) -> PackedVector2Array:
 	var x:=r.position.x

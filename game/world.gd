@@ -3,6 +3,7 @@ extends RefCounted
 const Forest := preload("res://game/forest_slice.gd")
 const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
+const LootProps := preload("res://game/loot_props.gd")
 const NightRoute := preload("res://game/night_route.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
@@ -110,6 +111,8 @@ func generate(seed_value: int) -> void:
 			2: _stages.append(_make_ice_stage(rng))
 			3: _stages.append(_make_night_stage(rng))
 			_: _stages.append(_make_stage(stage,rng))
+		var s:=_stages[stage]
+		s.loot=LootProps.plan(self,stage,s)
 
 func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	var s := _empty_stage()
@@ -384,6 +387,7 @@ func rocks(stage: int) -> Array: return _stages[stage].rocks
 func scaffolds(stage: int) -> Array: return _stages[stage].scaffolds
 func ladders(stage: int) -> Array: return _stages[stage].ladders
 func enemies(stage: int) -> Array: return _stages[stage].enemies
+func loot_props(stage:int) -> Array[Dictionary]: return _stages[stage].loot
 func props(stage: int) -> Array: return _stages[stage].props
 func chunks(stage: int) -> Array: return _stages[stage].chunks
 func lights(stage: int) -> Array[Dictionary]: return _stages[stage].lights

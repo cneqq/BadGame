@@ -8,6 +8,7 @@ const IceInk = preload("res://game/ice_slice_ink.gd")
 const REGION_INK := [ForestInk,CaveInk,IceInk]
 const CreepInk = preload("res://game/creep_ink.gd")
 const EliteInk = preload("res://game/elite_ink.gd")
+const LootInk := preload("res://game/loot_ink.gd")
 const NightInk := preload("res://game/night_route_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
@@ -67,7 +68,7 @@ const CONTROLS := {
 	"jump":Rect2(583,450,81,69),"fury":Rect2(673,450,78,69),
 	"mark":Rect2(760,450,78,69),"attack":Rect2(847,440,92,81),
 	}
-const HUD_ACTIONS := {"pause":Rect2(888,14,54,44),"gate":GATE}
+const HUD_ACTIONS := {"pause":Rect2(888,14,54,44),"gate":GATE,"loot":GATE}
 var home_art = HomeArt.new()
 var gutter = Gutter.new()
 var layout = Layout.new()
@@ -290,7 +291,9 @@ func _input(event: InputEvent) -> void:
 				if model.near_gate() and not model.near_ladder(): try_gate()
 				else: model.jump_or_climb()
 			KEY_DOWN, KEY_S: model.drop_one_level()
-			KEY_F: try_gate()
+			KEY_F:
+				if model.near_gate(): try_gate()
+				else: model.loot.open_nearby(model)
 			KEY_Q, KEY_L: model.ability(0)
 			KEY_E, KEY_K: model.ability(1)
 			KEY_J: model.attack()
@@ -538,6 +541,7 @@ func back() -> void:
 func at(point: Vector2) -> String:
 	for name in HUD_ACTIONS:
 		if name == "gate" and not model.near_gate(): continue
+		if name == "loot" and (model.near_gate() or model.loot.nearby_chest(model).is_empty()): continue
 		if hud_action_rect(name).has_point(point): return name
 	for i in range(Shop.CONSUMABLE_SLOTS):
 		if slot_rect(i).has_point(point): return "slot_%d" % i
@@ -614,7 +618,7 @@ func hud_control_rect(key:String) -> Rect2:
 
 func hud_action_rect(key:String) -> Rect2:
 	var r:Rect2=HUD_ACTIONS[key]
-	r.position+=(hud_left_offset()+hud_right_offset())*.5 if key=="gate" else hud_right_offset()
+	r.position+=(hud_left_offset()+hud_right_offset())*.5 if key in ["gate","loot"] else hud_right_offset()
 	return r
 
 func slot_rect(i: int) -> Rect2: return Rect2(Vector2(18+50*i,75)+hud_left_offset(),Vector2(45,44))
@@ -775,6 +779,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		"mark": model.ability(1)
 		"pause": open_overlay("pause")
 		"gate": try_gate()
+		"loot": model.loot.open_nearby(model)
 
 func txt(pos: Vector2,s: String,size: int,color: Color=LIGHT) -> void:
 	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
@@ -1406,6 +1411,7 @@ func draw_world() -> void:
 		elif tex.has(deck):
 			for i in range(sections): draw_texture_rect(tex[deck],Rect2(rr.position+Vector2(stepx*i,0),Vector2(stepx,24.0 if deck=="ice_scaffold" else (16.0 if deck=="scaffold_deck" else 62.0))),false)
 		else: panel(rr,Color("#805c3d"),Color("#cba776"))
+	LootInk.objects(self)
 	if model.stage<Run.World.NAMES.size()-1: draw_gate(floor_y)
 	var world_lights: Array = model.world.lights(model.stage) if model.world.has_method("lights") else []
 	draw_set_transform(Vector2.ZERO)
@@ -1537,7 +1543,7 @@ func draw_world() -> void:
 		actor_transform(Vector2.ZERO)
 	for fx in model.effects:
 		var origin: Vector2 = fx.pos-Vector2(cam,0)
-		if CreepCombatInk.effect(self,fx,origin): continue
+		if CreepCombatInk.effect(self,fx,origin) or LootInk.effect(self,fx,origin): continue
 		if fx.kind=="mark_burst":
 			# Thin, brief ring distinguishes the passive from a second manual Mark.
 			var progress := 1.0-clampf(float(fx.life)/.38,0.,1.)
@@ -1560,11 +1566,12 @@ func draw_world() -> void:
 				FX.volley_hit(self,origin,fx.get("shot_dir",Vector2.RIGHT),1.-FX.timer_part(fx.life,.46))
 			else:
 				impact_sparks(origin,fx.life,FX.MARK_CORE if boosted else Color("#ffe6b2"))
-		var positive: bool = fx.kind in ["xp","heal","mana"]
+		var positive: bool = fx.kind in ["xp","heal","mana","loot_gold"]
 		var fade := clampf(float(fx.life)*3,0.0,1.0)
 		var c := FX.MARK_CORE if boosted else LIGHT
 		var label := str(fx.amount)
 		match fx.kind:
+			"loot_gold": c = GOLD; label = "+%d" % fx.amount
 			"xp": c = GOLD; label = "+%d XP" % fx.amount
 			"heal": c = Color("#98e59c"); label = "+%d HP" % fx.amount
 			"mana": c = BLUE; label = "+%d MP" % fx.amount
