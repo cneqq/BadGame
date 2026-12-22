@@ -109,7 +109,8 @@ func go()->void:
 	check(saw_out and saw_reel and saw_back,"Normal game releases, reels, restores held hook frame13")
 	var run_frames:Dictionary={}
 	for _i in range(120):
-		a.held[8]="right"
+		# Run away from the reeled-in target; it physically blocks forward movement.
+		a.held[8]="left"
 		a._physics_process(STEP)
 		var pose:Vector2i=a.painted_player_pose()
 		if pose.x==Ink.RUN: run_frames[pose.y]=true

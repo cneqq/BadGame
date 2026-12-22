@@ -154,6 +154,8 @@ func combat_clearance(view) -> void:
 	e.rooted=0.0
 	e.speed=240.0
 	e.falling=false
+	# This checks terrain traversal, not phasing through a stationary hero.
+	run.p=Vector2(130,run.floor_y_at(130.0))
 	for goal in [1113.0,430.0]:
 		for i in range(195):
 			run.foe_walk(e,goal,STEP)

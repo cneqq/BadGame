@@ -2,6 +2,7 @@ extends RefCounted
 
 signal audio_cue(id: String)
 
+const CreepContact := preload("res://game/creep_contact.gd")
 const CreepActions := preload("res://game/creep_behaviors.gd")
 const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
@@ -60,6 +61,7 @@ const PLAYER_SPEEDS := [260.0,228.0,205.0]
 const PLAYER_HALF := 19.0
 const PLAYER_HEIGHT := 55.0
 
+var creep_contact := CreepContact.new()
 var butcher = Butcher.new()
 var passives = Passives.new()
 var butcher_chain: Dictionary:
@@ -368,6 +370,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	creep_contact.reset()
 	butcher.reset()
 	if stage==1: mine_boss_defeated=false
 	pending_stage = -1
@@ -909,6 +912,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 				p.x = r.position.x-PLAYER_HALF
 			elif old_x-PLAYER_HALF >= r.end.x-0.05 and p.x-PLAYER_HALF < r.end.x:
 				p.x = r.end.x+PLAYER_HALF
+	p.x = creep_contact.hero_x(self,old_x,p.x,dt)
 	var local_floor := floor_y_at(p.x)
 	# Continuous terrain does not turn a short walk downhill into a fall,
 	# and a leap (or walking off a raised deck) still follows gravity.
@@ -1002,11 +1006,14 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 			next = r.position.x-left_right_gap
 		elif old-left_right_gap >= r.end.x-0.06 and next-left_right_gap < r.end.x:
 			next = r.end.x+left_right_gap
+	# A hero is not a rock: don't start a rock-hop or cancel a cast on body contact.
+	var terrain_blocked:=absf(next-old)+0.04 < absf(dx)*0.82
+	next=creep_contact.foe_x(self,e,old,next)
 	if not e.falling and absf(e.y-floor_y_at(old))<=.08:
 		e.y = floor_y_at(next)
 	e.x = next
 	e.motion_vx = (next-old)/maxf(dt,0.001)
-	return absf(next-old)+0.04 < absf(dx)*0.82
+	return terrain_blocked
 
 func foe_walk(e: Dictionary, dest: float, dt: float, speed_factor: float=1.0, rock_hop: bool=true) -> void:
 	var dist: float = dest-e.x
