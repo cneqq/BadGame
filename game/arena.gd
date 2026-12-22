@@ -8,6 +8,7 @@ const IceInk = preload("res://game/ice_slice_ink.gd")
 const REGION_INK := [ForestInk,CaveInk,IceInk]
 const CreepInk = preload("res://game/creep_ink.gd")
 const EliteInk = preload("res://game/elite_ink.gd")
+const OptionalRoutesInk := preload("res://game/optional_routes_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
 const NightInk := preload("res://game/night_route_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
@@ -1381,9 +1382,10 @@ func draw_props() -> void:
 		var id: String = prop.sprite
 		if id == "prop_timber_support" and wood.has(id): w *= WoodInk.POST_WIDTH_SCALE
 		if x+w*0.5 < -4 or x-w*0.5 > 964: continue
+		var r := Rect2(x-w/2.0,prop.y-h,w,h)
+		if OptionalRoutesInk.draw(self,id,r): continue
 		var art := wood.get(WoodInk.prop_key(model.stage,id),tex.get(id)) as Texture2D
 		if not art: continue
-		var r := Rect2(x-w/2.0,prop.y-h,w,h)
 		if id in PropContact.DRESSING:
 			r = prop_contact.seat(r,id,Vector2(prop.x,prop.y),model.stage,Run.FLOOR,decks,rocks)
 		if id == "prop_lantern":

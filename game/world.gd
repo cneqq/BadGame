@@ -3,6 +3,7 @@ extends RefCounted
 const Forest := preload("res://game/forest_slice.gd")
 const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
+const OptionalRoutes := preload("res://game/optional_routes.gd")
 const LootProps := preload("res://game/loot_props.gd")
 const NightRoute := preload("res://game/night_route.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
@@ -83,6 +84,8 @@ const PROP_SIZE := {"night_ruin":Vector2(88,124),"ruin":Vector2(128,112), "tower
 	"camp":Vector2(128,92), "crystal":Vector2(80,64), "cave_arch":Vector2(144,120),
 	"crates":Vector2(64,48), "lantern":Vector2(32,48), "rope":Vector2(24,64),
 	"ice_crystal":Vector2(88,76), "ice_arch":Vector2(232,180), "ice_formation":Vector2(112,164),
+	"route_oak":Vector2(186,158), "route_sign":Vector2(68,80),
+	"route_lift":Vector2(132,127), "route_ore":Vector2(73,60),
 	"campfire":Vector2(52,38), "timber_support":Vector2(30,80), "ice_support":Vector2(30,80)}
 # Older stages retain their original encounter distributions.
 const SPECIES := [[0,1,2,3,4,2,1,0,3], [2,0,1,3,2,4,1,4,0], [1,2,0,4,2,3,1,4], [3,0,1,3,4,2]]
@@ -124,8 +127,9 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	_add_prop(s,"campfire" if stage == 0 else "lantern",217,FLOOR)
 	s.enemies.append([SPECIES[stage][0],370.0,FLOOR,0.0,0.0])
 	if stage==0: Forest.add_layout(s)
+	var variant:=OptionalRoutes.slot(run_seed,stage)
 	for k in range(4):
-		var room: Dictionary = catalog[order[k]]
+		var room: Dictionary = OptionalRoutes.ROOMS[stage] if k==variant else catalog[order[k]]
 		var mirror := rng.randi_range(0,1) != 0
 		_emit(s,room,x,mirror,stage)
 		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
