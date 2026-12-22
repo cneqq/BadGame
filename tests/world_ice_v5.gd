@@ -42,7 +42,7 @@ func snapshot() -> String:
 	return var_to_str([world.width(ICE),world.gate_x(ICE),world.rocks(ICE),world.scaffolds(ICE),world.ladders(ICE),world.enemies(ICE),world.props(ICE)])
 
 func support(x: float, y: float) -> int:
-	if is_equal_approx(y,F):
+	if is_equal_approx(y,world.floor_y_at(ICE,x)):
 		for rock in world.rocks(ICE):
 			if x+PLAYER_RADIUS > rock.position.x and x-PLAYER_RADIUS < rock.end.x: return -1
 		return 0
@@ -106,4 +106,4 @@ func validate_ice() -> void:
 		if at > 0:
 			check(support(e[3],e[2]) == at and support(e[4],e[2]) == at,"patrol outside platform")
 	for p in world.props(ICE):
-		check(p.w*0.5 <= p.x and p.x+p.w*0.5 <= width and p.h <= p.y and p.y <= F,"art outside bounds")
+		check(p.w*0.5 <= p.x and p.x+p.w*0.5 <= width and p.h <= p.y and p.y <= world.floor_y_at(ICE,p.x)+.001,"art outside bounds")

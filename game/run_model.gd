@@ -899,7 +899,7 @@ func segment_limit(a: Vector2, b: Vector2) -> float:
 				break
 		if not impossible and hit_end >= 0.0 and hit_start < near:
 			near = hit_start
-	if stage==0: near=minf(near,World.Forest.segment_limit(a,b))
+	near=minf(near,world.terrain_segment_limit(stage,a,b))
 	return near
 
 func clear_line(a: Vector2,b: Vector2) -> bool:

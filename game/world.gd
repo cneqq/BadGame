@@ -1,6 +1,9 @@
 extends RefCounted
 
 const Forest := preload("res://game/forest_slice.gd")
+const Cave := preload("res://game/cave_slice.gd")
+const Ice := preload("res://game/ice_slice.gd")
+const REGION_LAYOUTS := [Forest,Cave,Ice]
 const FLOOR := Forest.FLOOR
 const NAMES := ["Равнина", "Пещера", "Ледяная пещера", "Ночная равнина"]
 const MODULE_WIDTH := 660.0
@@ -106,7 +109,7 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	var s := _empty_stage()
 	var catalog: Array = PLAINS if stage == 0 else CAVES
 	var order := _room_order(catalog.size(),rng)
-	var x := Forest.ROOMS_FROM if stage==0 else 475.0
+	var x := Forest.ROOMS_FROM if stage==0 else Cave.ROOMS_FROM
 	# Quiet arrival. The first neutral remains on the ground, outside aggro range.
 	_add_prop(s,"camp" if stage == 0 else "cave_arch",113,FLOOR)
 	_add_prop(s,"campfire" if stage == 0 else "lantern",217,FLOOR)
@@ -126,6 +129,7 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 		_add_prop(s,"crystal",x-151.0,FLOOR)
 	_add_prop(s,"lantern",s.gate_x-73.0,FLOOR)
 	_add_prop(s,"lantern",s.gate_x+73.0,FLOOR)
+	if stage==1: Cave.add_layout(s)
 	return s
 
 func _empty_stage() -> Dictionary:
@@ -149,7 +153,7 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 	_add_prop(s,"ice_arch",144,FLOOR)
 	_add_prop(s,"lantern",95,FLOOR)
 	_add_prop(s,"ice_crystal",323,FLOOR-38.0)
-	var x := 435.0
+	var x := Ice.ROOMS_FROM
 	for k in _room_order(ICE_ROOMS.size(),rng):
 		var mirrored := rng.randi_range(0,1) != 0
 		_emit(s,ICE_ROOMS[k],x,mirrored,2)
@@ -164,6 +168,8 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 	_add_prop(s,"ice_crystal",boss_x+198.0,FLOOR)
 	s.gate_x = x+760.0 # Quiet gate beyond the boss clearing.
 	s.width = s.gate_x+120.0
+	Ice.add_layout(s)
+	_add_prop(s,"lantern",Ice.PILOT_LANTERN.x,Ice.PILOT_LANTERN.y)
 	return s
 
 # Three ruined camps then a long, flat moonlit stretch. Avoid elevated combat
@@ -309,7 +315,16 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 		"campfire": _add_light(s,x,y-18.0,173.0,Color("#ffb066"))
 		"ice_crystal": _add_light(s,x+4.0,y-42.0,132.0,Color("#80d9ff"))
 
-func floor_y_at(stage: int,x: float) -> float: return Forest.height(x) if stage==0 else FLOOR
+static func region_layout(stage: int) -> GDScript:
+	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
+
+func floor_y_at(stage: int,x: float) -> float:
+	var region:=region_layout(stage)
+	return region.height(x) if region else FLOOR
+
+func terrain_segment_limit(stage: int, a: Vector2, b: Vector2) -> float:
+	var region:=region_layout(stage)
+	return region.segment_limit(a,b) if region else 1.0
 func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
 func rocks(stage: int) -> Array: return _stages[stage].rocks

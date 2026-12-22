@@ -41,7 +41,7 @@ func supports(stage: int) -> void:
 			if p.x >= d.position.x+17.0 and p.x <= d.end.x-17.0 and is_equal_approx(p.y-p.h,d.position.y+7.0):
 				meets_deck = true
 				by_deck[d] += 1
-		var grounded: bool = is_equal_approx(p.y,F)
+		var grounded: bool = is_equal_approx(p.y,world.floor_y_at(stage,p.x))
 		for s in world.rocks(stage)+decks:
 			if is_equal_approx(s.position.y,p.y) and p.x >= s.position.x+12.0 and p.x <= s.end.x-12.0:
 				grounded = true
@@ -60,7 +60,8 @@ func supports(stage: int) -> void:
 				var brace: Rect2=route.support_rect(x)
 				check(x>d.position.x and x<d.end.x and is_equal_approx(brace.position.y,d.position.y+7.0)
 					and is_equal_approx(brace.end.y,world.floor_y_at(stage,x)+1.0),"ravine brace not seated on the slope")
-		else:
+		elif not (stage in [1,2] and World.region_layout(stage).is_deck(d)):
+			# The two new pilots validate their authored footings in region-specific tests.
 			check(by_deck[d] >= 2,"insufficient posts under deck "+str(d))
 
 func lights(stage: int) -> void:
@@ -76,6 +77,6 @@ func lights(stage: int) -> void:
 	check(expected.size() == lit.size() and lit.size() >= 4,"missing or duplicate light")
 	for item in lit:
 		check(item.x is float and item.y is float and item.radius is float and item.color is Color,"wrong light schema")
-		check(expected.has(Vector2(item.x,item.y)) and item.x > 0 and item.x < world.width(stage) and item.y > 0 and item.y < F,"light not attached to visible emitter")
+		check(expected.has(Vector2(item.x,item.y)) and item.x > 0 and item.x < world.width(stage) and item.y > 0 and item.y < world.floor_y_at(stage,item.x),"light not attached to visible emitter")
 		check(item.radius >= 90.0 and item.radius <= 190.0,"unexpected light radius")
 		count_sources += 1

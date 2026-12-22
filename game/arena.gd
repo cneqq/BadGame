@@ -2,6 +2,9 @@ extends Node2D
 
 const WorldInk = preload("res://game/world_ink.gd")
 const ForestInk = preload("res://game/forest_slice_ink.gd")
+const CaveInk = preload("res://game/cave_slice_ink.gd")
+const IceInk = preload("res://game/ice_slice_ink.gd")
+const REGION_INK := [ForestInk,CaveInk,IceInk]
 const CreepInk = preload("res://game/creep_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
@@ -1286,20 +1289,22 @@ func draw_world() -> void:
 		draw_rect(Rect2(0,0,960,540),Color("#384f5c"))
 		draw_rect(Rect2(0,311,960,100),Color("#586551"))
 		draw_rect(Rect2(0,374,960,55),Color("#54624b"))
-	if model.stage==0: ForestInk.distant(self,cam)
+	var pilot = REGION_INK[model.stage] if model.stage<REGION_INK.size() else null
+	var layout_region := Run.World.region_layout(model.stage)
+	if pilot: pilot.distant(self,cam)
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
-	if model.stage==0: ForestInk.structures(self,cam)
+	if pilot: pilot.structures(self,cam)
 	draw_props()
 	var floor_y: float = Run.FLOOR
-	var earth := Color("#304555") if ice else (Color("#273647") if model.stage==1 else Color("#473a42"))
-	if model.stage!=0: draw_rect(Rect2(0,floor_y,960,540-floor_y),earth)
 	if model.stage==0:
 		ForestInk.terrain(self,cam,model.width(),tex.get("grass"),tex.get("underlay_plain"))
-	elif ice and tex.has("ice_floor"):
-		var first_x := -fposmod(cam,256.0)
-		for i in range(5): draw_texture_rect(tex["ice_floor"],Rect2(first_x+256.0*i,floor_y,256,120),false)
+	elif model.stage==1:
+		CaveInk.terrain(self,cam,model.width(),tex.get("cave_tile"),tex.get("underlay_cave"))
+	elif ice:
+		IceInk.terrain(self,cam,model.width(),tex.get("ice_floor"))
 	else:
+		draw_rect(Rect2(0,floor_y,960,540-floor_y),Color("#473a42"))
 		var underlay := "underlay_night" if night else ("underlay_cave" if model.stage>=1 else "underlay_plain")
 		if tex.has(underlay):
 			var first_x := -fposmod(cam,192.0)
@@ -1318,9 +1323,8 @@ func draw_world() -> void:
 		elif tex.has("rock"): draw_texture_rect(tex["rock"],PropContact.rock_rect(rr,false),false)
 		else: panel(rr,Color("#5d6467"),Color("#c1c4b8"))
 	for r in model.ladders():
-		# The fixed Plains ladders are drawn behind the terrain so the lower
-		# rails are seated in its actual slope, not floating above it.
-		if model.stage==0 and Run.World.Forest.is_ladder(r): continue
+		# Authored ladders already draw behind the ground, which seats their feet.
+		if layout_region and layout_region.is_ladder(r): continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < 0 or rr.position.x > 960: continue
@@ -1338,10 +1342,10 @@ func draw_world() -> void:
 			draw_line(rr.position+Vector2(6,0),rr.position+Vector2(6,rr.size.y),Color("#ac8857"),4)
 			draw_line(rr.position+Vector2(rr.size.x-6,0),rr.end-Vector2(6,0),Color("#ac8857"),4)
 			for i in range(ceili(rr.size.y/15.0)): draw_line(rr.position+Vector2(6,i*15),rr.position+Vector2(rr.size.x-6,i*15),Color("#b89262"),3)
+	if pilot: pilot.decks(self,cam)
 	for r in model.scaffolds():
-		if model.stage==0 and r==Run.World.Forest.DECK:
-			ForestInk.decks(self,cam)
-			continue
+		if model.stage==0 and r==Run.World.Forest.DECK: continue
+		if model.stage in [1,2] and layout_region.is_deck(r): continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < 0 or rr.position.x > 960: continue

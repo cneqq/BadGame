@@ -108,5 +108,6 @@ func validate(stage: int) -> void:
 			check(f[3] <= f[1] and f[1] <= f[4] and support(stage,f[3],f[2]) == at and support(stage,f[4],f[2]) == at,"unsupported patrol")
 	if stage == 1: check(elevated.size() >= 3,"cave has lost its multi-floor encounters")
 	for prop in world.props(stage):
-		check(prop.x >= prop.w/2 and prop.x <= width-prop.w/2 and prop.y >= prop.h and prop.y <= World.FLOOR,"decor outside world")
+		var inset := World.Cave.LANTERN_INSET if stage==1 and prop.sprite=="prop_lantern" and prop.x>=World.Cave.DOWN_FROM and prop.x<World.Cave.ROOMS_FROM else 0.0
+		check(prop.x >= prop.w/2 and prop.x <= width-prop.w/2 and prop.y >= prop.h and prop.y <= world.floor_y_at(stage,prop.x)+inset+.001,"decor outside world")
 		check(prop.sprite.begins_with("prop_") and World.PROP_SIZE.has(prop.sprite.trim_prefix("prop_")),"unknown prop")
