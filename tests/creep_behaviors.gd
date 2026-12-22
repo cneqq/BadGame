@@ -248,23 +248,29 @@ func test_bird() -> void:
 func test_toad() -> void:
 	var r:=fixture("toad",80.0)
 	var e:=commit(r,"toad")
-	var target:Vector2=Move.session(e).spot
+	var cast:=Move.session(e)
+	var target:Vector2=cast.preview.pos
+	var feet:=Vector2(e.x,e.y)
+	ck(cast.preview.land and absf(target.x-r.p.x)<.8 and absf(target.y-Run.FLOOR)<.01 and r.bolts.is_empty(),"toad visibly previews a reachable floor spot before release")
 	ready(r,e)
-	var min_y:=INF
-	for i in range(27):
+	ck(r.bolts.size()==1 and r.bolts[0].kind=="creep_spit","the warning releases one airborne poison spit")
+	if r.bolts.is_empty(): return
+	var min_y:float=r.bolts[0].pos.y
+	var old_hp:=r.hp
+	for i in range(25):
 		r.advance(STEP,0,false)
-		min_y=minf(min_y,e.y)
-	ck(min_y<Run.FLOOR-38.0 and absf(e.y-target.y)<.04,"toad jumps in real XY and lands on the marked surface")
-	ck(r.creep_pools.size()==1,"landing creates one visible poison pool instead of an instant stacked hit")
+		if not r.bolts.is_empty(): min_y=minf(min_y,r.bolts[0].pos.y)
+	ck(min_y<float(cast.origin.y)-8.0 and Vector2(e.x,e.y)==feet,"the spit takes a visible XY arc; the creature never leaps")
+	ck(r.hp==old_hp and r.bolts.is_empty() and r.creep_pools.size()==1,"only the actual surface splash spawns exactly one pool; no projectile or contact damage")
 	if r.creep_pools.is_empty(): return
-	ck(r.creep_pools[0].pos.is_equal_approx(target),"pool position equals the original tell")
+	ck(r.creep_pools[0].pos.distance_to(target)<.09,"pool matches the locked landing preview")
 	e.cooldown=20.0
 	ck(losses(r,145)==3 and r.creep_pools.is_empty(),"persistent exposure takes at most three spaced ticks and expires")
 	r=fixture("toad",80.0)
 	e=commit(r,"toad")
 	place(r,r.p.x+80.0,Run.FLOOR)
 	ready(r,e)
-	ck(losses(r,150)==0,"running out of the lit pool avoids poison")
+	ck(losses(r,150)==0,"running out of the lit pool avoids poison; attack does not home")
 	for i in range(13):
 		e.combat_id=i
 		Move._add_pool(r,e,target,true)
@@ -273,7 +279,117 @@ func test_toad() -> void:
 	Move._add_pool(r,e,target,true)
 	ck(r.creep_pools.size()==keep,"one toad replaces its previous pool")
 	r.enter_stage()
-	ck(r.creep_pools.is_empty(),"no lingering attack terrain on re-entry")
+	ck(r.creep_pools.is_empty() and r.bolts.is_empty(),"transition clears all pools and projectiles")
+
+func test_toad_surfaces() -> void:
+	var r:=fixture("toad",80.0)
+	var e:=commit(r,"toad")
+	ready(r,e)
+	var wall:=Rect2(1300.0,305.0,3.0,Run.FLOOR-305.0)
+	r.rocks().append(wall)
+	r.combat_solids.append(wall)
+	var bolt:Dictionary=r.bolts[0]
+	ck(Move.spit(r,bolt,.43) and Vector2(bolt.pos).x<=wall.position.x+.06,"one long step cannot tunnel through a thin wall added during flight")
+	ck(r.creep_pools.is_empty() and losses(r,35)==0,"a wall splash creates no hazard beyond or beside the wall")
+
+	r=fixture("toad",80.0)
+	e=commit(r,"toad")
+	var hanging:=Rect2(1268.0,366.0,63.0,9.0)
+	r.scaffolds().append(hanging)
+	r.combat_solids.append(hanging)
+	ready(r,e)
+	ck(losses(r,40)==0 and r.creep_pools.is_empty() and r.bolts.is_empty(),"spit hitting the underside of a deck makes no pool")
+	r=fixture("toad",80.0)
+	var deck:=Rect2(1305.0,397.0,60.0,9.0)
+	r.scaffolds().append(deck)
+	r.combat_solids.append(deck)
+	e=commit(r,"toad")
+	var intercept:Dictionary=Move.session(e).preview
+	ck(intercept.land and not intercept.terrain and absf(Vector2(intercept.pos).y-deck.position.y)<.03,"warning marks a platform intercepted from above, not the ground below")
+	ready(r,e)
+	ck(losses(r,44)==0 and r.creep_pools.size()==1,"pool on the upper surface cannot harm the player below")
+	if r.creep_pools.size()==1:
+		var pool:Dictionary=r.creep_pools[0]
+		ck(Vector2(pool.pos).distance_to(intercept.pos)<.09 and pool.bounds.x>=deck.position.x and pool.bounds.y<=deck.end.x,"platform pool is clipped to the actual landing support, not the toad's support")
+		place(r,Vector2(pool.pos).x,deck.position.y)
+		ck(losses(r,1)==1,"touching poison on the platform does deal its normal delayed damage")
+
+	r=fixture("toad",80.0)
+	e=commit(r,"toad")
+	e.rooted=1.1
+	ck(losses(r,70)==0 and r.bolts.is_empty() and r.creep_pools.is_empty(),"fresh frost cancels the telegraph before release")
+
+func test_toad_on_mine_slope() -> void:
+	var r:=Run.new()
+	r.start(0,27)
+	r.stage=1
+	r.enter_stage()
+	for e in r.foes:
+		if Move.mode(e)!="toad": continue
+		r.foes.assign([e])
+		e.x=425.0
+		e.y=r.floor_y_at(e.x)
+		e.home=e.x
+		e.home_y=e.y
+		e.cooldown=0.0
+		var goal:=495.0
+		place(r,goal,r.floor_y_at(goal))
+		ck(absf(r.p.y-e.y)>10.0,"mine fixture uses an actual, continuous ramp")
+		e=commit(r,"toad")
+		var landing:Dictionary=Move.session(e).get("preview",{})
+		ck(landing.get("terrain",false) and absf(Vector2(landing.pos).y-r.floor_y_at(Vector2(landing.pos).x))<.03,"mine telegraph follows the authored soil height")
+		ready(r,e)
+		for i in range(32): r.advance(STEP,0,false)
+		ck(r.creep_pools.size()==1 and absf(Vector2(r.creep_pools[0].pos).y-r.floor_y_at(Vector2(r.creep_pools[0].pos).x))<.03,"actual mine slope impact rests on the same soil")
+		return
+	ck(false,"seeded mine has an ordinary toad")
+
+func toad_normal_scene(view) -> void:
+	view.menu()
+	tap(view,view.home_art.action_rect(0))
+	tap(view,view.HERO_PICK[0])
+	tap(view,view.SHOP_START)
+	var r:Run=view.model
+	ck(r.state=="combat" and r.stage==0,"toad test started through normal menu and shop inputs")
+	var e:Dictionary={}
+	for foe in r.foes:
+		if Move.mode(foe)=="toad":
+			e=foe
+			break
+	if e.is_empty():
+		ck(false,"plains include a real swamp toad")
+		return
+	r.foes.assign([e])
+	e.x=190.0
+	e.y=r.floor_y_at(e.x)
+	e.home=e.x
+	e.home_y=e.y
+	e.elite=""
+	e.cooldown=0.0
+	place(r,270,r.floor_y_at(270))
+	view.cam=0.0
+	view._physics_process(STEP)
+	var tell:=Move.session(e)
+	ck(tell.get("kind")=="toad" and tell.get("phase")=="tell","real arena shows the targeting arc")
+	var before:=draws
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	# Tap and hold movement, dodge to the right, and stop on the safe side.
+	input(view,view.layout.rect_for("right"),true,1)
+	for i in range(16): view._physics_process(STEP)
+	input(view,view.layout.rect_for("right"),false,1)
+	for i in range(39): view._physics_process(STEP)
+	ck(r.bolts.size()==1 and r.bolts[0].kind=="creep_spit","real arena has a visible projectile during travel")
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	for i in range(35): view._physics_process(STEP)
+	ck(r.creep_pools.size()==1 and r.hp==r.max_hp,"telegraphed landing is dodged by moving through actual controls")
+	view.queue_redraw()
+	await process_frame
+	await process_frame
+	ck(draws>=before+3,"live scene draws warning, projectile, and impact pool")
 
 func cave(view) -> void:
 	tap(view,view.home_art.action_rect(0))
@@ -346,8 +462,11 @@ func exercise() -> void:
 	test_mole()
 	test_bird()
 	test_toad()
+	test_toad_surfaces()
+	test_toad_on_mine_slope()
 	await cave(view)
 	await ram_normal_scene(view)
+	await toad_normal_scene(view)
 	view.queue_free()
 	await process_frame
 	print("Creep behaviors: ",checks," checks, ",draws," live draws, both bosses excluded; ",fails," failures.")

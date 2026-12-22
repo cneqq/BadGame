@@ -919,6 +919,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		if bolt.get("kind","")=="night_chain":
 			if Night.projectile(self,bolt,dt): bolts.remove_at(i)
 			continue
+		if bolt.get("kind","")=="creep_spit":
+			if CreepActions.spit(self,bolt,dt): bolts.remove_at(i)
+			continue
 		if bolt.get("kind","")=="creep_feather":
 			if CreepActions.feather(self,bolt,dt): bolts.remove_at(i)
 			continue

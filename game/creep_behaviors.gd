@@ -6,8 +6,9 @@ const KINDS := {
 	"creature_mole":["mole","dig"], "creature_bird":["bird","bolt"],
 	"creature_toad":["toad","slam"],
 }
+const SpitPath := preload("res://game/poison_spit_path.gd")
 const TELL := {"moth":.64,"ram":.65,"mole":.67,"bird":.62,"toad":.84}
-const MOVE := {"moth":.34,"ram":.34,"mole":.30,"toad":.43}
+const MOVE := {"moth":.34,"ram":.34,"mole":.30}
 const IMPACT_RADII := {"mole":42.0,"toad":51.0}
 const FAN := [-.19,0.0,.19]
 const POOL_TIME := 2.4
@@ -62,6 +63,16 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 	e.creep_cast={"kind":kind,"phase":"tell","age":0.0,"duration":e.windup,
 		"start":Vector2(e.x,e.y),"spot":spot,"aim":target,"spent":false,
 		"terrain":absf(e.y-r.floor_y_at(e.x))<=.08}
+	if kind=="toad":
+		var cast:Dictionary=e.creep_cast
+		var origin:Vector2=r.foe_center(e)+Vector2(aim*7.0,-6.0)
+		var floor:float=r.floor_y_at(spot.x)
+		var aim_y:=floor
+		if r.grounded and absf(spot.x-r.p.x)<.12: aim_y=minf(floor,r.p.y)
+		cast.origin=origin
+		# Aim slightly into the surface, then report first actual collision.
+		cast.target=Vector2(spot.x,aim_y+.4)
+		cast.preview=SpitPath.trace(r,origin,cast.target,0.0,1.0)
 	return true
 
 # One readable second attempt, never a loop. A collision, frozen cast or
@@ -132,6 +143,16 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 			_bird(r,e,a.aim)
 			_end(r,e)
 			return true
+		if kind=="toad":
+			# Stay braced for the same interval as the old leap. Once released
+			# the projectile is independent, as with ordinary bird feathers.
+			a.phase="flight"
+			a.age=0.0
+			a.duration=SpitPath.DURATION
+			r.bolts.append({"kind":"creep_spit","pos":a.origin,"source":e,
+				"vel":Vector2(a.target)-Vector2(a.origin),"origin":a.origin,
+				"target":a.target,"age":0.0})
+			return true
 		a.phase="move"
 		a.age=0.0
 		a.duration=MOVE[kind]
@@ -140,23 +161,19 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 		if kind=="ram": e.charge_timer=a.duration
 		return true
 
+	if a.phase=="flight":
+		if t>=1.0: _end(r,e)
+		return true
+
 	var start:Vector2=a.start
 	var spot:Vector2=a.spot
 	var at:=lerpf(start.x,spot.x,t)
-	var blocked:=_move_x(r,e,at,dt,kind!="toad")
+	var blocked:=_move_x(r,e,at,dt)
 	if a.phase=="recall":
 		if blocked or t>=1.0: _end(r,e)
 		return true
 	if kind=="ram": e.charge_timer=maxf(.0001,float(a.duration)-float(a.age))
-	if kind=="toad" and not blocked:
-		var next_y:float=r.floor_y_at(e.x) if a.terrain else start.y
-		var candidate:=Vector2(e.x,next_y-43.0*sin(t*PI))-Vector2(0,8)
-		if not r.clear_line(a.last,candidate):
-			_end(r,e)
-			return true
-		e.y=candidate.y+8.0
-		a.last=candidate
-	elif blocked or e.falling:
+	if blocked or e.falling:
 		if kind in ["ram","mole"]: _effect(r,"creep_dust",Vector2(e.x,e.y),.33)
 		_end(r,e)
 		return true
@@ -185,9 +202,6 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 		_effect(r,"creep_dust",spot,.46)
 		if _ground_has(r,spot,float(IMPACT_RADII.mole),a.terrain):
 			r.take_hit(e)
-	if kind=="toad" and absf(e.x-spot.x)<=2.0 and absf(e.y-spot.y)<=2.5:
-		_effect(r,"creep_dust",spot,.31)
-		_add_pool(r,e,spot,a.terrain)
 	_end(r,e)
 	return true
 
@@ -237,13 +251,27 @@ static func feather(r,bolt:Dictionary,dt:float) -> bool:
 		return true
 	return wall<1.0 or bolt.life<=0.0 or end.y>r.floor_y_at(end.x) or end.x<0.0 or end.x>r.width()
 
-static func _add_pool(r,e:Dictionary,spot:Vector2,terrain:bool) -> void:
+static func spit(r,bolt:Dictionary,dt:float) -> bool:
+	var before:=float(bolt.age)/SpitPath.DURATION
+	bolt.age=minf(SpitPath.DURATION,float(bolt.age)+dt)
+	var after:=float(bolt.age)/SpitPath.DURATION
+	var contact:=SpitPath.trace(r,bolt.origin,bolt.target,before,after)
+	bolt.pos=contact.pos
+	bolt.vel=contact.vel
+	if contact.blocked:
+		_effect(r,"creep_spit_splash",contact.pos,.30)
+		if contact.land: _add_pool(r,bolt.source,contact.pos,contact.terrain,contact.support)
+		return true
+	return after>=1.0
+
+static func _add_pool(r,e:Dictionary,spot:Vector2,terrain:bool,support:Rect2=Rect2()) -> void:
 	for i in range(r.creep_pools.size()-1,-1,-1):
 		if r.creep_pools[i].owner==e.combat_id: r.creep_pools.remove_at(i)
 	if r.creep_pools.size()>=MAX_POOLS: r.creep_pools.pop_front()
-	var support=r.foe_support(e)
 	var bounds:=Vector2(spot.x-IMPACT_RADII.toad,spot.x+IMPACT_RADII.toad)
-	if not terrain and support!=null:
+	bounds.x=maxf(bounds.x,0.0)
+	bounds.y=minf(bounds.y,r.width())
+	if not terrain and support.has_area():
 		bounds.x=maxf(bounds.x,support.position.x)
 		bounds.y=minf(bounds.y,support.end.x)
 	r.creep_pools.append({"owner":e.combat_id,"pos":spot,"terrain":terrain,"life":POOL_TIME,

@@ -5,6 +5,7 @@ const Move := preload("res://game/creep_behaviors.gd")
 const DIVE := preload("res://assets/effects/creeps/dive.png")
 const DUST := preload("res://assets/effects/creeps/dust.png")
 const FEATHER := preload("res://assets/effects/creeps/feather.png")
+const SPIT := preload("res://assets/expansion/combat/spit.png")
 const POISON := preload("res://assets/effects/creeps/poison.png")
 const AMBER := Color("#ffc475")
 const EARTH := Color("#ffd299")
@@ -62,7 +63,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 						view.draw_line(tip-back-Vector2(0,5),tip,Color(AMBER,.61+.37*t),2.2,true)
 						view.draw_line(tip,tip-back+Vector2(0,5),Color(AMBER,.61+.37*t),2.2,true)
 			"mole": _warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,t)
-			"toad": _warning(view,a,float(Move.IMPACT_RADII.toad),LIME,t)
+			"toad": _spit_tell(view,a,t)
 			"bird":
 				var origin:Vector2=view.model.foe_center(e)
 				var dir:=(Vector2(a.aim)-origin).normalized()
@@ -78,11 +79,34 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 			"mole":
 				_warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,.92)
 				_sprite(view,DUST,toe-Vector2(0,5),Vector2(52.0,26.0),Color(EARTH,.58))
-			"toad": _warning(view,a,float(Move.IMPACT_RADII.toad),LIME,.92)
 			"moth":
 				var aim:=Vector2(float(e.aim),.42).normalized()
 				_oriented(view,DIVE,toe-aim*12.0,aim,Vector2(80,51),Color(AMBER,.67-.16*t))
 	return true
+
+static func _spit_tell(view,a:Dictionary,t:float) -> void:
+	var preview:Dictionary=a.preview
+	var shift:=Vector2(view.cam,0)
+	var points:PackedVector2Array=preview.points
+	var mouth:=points[0]-shift
+	view.draw_circle(mouth,4.0+4.0*t,Color(LIME,.52+.35*t))
+	for i in range(points.size()-1):
+		if i%2==0:
+			view.draw_line(points[i]-shift,points[i+1]-shift,Color(LIME,.34+.43*t),2,true)
+	if not preview.land: return
+	var span:=float(Move.IMPACT_RADII.toad)
+	var at:Vector2=preview.pos
+	var terrain:bool=preview.terrain
+	var left:=maxf(0.0,at.x-span)
+	var right:=minf(view.model.width(),at.x+span)
+	if not terrain:
+		var deck:Rect2=preview.support
+		left=maxf(left,deck.position.x)
+		right=minf(right,deck.end.x)
+	var hint:Dictionary={"terrain":terrain,"spot":at}
+	_path(view,hint,left,right,Color(LIME,.20),11)
+	_path(view,hint,left,right,Color(LIME,.69+.26*t),2.3,true)
+	view.draw_arc(at-shift-Vector2(0,5),8.0+3.0*t,PI,TAU,8,Color(LIME,.75+.2*t),2.3,true)
 
 static func actor_tint(e:Dictionary,tint:Color) -> Color:
 	var a:=Move.session(e)
@@ -103,6 +127,12 @@ static func feather(view,bolt:Dictionary) -> void:
 	var at:=Vector2(bolt.pos)-Vector2(view.cam,0)
 	_oriented(view,FEATHER,at-dir*7.0,dir,Vector2(38.0,15.2),Color.WHITE)
 
+static func spit(view,bolt:Dictionary) -> void:
+	var dir:=Vector2(bolt.vel).normalized()
+	if dir.is_zero_approx(): return
+	var at:=Vector2(bolt.pos)-Vector2(view.cam,0)
+	_oriented(view,SPIT,at-dir*13.0,dir,Vector2(46.0,21.0),Color.WHITE)
+
 static func pools(view) -> void:
 	for p in view.model.creep_pools:
 		var b:Vector2=p.bounds
@@ -122,6 +152,13 @@ static func pools(view) -> void:
 				PackedVector2Array([Vector2(t0,0),Vector2(t1,0),Vector2(t1,1),Vector2(t0,1)]),POISON)
 
 static func effect(view,fx:Dictionary,origin:Vector2) -> bool:
+	if fx.kind=="creep_spit_splash":
+		var t:=1.0-clampf(float(fx.life)/.30,0.0,1.0)
+		for i in range(5):
+			var angle:=PI+.31+float(i)*(PI-.62)/4.0
+			var at:=origin+Vector2.from_angle(angle)*(4.0+22.0*t)
+			view.draw_circle(at,clampf(4.0*(1.0-t),.4,4.0),Color(LIME,.87*(1.0-t)))
+		return true
 	if fx.kind!="creep_dust": return false
 	var t:=1.0-clampf(float(fx.life)/.46,0.0,1.0)
 	_sprite(view,DUST,origin-Vector2(0,15.0+t*9.0),Vector2(58.0+t*33.0,35.0+t*12.0),Color(1.0,.90,.78,1.0-t))

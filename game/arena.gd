@@ -1540,6 +1540,7 @@ func draw_world() -> void:
 		var b: Vector2 = bolt.pos-Vector2(cam,0)
 		var vel: Vector2 = bolt.vel.normalized()
 		if bolt.get("kind","")=="night_chain": continue # Draw over the hero so the catch is visible.
+		elif bolt.get("kind","")=="creep_spit": CreepCombatInk.spit(self,bolt)
 		elif bolt.get("kind","")=="creep_feather": CreepCombatInk.feather(self,bolt)
 		elif bolt.get("kind","")=="ice_boss":
 			var c := FX.ICE_EDGE if bolt.get("volley",false) else Color("#d4e4ff")
