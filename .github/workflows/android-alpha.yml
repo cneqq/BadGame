@@ -1,0 +1,87 @@
+name: Publish Android alpha
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-alpha.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: badgame-android-v0.0.1-alpha
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'cneqq/BadGame' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ALPHA_SOURCE: 492e6d5b027e44213bdced1ac02e1c8caa5248fc
+      RELEASE_TAG: v0.0.1-alpha
+      APK_NAME: BadGame-0.0.1-alpha-arm64.apk
+    steps:
+      - name: Check out the tested alpha source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.ALPHA_SOURCE }}
+          persist-credentials: false
+
+      - name: Install verified tools and build the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ALPHA_SOURCE"
+          temp="$RUNNER_TEMP/badgame"
+          base='https://github.com/godotengine/godot-builds/releases/download/4.8-stable'
+          template_dir="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$temp" "$template_dir" "$HOME/.config/godot"
+          curl -fLSs --retry 3 "$base/Godot_v4.8-stable_linux.x86_64.zip" -o "$temp/godot.zip"
+          curl -fLSs --retry 3 "$base/Godot_v4.8-stable_export_templates.tpz" -o "$temp/templates.tpz"
+          printf '%s  %s\n' 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893' "$temp/godot.zip" 'b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78' "$temp/templates.tpz" | sha256sum -c
+          unzip -jo "$temp/godot.zip" 'Godot_v4.8-stable_linux.x86_64' -d "$temp"
+          godot="$temp/Godot_v4.8-stable_linux.x86_64"
+          chmod +x "$godot"
+          unzip -jo "$temp/templates.tpz" templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$template_dir"
+          rm -- "$temp/templates.tpz"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK not available}}"
+          sdkmanager --sdk_root="$sdk" 'platform-tools' 'platforms;android-36' 'build-tools;36.1.0'
+          java_home="${JAVA_HOME_17_X64:-${JAVA_HOME:?Java not available}}"
+          mkdir -p "$HOME/.local/share/godot/keystores"
+          debug_keystore="$HOME/.local/share/godot/keystores/debug.keystore"
+          "$java_home/bin/keytool" -genkeypair -keystore "$debug_keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=BadGame Android Debug,O=BadGame'
+          cat >"$HOME/.config/godot/editor_settings-4.8.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$java_home"
+          export/android/android_sdk_path = "$sdk"
+          export/android/debug_keystore = "$debug_keystore"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+          mkdir -p build
+          "$godot" --headless --editor --path . --import
+          "$godot" --headless --path . --script res://tests/smoke.gd
+          "$godot" --headless --path . --script res://tests/rocks.gd
+          "$godot" --headless --path . --export-debug Android "build/$APK_NAME"
+          tools="$sdk/build-tools/36.1.0"
+          "$tools/apksigner" verify --verbose "build/$APK_NAME"
+          "$tools/aapt" dump badging "build/$APK_NAME" >build/badging.txt
+          grep -q "package: name='com.cneqq.badgame'.*versionName='0.0.1-alpha'" build/badging.txt
+          grep -q "native-code: 'arm64-v8a'" build/badging.txt
+          "$tools/aapt" dump permissions "build/$APK_NAME" >build/permissions.txt
+          if grep -Fq android.permission.INTERNET build/permissions.txt; then exit 1; fi
+          (cd build && sha256sum "$APK_NAME" > SHA256.txt)
+
+      - name: Publish prerelease with the verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" "build/$APK_NAME" build/SHA256.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$ALPHA_SOURCE" \
+            --prerelease --latest=false --title "BadGame 0.0.1 · альфа-альфа" \
+            --notes "Офлайн Android-альфа: ARM64, Android 7.0+. Debug APK проверен по подписи и манифесту. На физическом телефоне не проверялся. Сборка GitHub использует отдельный отладочный ключ."
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,assets,url
