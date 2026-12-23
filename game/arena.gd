@@ -1733,6 +1733,7 @@ func draw_world() -> void:
 		FX.bow_glint(self,Vector2.ZERO,model.visual_attack_face,model.visual_attack_kind=="frost",1.-FX.timer_part(model.archer_release,Run.ARCHER_DRAW))
 		actor_transform(Vector2.ZERO)
 	var tint := Color(1,1,1,.6) if model.immunity > 0 and sin(clock*38)>0 else Color.WHITE
+	if model.chill_left>0: tint*=Color.WHITE.lerp(Color(.46,.79,1.0),minf(1,model.chill_left*3))
 	if path.bridge() and path.inside(model.p.x) and not path.ready_to_walk():
 		var drop:=smoothstep(4,90,model.p.y-Run.FLOOR)
 		tint.a=1.0-drop
