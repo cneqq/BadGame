@@ -10,6 +10,7 @@ const OptionalRoutes := preload("res://game/optional_routes.gd")
 const ExtraRoutes := preload("res://game/extra_routes.gd")
 const LootProps := preload("res://game/loot_props.gd")
 const CaravanLoft := preload("res://game/caravan_loft.gd")
+const RoomLandmarks := preload("res://game/room_landmarks.gd")
 const NightRoute := preload("res://game/night_route.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
@@ -123,6 +124,7 @@ func generate(seed_value: int) -> void:
 		s.loot=LootProps.plan(self,stage,s)
 		if stage==2: IceBridge.install(self,s)
 		if stage==3: CaravanLoft.install(self,s)
+		RoomLandmarks.install(self,stage,s)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
