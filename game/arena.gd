@@ -11,6 +11,7 @@ const EliteInk = preload("res://game/elite_ink.gd")
 const OptionalRoutesInk := preload("res://game/optional_routes_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
 const MineLiftInk := preload("res://game/mine_lift_ink.gd")
+const IceIcicleInk := preload("res://game/ice_icicle_ink.gd")
 const IceBridgeInk := preload("res://game/ice_bridge_ink.gd")
 const NightInk := preload("res://game/night_route_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
@@ -98,6 +99,7 @@ var GUIDEBACK:Rect2:
 	get: return SHOP_START if model.state=="preparing" else OVERLAY_BACK
 var ambient_lighting = AmbientLighting.new()
 var mine_lift_ink := MineLiftInk.new()
+var ice_icicle_ink := IceIcicleInk.new()
 var ice_bridge_ink := IceBridgeInk.new()
 var prop_contact = PropContact.new()
 var soundscape = null
@@ -1418,6 +1420,7 @@ func draw_props(lift:Dictionary={}) -> void:
 func draw_world() -> void:
 	var wood := WoodInk.for_stage(model.stage)
 	var ice: bool = model.stage==2
+	var icicle:Dictionary=model.optional_ice_icicle() if ice and model.has_method("optional_ice_icicle") else {}
 	var bridge:Dictionary=model.optional_ice_bridge() if ice and model.has_method("optional_ice_bridge") else {}
 	var lift:Dictionary=model.optional_mine_lift() if model.stage==1 and model.has_method("optional_mine_lift") else {}
 	var night:bool=model.stage==3
@@ -1508,6 +1511,7 @@ func draw_world() -> void:
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
 	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
+	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
 	LootInk.warnings(self)
 	for m in model.marks:
 		var center := Vector2(m.x-cam,m.y-6)

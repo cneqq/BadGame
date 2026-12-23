@@ -8,6 +8,7 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
+const IceIcicle := preload("res://game/ice_icicle.gd")
 const MineLift := preload("res://game/mine_lift.gd")
 const ManaWell := preload("res://game/mana_well.gd")
 const GearDash = preload("res://game/gear_dash.gd")
@@ -80,6 +81,7 @@ var world = World.new()
 var next_shop := false
 var shop = Shop.new()
 var loot = World.LootProps.new()
+var _ice_icicle := IceIcicle.new()
 var _mine_lift := MineLift.new()
 var mana_well := ManaWell.new()
 var _ice_bridge := World.IceBridge.new()
@@ -203,6 +205,9 @@ func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
 func rocks() -> Array: return world.rocks(stage)
 func scaffolds() -> Array:
 	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
+
+func optional_ice_icicle() -> Dictionary:
+	return _ice_icicle.snapshot(PLAYER_HALF) if stage==IceIcicle.STAGE else {}
 
 func optional_mine_lift() -> Dictionary:
 	return _mine_lift.snapshot() if stage==MineLift.STAGE else {}
@@ -420,6 +425,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	mana_well.reset()
 	_mine_lift.enter(world,-1)
 	_ice_bridge.reset()
+	_ice_icicle.reset()
 	stage = 0
 	mine_boss_defeated = false
 	boss_defeated = false
@@ -495,7 +501,9 @@ func enter_stage() -> void:
 	loot.enter(stage,world.loot_props(stage))
 	mana_well.enter(world,stage)
 	_mine_lift.enter(world,stage)
-	if stage==2: _ice_bridge.enter(world.ice_bridge_layout(stage))
+	if stage==2:
+		_ice_bridge.enter(world.ice_bridge_layout(stage))
+		_ice_icicle.enter(world)
 	_refresh_combat_geometry()
 	for spawn in world.enemies(stage):
 		var e: Dictionary
@@ -656,17 +664,26 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 
 func take_hit(e: Dictionary) -> void:
 	if immunity > 0 or state != "combat": return
-	var damage := EliteCreeps.outgoing(e,rng.randf_range(e.damage_min,e.damage_max))*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
-	damage *= (1.0-gear_modifier("incoming_reduction"))*(1.0-guard_scale if guard_left>0.0 else 1.0)
-	var before := hp
-	hp = maxf(0.0,hp-damage)
-	elites.after_hit(self,e,before-hp)
-	immunity = 0.34
-	effects.append({"pos":p-Vector2(0,83),"kind":"hurt","life":0.46,"amount":roundi(damage)})
-	audio_cue.emit("hurt")
+	_apply_incoming(EliteCreeps.outgoing(e,rng.randf_range(e.damage_min,e.damage_max)),e)
 	if e.style == "slam" and e.mana >= 40:
 		e.mana -= 40
 		slow = 0.78
+
+func take_environment_hit(amount:float) -> void:
+	# Same mitigation and i-frames as a combat hit, without a fictitious
+	# attacking creep, vampire heal or draw from the combat RNG.
+	if immunity <= 0.0 and state=="combat" and hp>0.0 and amount>0.0:
+		_apply_incoming(amount,{})
+
+func _apply_incoming(base:float,e:Dictionary) -> void:
+	var damage := base*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
+	damage *= (1.0-gear_modifier("incoming_reduction"))*(1.0-guard_scale if guard_left>0.0 else 1.0)
+	var before := hp
+	hp = maxf(0.0,hp-damage)
+	if not e.is_empty(): elites.after_hit(self,e,before-hp)
+	immunity = 0.34
+	effects.append({"pos":p-Vector2(0,83),"kind":"hurt","life":0.46,"amount":roundi(damage)})
+	audio_cue.emit("hurt")
 
 func show_attack(duration: float, art_kind: String="attack") -> void:
 	visual_attack_at = elapsed
@@ -837,8 +854,10 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	for i in range(cooldowns.size()): cooldowns[i] = maxf(0.0,cooldowns[i]-dt)
 	var planting := archer_plant > 0.0001
 	archer_plant = maxf(0.0,archer_plant-dt)
+	var before_move:=p
 	move(dt,0.0 if planting or night_controls_locked() else axis,0.0 if planting or night_controls_locked() else climb_axis)
 	_update_ice_bridge()
+	if stage==IceIcicle.STAGE: _ice_icicle.step(self,before_move,dt)
 	if archer_release > 0.0:
 		archer_release = maxf(0.0,archer_release-dt)
 		if archer_release <= 0.0001:
