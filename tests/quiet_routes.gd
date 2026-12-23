@@ -46,6 +46,12 @@ func _initialize():
 				if x>0: assert(absf(x-(gap.left+214))>650)
 				assert(r.loot.objects.any(func(o): return o.kind=="chest" and absf(o.foot.x-gap.left-266)<1))
 				r.foes.clear()
+				for ledge:Rect2 in gap.escape_steps():
+					r.p=Vector2(gap.left+.1,ledge.position.y)
+					r.v=Vector2.ZERO
+					r.grounded=true
+					for tick in 12: r.move(1.0/60,-1,0)
+					assert(r.grounded and r.p.y==ledge.position.y and r.p.x>=gap.left+39.9)
 				r.p=Vector2(gap.left-50,421)
 				r.v=Vector2.ZERO
 				r.grounded=true

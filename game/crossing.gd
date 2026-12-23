@@ -1,5 +1,6 @@
 extends RefCounted
 const FLOOR := 421.0
+const WALL_CLEARANCE := 40.0
 const DEPTH := 144.0
 const SPAN := 428.0
 const LENGTH := 720.0
@@ -81,7 +82,7 @@ func pit()->bool: return stage==0 or (stage==2 and broken>=0)
 # After landing, three ordinary jumps can take any hero back to the west.
 func escape_steps()->Array[Rect2]:
 	if not pit(): return []
-	return [Rect2(left,FLOOR+48.0,28.0,12.0),Rect2(left,FLOOR+96.0,39.0,12.0)]
+	return [Rect2(left,FLOOR+48.0,54.0,18.0),Rect2(left,FLOOR+96.0,68.0,18.0)]
 
 func height(x:float)->float:
 	if not inside(x): return FLOOR
@@ -119,7 +120,14 @@ func step(r,dt:float)->void:
 
 func constrain(r,old:float)->void:
 	if not bridge():
-		if pit() and old>=left and r.p.x<left and r.p.y>FLOOR+1: r.p.x=left+.1
+		if pit() and inside(old) and r.p.y>FLOOR:
+			# Round the lip on descent. Keep a full stance clear on both shelves.
+			var inset:=WALL_CLEARANCE
+			if not r.grounded and r.v.y>0:
+				inset*=minf(1.0,(r.p.y-FLOOR)/18.0)
+			if r.p.x<left+inset:
+				r.p.x=left+inset
+				r.v.x=maxf(0,r.v.x)
 		return
 	if ready_to_walk(): return
 	if opened>=0 and inside(r.p.x):
@@ -175,9 +183,13 @@ func paint(c,cam:float,ink)->void:
 		c.draw_line(corner,corner+Vector2(w,0),rim,2)
 	for step:Rect2 in escape_steps():
 		step.position.x-=cam
-		c.draw_rect(step,Color("#624439" if stage==0 else "#30516b"))
-		c.draw_line(step.position,step.position+Vector2(step.size.x,0),rim,4)
-		c.draw_line(step.position+Vector2(0,7),step.end-Vector2(4,3),Color("#272433"),3)
+		var art:Texture2D=c.tex.get("cave_tile" if mine_floor else ("grass" if stage==0 else "ice_floor"))
+		c.draw_rect(step,Color("#463538" if stage==0 else "#30516b"))
+		if art:
+			var crop:=Rect2(Vector2.ZERO,Vector2(art.get_width()*(.25 if stage==2 else 1.0),art.get_height()*(18.0/120 if stage==2 else 18.0/32)))
+			c.draw_texture_rect_region(art,step,crop)
+		c.draw_line(step.position,step.position+Vector2(step.size.x,0),rim,2)
+		c.draw_line(step.end-Vector2(step.size.x,0),step.end,Color("#171620"),2)
 	if broken>=0 and broken<.65:
 		for i in 6:
 			ink.sprite(c,"ice",6,Vector2(x0+34+i*70,FLOOR+380*broken*broken),58,1-broken/.65)

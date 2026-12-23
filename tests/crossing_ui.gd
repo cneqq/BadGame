@@ -112,6 +112,7 @@ func follow(v,hero:int,seed_id:int) -> void:
 		if not route.bridge():
 			ck(stats.deepest>C.FLOOR+100.0,"walking falls into basin then uses the stairs %s"%[stage_id])
 			for ledge:Rect2 in route.escape_steps():
+				ck(ledge.size.x>=C.WALL_CLEARANCE+12,"ledge supports stance away from wall")
 				ck(r.combat_solids.has(ledge) and not r.clear_line(ledge.get_center()-Vector2(0,40),ledge.get_center()+Vector2(0,21)),"visible escape ledges also block projectile rays %s"%[stage_id])
 			ck(route.escape_steps().size()==2,"ground and fresh collapse expose exactly two ledges")
 
@@ -120,7 +121,7 @@ func follow(v,hero:int,seed_id:int) -> void:
 			screen(v,v.hud_control_rect("left"),true,5)
 			for _t in range(180): v._physics_process(DT)
 			screen(v,v.hud_control_rect("left"),false,5)
-			ck(r.grounded and r.p.x>=x and r.p.x<x+2 and r.p.y>C.FLOOR+100.0,"cannot phase through lower left wall %s (%s)"%[stage_id,r.p])
+			ck(r.grounded and absf(r.p.x-x-C.WALL_CLEARANCE)<.1 and r.p.y>C.FLOOR+100.0,"cannot phase through lower left wall %s (%s)"%[stage_id,r.p])
 			retreat(v,x,stage_id)
 			hold_until(v,"right",x+C.SPAN+46,540)
 			ck(r.p.x>=x+C.SPAN+45 and r.grounded,"can exit pit again after returning backwards %s"%[stage_id])
