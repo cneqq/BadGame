@@ -71,7 +71,7 @@ static func vitals(v) -> void:
 	var best:=INF
 	for e in m.foes:
 		var distance:=absf(float(e.x)-float(m.p.x))
-		if not e.get("is_boss",false) or distance>540.0: continue
+		if not e.get("is_boss",false) or distance>540.0 or absf(e.y-m.p.y)>200: continue
 		var priority := distance+(550.0 if e.get("mini_boss",false) else 0.0)
 		if priority<best:
 			boss=e
@@ -112,7 +112,7 @@ static func altar_timer(s:Dictionary) -> Dictionary:
 	return {"text":"%d с"%ceili(float(s.left)), "remaining":clampf(float(s.left)/maxf(.001,float(s.duration)),0.0,1.0)}
 
 static func status_marker(v,index:int) -> Rect2:
-	return Rect2(Vector2(18+62*index,124)+v.hud_left_offset(),Vector2(58,26))
+	return Rect2(Vector2(18+80*index,138)+v.hud_left_offset(),Vector2(76,38))
 
 static func altar_plate(v,r:Rect2,p:Dictionary) -> void:
 	v.ui_face(r,CHARCOAL,Color("#a66a63") if p.actionable else RIM,7)
@@ -144,8 +144,8 @@ static func fixed_controls(v) -> void:
 		var r:Rect2=v.slot_rect(i)
 		panel(v,r)
 		if i<drinks.size():
-			v.ui_item_icon(drinks[i],r.get_center()-Vector2(2,1),30)
-			var badge:=Rect2(r.end-Vector2(16,16),Vector2(14,14))
+			v.ui_item_icon(drinks[i],r.get_center()-Vector2(2,1),39)
+			var badge:=Rect2(r.end-Vector2(18,18),Vector2(16,16))
 			v.ui_face(badge,Color("#14191fe8"),Color("#303638"),4)
 			v.ui_heading(badge,str(m.shop.stack_count(i)),11,CREAM)
 		else:
@@ -158,11 +158,11 @@ static func fixed_controls(v) -> void:
 		var marker:=status_marker(v,i)
 		panel(v,marker)
 		if active[i][0]=="dash":
-			for x in [7,14]:
-				var tip:=marker.position+Vector2(x,13)
-				v.draw_polyline(PackedVector2Array([tip-Vector2(0,5),tip+Vector2(6,0),tip+Vector2(0,5)]),GOLD,2,true)
-		else: v.ui_item_icon(active[i][0],marker.position+Vector2(15,13),20)
-		v.ui_heading(Rect2(marker.position+Vector2(24,0),Vector2(31,26)),"%d с"%ceili(active[i][1]),12,CREAM)
+			for x in [8,19]:
+				var tip:=marker.position+Vector2(x,19)
+				v.draw_polyline(PackedVector2Array([tip-Vector2(0,8),tip+Vector2(9,0),tip+Vector2(0,8)]),GOLD,3,true)
+		else: v.ui_item_icon(active[i][0],marker.position+Vector2(18,19),27)
+		v.ui_heading(Rect2(marker.position+Vector2(34,0),Vector2(38,38)),"%.1f"%active[i][1],17,CREAM)
 	var altar_time:=altar_timer(altar)
 	if not altar_time.is_empty():
 		var mark:=status_marker(v,active.size())
@@ -176,7 +176,7 @@ static func fixed_controls(v) -> void:
 		badge.size.x=34.0
 		panel(v,badge)
 		NightKeyInk.icon(v,badge.get_center()+Vector2(0,8.0),9.0)
-	p=Vector2(127,81)+v.hud_left_offset()
+	p=Vector2(151,87)+v.hud_left_offset()
 	v.draw_line(p-Vector2(5,0),p+Vector2(-5,31),Color("#595c5e"),1)
 	panel(v,Rect2(p,Vector2(97+33*(m.shop.equipment_limit-2),33)))
 	icon(v,GLYPHS.bag,p+Vector2(13,16),14)

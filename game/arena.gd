@@ -1,4 +1,5 @@
 extends Node2D
+const TerrainInk=preload("res://game/terrain_ink.gd")
 const ActionInk=preload("res://game/action_ink.gd")
 const Weather=preload("res://game/weather.gd")
 const Venom=preload("res://game/venom_ink.gd")
@@ -51,7 +52,7 @@ const PAGE_RIGHT := Rect2(601,89,47,44)
 const SHOP_EXIT := Rect2(34,469,119,50)
 const SHOP_EXIT_STAY := Rect2(255,305,208,61)
 const SHOP_EXIT_QUIT := Rect2(497,305,208,61)
-const GATE := Rect2(316,76,275,45)
+const GATE := Rect2(674,156,268,45)
 const SHOP_START := Rect2(704,469,222,50)
 const OVERLAY_BACK := Rect2(362,458,236,58)
 var challenge=Run.Challenge.new()
@@ -398,7 +399,7 @@ func _physics_process(dt: float) -> void:
 
 func update_camera_lift(foot_y: float, dt: float) -> void:
 	var target := clampf((LIFT_DEAD_Y-foot_y)*0.36,0.0,MAX_CAMERA_LIFT)
-	if foot_y>Run.FLOOR: target=-132.0*smoothstep(Run.FLOOR,Run.FLOOR+144.0,foot_y)
+	if foot_y>Run.FLOOR: target=-maxf(0.0,foot_y-Run.FLOOR)*.92
 	var speed := (7.5 if target<camera_lift else 5.5) if target<0 or camera_lift<0 else (4.5 if target>camera_lift else 3.2)
 	camera_lift=lerpf(camera_lift,target,1.0-exp(-speed*dt))
 	if absf(camera_lift-target)<0.035: camera_lift=target
@@ -764,13 +765,34 @@ func layout_drag_point(point:Vector2)->Vector2:
 	return hud_design_point(center)+layout_grab_fraction*layout.rect_for(key).size
 
 func hud_action_rect(key:String) -> Rect2:
+	var safe:=control_area()
 	var r:Rect2=HUD_ACTIONS[key]
-	r.position+=(hud_left_offset()+hud_right_offset())*.5 if key in ["gate","loot"] else hud_right_offset()
+	r.position+=hud_right_offset()
+	if key not in ["gate","loot"]: return r
+	# Keep touch and draw on one rectangle. The editor reserves the first
+	# 128 design pixels, so a legal custom layout always leaves a fallback.
+	var scale_y:=minf(safe.size.y/BOARD.y,1.0)
+	var scale_x:=minf(safe.size.x/BOARD.x,1.0)
+	r.size*=Vector2(scale_x,scale_y)
+	r.position.x=safe.end.x-18.0*scale_x-r.size.x
+	var pause_rect:Rect2=HUD_ACTIONS["pause"]
+	pause_rect.position+=hud_right_offset()
+	for design_y in [156.0,72.0,216.0]:
+		r.position.y=safe.position.y+design_y*scale_y
+		var clear:=safe.encloses(r) and not r.intersects(pause_rect)
+		for control in CONTROLS:
+			if r.grow(2.0).intersects(hud_control_rect(control)): clear=false
+		if clear: return r
+	r.position.y=safe.position.y+72.0*scale_y
+	r.position.x=minf(r.position.x,pause_rect.position.x-r.size.x-4.0)
 	return r
 
-func slot_rect(i: int) -> Rect2: return Rect2(Vector2(18+50*i,75)+hud_left_offset(),Vector2(45,44))
+func slot_rect(i: int) -> Rect2:
+	var safe:=control_area()
+	var scale_factor:=Vector2(minf(safe.size.x/BOARD.x,1.0),minf(safe.size.y/BOARD.y,1.0))
+	return Rect2(safe.position+Vector2(18+62*i,71)*scale_factor,Vector2(57,56)*scale_factor)
 
-func equipment_rect(i: int) -> Rect2: return Rect2(Vector2(152+33*i,85)+hud_left_offset(),Vector2(28,25))
+func equipment_rect(i: int) -> Rect2: return Rect2(Vector2(176+33*i,91)+hud_left_offset(),Vector2(28,25))
 
 func shop_slot_rect(i: int) -> Rect2: return Rect2(704+66*i,199,56,56)
 func shop_equipment_rect(i: int) -> Rect2: return Rect2(704+66*i,307,56,56)
@@ -910,7 +932,11 @@ func pointer_down(id: int, point: Vector2) -> void:
 					challenge.choose(i)
 					queue_redraw()
 					return
-			if LAYOUT_MENU.has_point(point):
+			if Rect2(157,435,646,22).has_point(point):
+				appearance.debug_hitboxes=not appearance.debug_hitboxes
+				appearance.save()
+				queue_redraw()
+			elif LAYOUT_MENU.has_point(point):
 				layout_note = ""
 				open_overlay("layout")
 			elif AUDIO_MENU.has_point(point): open_overlay("audio")
@@ -1075,7 +1101,10 @@ func draw_settings() -> void:
 	for i in 4:
 		var x:=96+192*i
 		middle(Rect2(x,386,192,22),["Лучшая победа","Убийства","Нетворс","Мин. HP"][i],15,MUTED)
-		middle(Rect2(x,409,192,34),values[i],22,LIGHT)
+		middle(Rect2(x,409,192,24),values[i],22,LIGHT)
+	var debug_box:=Rect2(157,435,646,22)
+	ui_face(debug_box,Color("#1e2932"),GOLD if appearance.debug_hitboxes else MUTED,7)
+	middle(debug_box,"Обводка всех хитбоксов  ·  "+("Вкл." if appearance.debug_hitboxes else "Выкл."),16,LIGHT)
 	btn(GUIDEBACK,"Назад")
 
 func draw_settings_card(r:Rect2, icon:Texture2D, title:String, detail:String) -> void:
@@ -1250,7 +1279,7 @@ func boss_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	var face_boss: int = e.facing
 	var row := 0
 	var frame := Motion.phase(model.elapsed*3.0)
-	if float(e.get("rooted",0.0))>0.0: frame = 0
+	if float(e.get("rooted",0.0))>0.0 or float(e.get("stun",0.0))>0.0: frame = 0
 	elif e.get("falling",false):
 		row = 3
 		frame = 2
@@ -1627,6 +1656,7 @@ func draw_world() -> void:
 	expansion_motion.weather(self,model.stage,cam,model.elapsed)
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
+	TerrainInk.paint_rear(self,bounds)
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props(lift)
@@ -1635,28 +1665,15 @@ func draw_world() -> void:
 	expansion_motion.scenery(self,model.stage,cam,model.elapsed,model.width(),model.floor_y_at)
 	var floor_y: float = Run.FLOOR
 	var path=model.world.crossing(model.stage)
-	# Continue the soil beneath the original terrain whenever the camera descends.
-	path.bed(self,bounds.position.x,538,bounds.size.x,cam)
-	var shifts:=[0.0]
-	if margin>0:
-		shifts=[-margin,margin]
-		# Extend material beyond the physical limits of the level.
-		if cam<margin: path.bed(self,-margin,Run.FLOOR,margin-cam,cam)
-		if cam+960+margin>model.width(): path.bed(self,model.width()-cam,Run.FLOOR,margin,cam)
-	for shift:float in shifts:
-		draw_set_transform(Vector2(shift,_world_draw_y))
-		paint_terrain(cam+shift)
-	draw_set_transform(Vector2(0,_world_draw_y))
-	model.world.rolling(model.stage).paint(self,cam,bounds,model.stage,path)
+	TerrainInk.paint(self,bounds)
 	path.paint(self,cam,expansion_motion)
 	var basin=model.world.short_gap(model.stage)
 	if basin: basin.paint(self,cam,expansion_motion)
 	for r in model.rocks():
 		var rr: Rect2 = r
 		rr.position.x -= cam
-		if ice and tex.has("ice_rock"): draw_texture_rect(tex["ice_rock"],rr,false)
-		elif tex.has("rock"): draw_texture_rect(tex["rock"],PropContact.rock_rect(rr,false),false)
-		else: panel(rr,Color("#5d6467"),Color("#c1c4b8"))
+		if ice: draw_texture_rect(TerrainInk.ICE_ROCK,rr,false)
+		else: draw_texture_rect(TerrainInk.ROCK,PropContact.rock_rect(rr,false),false)
 	for r in model.ladders():
 		# Authored ladders already draw behind the ground, which seats their feet.
 		if layout_region and layout_region.is_ladder(r): continue
@@ -1705,7 +1722,7 @@ func draw_world() -> void:
 		if well.x>=-65 and well.x<=1025:
 			var used:float=model.mana_well.used_at
 			expansion_motion.well(self,well,model.elapsed-used if used>=0 else -1.0,model.elapsed)
-	if model.stage<Run.World.NAMES.size()-1: draw_gate(floor_y)
+	if model.stage<Run.World.NAMES.size()-1 and (model.stage!=2 or path.pit()): draw_gate(model.floor_y_at(model.gate_x()))
 	var world_lights: Array = model.world.lights(model.stage) if model.world.has_method("lights") else []
 	draw_set_transform(Vector2.ZERO)
 	if margin>0:
@@ -1715,7 +1732,7 @@ func draw_world() -> void:
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
 	Weather.near(self,bounds)
-	ActionInk.edges(self,bounds,lift)
+	if appearance.debug_hitboxes: ActionInk.edges(self,bounds,lift)
 	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
@@ -1773,6 +1790,9 @@ func draw_world() -> void:
 			draw_circle(mark_at,7,Color("#142d2b"))
 			draw_arc(mark_at,4,0,TAU,16,Color("#8cebb5"),2,true)
 		else: strip(bar,e.hp,e.max_hp,GOLD if miniature else (FX.ICE_EDGE if boss else RED))
+		if float(e.get("stun",0.0))>0:
+			StunInk.paint(self,bar.get_center()+Vector2(0,-14+_world_draw_y),model.elapsed,e.stun)
+			draw_set_transform(Vector2(0,_world_draw_y))
 		FX.status_badge(self,bar.position+Vector2(-11,3.5),mark,false)
 		FX.status_badge(self,bar.position+Vector2(bar_w+11,3.5),frost,true)
 		EliteInk.badge(self,e,bar.position+Vector2(bar_w+29,3.5))
@@ -1910,12 +1930,14 @@ func draw_world() -> void:
 				FX.volley_hit(self,origin,fx.get("shot_dir",Vector2.RIGHT),1.-FX.timer_part(fx.life,.46))
 			else:
 				impact_sparks(origin,fx.life,FX.MARK_CORE if boosted else Color("#ffe6b2"))
-		var positive: bool = fx.kind in ["xp","heal","mana","mana_well","loot_gold"]
+		var positive: bool = fx.kind in ["xp","heal","mana","mana_well","loot_gold","loot_potion"]
 		var fade := clampf(float(fx.life)*3,0.0,1.0)
 		var c := FX.MARK_CORE if boosted else LIGHT
-		var label := str(fx.amount)
+		var label := "%d · в спину"%fx.amount if fx.get("backstab",false) else str(fx.amount)
+		if fx.get("backstab",false): c=GOLD
 		match fx.kind:
 			"loot_gold": c = GOLD; label = "+%d" % fx.amount
+			"loot_potion": c = Color("#98d6ef"); label = "+ Зелье"
 			"xp": c = GOLD; label = "+%d XP" % fx.amount
 			"heal": c = Color("#98e59c"); label = "+%d HP" % fx.amount
 			"mana": c = BLUE; label = "+%d MP" % fx.amount
@@ -1927,11 +1949,11 @@ func draw_world() -> void:
 		var blood_pos:Vector2=model.p-Vector2(cam,0)
 		draw_arc(blood_pos-Vector2(0,5),23,-PI/2,-PI/2+TAU*model.rupture_left/4.0,36,Color("#ff4859"),3,true)
 		txt(blood_pos-Vector2(62,107),"Разрыв %.1f • стой" % model.rupture_left,15,Color("#ff8484"))
-	if StunInk.visible(model.night_stun_left):
+	if StunInk.visible(maxf(model.night_stun_left,model.dive_stun)):
 		var body_scale:=player_pose_deform()*WorldInk.SCALE
 		var cue:=StunInk.anchor(model.p,cam,_world_draw_y,model.hero,ink_dir,body_scale)
 		# Above terrain, lighting, actors and damage text, but below normal HUD panels.
-		StunInk.paint(self,cue,model.elapsed,model.night_stun_left)
+		StunInk.paint(self,cue,model.elapsed,maxf(model.night_stun_left,model.dive_stun))
 		actor_transform(Vector2.ZERO)
 
 func dust_tone(alpha: float) -> Color:
@@ -1941,15 +1963,22 @@ func dust_tone(alpha: float) -> Color:
 
 func draw_gate(floor_y: float) -> void:
 	var x: float = model.gate_x()-cam
-	if x < gutter.area.position.x-90 or x > gutter.area.end.x+90: return
+	if x < gutter.area.position.x-100 or x > gutter.area.end.x+100: return
 	var edge := GOLD if model.gate_open() else Color("#8293a0")
-	var r := Rect2(x-60,floor_y-130,120,130)
+	var r := Rect2(x-78,floor_y-169,156,169)
 	if tex.has("gate"): draw_texture_rect(tex["gate"],r.grow_individual(10,6,10,0),false)
-	else: draw_colored_polygon(PackedVector2Array([r.position+Vector2(0,35),r.position+Vector2(27,0),r.position+Vector2(93,0),r.position+Vector2(120,35),r.end,Vector2(r.position.x,r.end.y)]),Color("#524943"))
-	draw_arc(Vector2(x,floor_y-66),45,PI,TAU,28,edge,5,true)
-	draw_rect(Rect2(x-43,floor_y-66,86,66),Color("#142228") if model.gate_open() else Color("#2c333b"))
-	for dx in [-34,-17,0,17,34]:
-		if not model.gate_open(): draw_line(Vector2(x+dx,floor_y-64),Vector2(x+dx,floor_y),edge,3)
+	else: draw_colored_polygon(PackedVector2Array([r.position+Vector2(0,35),r.position+Vector2(35,0),r.position+Vector2(121,0),r.position+Vector2(156,35),r.end,Vector2(r.position.x,r.end.y)]),Color("#524943"))
+	draw_arc(Vector2(x,floor_y-86),58.5,PI,TAU,28,edge,5,true)
+	var mouth:=PackedVector2Array([Vector2(x-56,floor_y),Vector2(x-56,floor_y-86)])
+	for k in range(1,25):
+		var angle:=PI+PI*k/24
+		mouth.append(Vector2(x,floor_y-86)+Vector2(cos(angle)*56,sin(angle)*54))
+	mouth.append(Vector2(x+56,floor_y))
+	draw_colored_polygon(mouth,Color("#142228") if model.gate_open() else Color("#2c333b"))
+	if model.gate_open():
+		Venom.glow(self,Vector2(x,floor_y-72),100,138,GOLD,.42)
+	for dx in [-44,-22,0,22,44]:
+		if not model.gate_open(): draw_line(Vector2(x+dx,floor_y-84),Vector2(x+dx,floor_y),edge,3)
 
 var blood_edges: ImageTexture
 

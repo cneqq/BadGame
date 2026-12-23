@@ -1,10 +1,10 @@
 extends RefCounted
 ## Horizontal-only dash state. The caller owns input edges, world collision, gravity, damage
 ## and rendering. World coordinates are never changed here.
-const DISTANCE := 104.0
+const DISTANCE := 156.0
 const COOLDOWN := 4.0
 const DOUBLE_TAP_WINDOW := 0.26
-const DURATION := 0.17
+const DURATION := 0.22
 const SPEED := DISTANCE / DURATION
 # Vector2 positions in this world are floats; don't confuse subpixel noise with a wall.
 const CONTACT_EPS := 0.001

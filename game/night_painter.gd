@@ -14,7 +14,7 @@ static func actor(v,e:Dictionary,feet:Vector2,tint:Color)->void:
 	var flurry:=Night.rapid_age(v.model,e)
 	if e.wind>0.0:
 		face=e.aim
-		row=1 if e.boss_mode=="chain" else (3 if e.boss_mode=="slam" else 0)
+		row=1 if e.boss_mode in ["chain","hook_swing"] else (3 if e.boss_mode in ["slam","knife"] else 0)
 		frame=clampi(floori(8.0*(1.0-e.wind/e.windup)),0,7)
 	elif not String(e.get("hook_phase","")).is_empty():
 		face=e.aim
@@ -31,7 +31,7 @@ static func actor(v,e:Dictionary,feet:Vector2,tint:Color)->void:
 			frame=clampi(floori(8.0*(phase-Night.RAPID_WINDUP)/(Night.RAPID_PERIOD-Night.RAPID_WINDUP)),0,7)
 	elif e.boss_cast_timer>0.0 and e.boss_cast!="chain":
 		face=e.aim
-		row=2 if e.boss_cast=="chain" else (4 if e.boss_cast=="slam" else 0)
+		row=2 if e.boss_cast in ["chain","hook_swing"] else (4 if e.boss_cast in ["slam","knife"] else 0)
 		frame=clampi(floori(8.0*(1.0-e.boss_cast_timer/.46)),0,7)
 	elif absf(e.motion_vx)>1 and e.rooted<=0 and e.mist_life<=0 and not e.falling and v.tex.has(Walker.KEY):
 		var height:=WorldInk.height(e.h)
@@ -69,6 +69,20 @@ static func area(v,e:Dictionary)->void:
 		v.draw_dashed_line(origin,end,Color(c,.45+.48*part),2,8,true,true)
 		var sigil:Vector2=e.aim_point-Vector2(v.cam,0)
 		v.draw_arc(sigil,11.0-4.0*part,0,TAU,24,Color(c,.85),1.5,true)
+		return
+	if mode in ["knife","hook_swing"]:
+		if warm:
+			var end:=center+Vector2(e.aim*Night.RADII[mode],0)
+			v.draw_line(center,end,Color(c,.45+.4*part),2,true)
+			v.draw_line(end,end-Vector2(0,10),Color(c,.85),2,true)
+		elif e.boss_cast_timer>0.0:
+			var sweep:=clampf(1-e.boss_cast_timer/.46,0,1)
+			var start:float=-1.0+sweep
+			var finish:float=.6+sweep
+			if e.aim<0:
+				start=PI-(.6+sweep)
+				finish=PI-(-1.0+sweep)
+			v.draw_arc(center-Vector2(0,38),Night.RADII[mode]*.75,start,finish,18,Color(c,1-sweep),3,true)
 		return
 	var radius:float=Night.RADII[mode]
 	var active:bool=(mode=="mist" and e.mist_life>0.0) or (mode=="slam" and e.boss_cast_timer>0.0)

@@ -67,6 +67,11 @@ static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
 	if s.has("short_gap"): _add(result,CHEST,s.short_gap.left+266,world.FLOOR-66,12,0)
 	if stage==1: _attach_mine_cache(world,s,result)
 	if stage==KEY_STAGE: _attach_night_key(world,s,result)
+	for obj in result:
+		if obj.kind==BARREL: continue
+		var roll:=posmod(hash([world.run_seed,stage,obj.id,"potion"]),100)
+		if roll<(40 if obj.kind==CHEST else 22):
+			obj.potion="health_potion" if roll%2==0 else "mana_potion"
 	return result
 
 static func _attach_mine_cache(world,s:Dictionary,result:Array[Dictionary]) -> void:
@@ -229,6 +234,7 @@ func open_nearby(r) -> bool:
 	return true
 
 func _pay(r,obj:Dictionary) -> void:
+	if obj.has("potion"): obj.potion_ready=true
 	var before: int=r.shop.gold
 	r.reward(obj.gold)
 	var got: int=r.shop.gold-before
@@ -285,6 +291,14 @@ static func _segment_rect(start:Vector2,delta:Vector2,rect:Rect2) -> float:
 	return near
 
 func tick(r,dt:float) -> void:
+	for obj in objects:
+		if not obj.get("potion_ready",false): continue
+		var delta:Vector2=obj.foot-r.p
+		if absf(delta.x)<=56 and absf(delta.y)<=45 and r.clear_line(r.p-Vector2(0,25),obj.foot-Vector2(0,12)):
+			if r.shop.grant_potion(obj.potion):
+				obj.potion_ready=false
+				r.effects.append({"pos":obj.foot-Vector2(0,35),"kind":"loot_potion","life":.76,"amount":1})
+				r.audio_cue.emit("coin")
 	# Batches share a simulation frame. A neighbor lit by this frame's blast
 	# must get its entire warning, irrespective of placement order or delta.
 	var expired:=false

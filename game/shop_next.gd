@@ -87,6 +87,15 @@ func buy(id: String) -> bool:
 		_counts[id]=int(_counts.get(id,0))+1
 	return true
 
+func grant_potion(id:String)->bool:
+	if not DRINKS.has(id): return false
+	if _counts.has(id):
+		if _counts[id]>=MAX_STACK: return false
+	elif _consumables.size()>=CONSUMABLE_SLOTS: return false
+	else: _consumables.append(id)
+	_counts[id]=int(_counts.get(id,0))+1
+	return true
+
 func is_consumable(id: String) -> bool: return DRINKS.has(id)
 func item_tier(id: String) -> int: return _tiers.get(id,0)
 func is_upgraded(id: String) -> bool: return item_tier(id)>=2

@@ -36,6 +36,10 @@ static func objects(v) -> void:
 			# The real loot_gold event is the only coin burst; gallery samples
 			# still demonstrate chest + coins by default independently.
 			v.expansion_motion.play(v,clip(obj),pos,age(obj,v.model.elapsed),false)
+		if obj.get("potion_ready",false):
+			var at:=pos-Vector2(0,28+3*sin(v.clock*5))
+			v.draw_circle(at,16,Color("#c6d6ee38"))
+			v.ui_item_icon(obj.potion,at,28)
 		if not cache.is_empty() and gate_age<0.0:
 			# The short grate belongs to the chest, not to the hallway geometry.
 			v.expansion_motion.play(v,"gate",pos,gate_age)

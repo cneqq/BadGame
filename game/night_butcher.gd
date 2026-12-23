@@ -6,10 +6,10 @@ const HOOK_TRAVEL := 555.0
 const SPEC := {"name":"Ночной мясник","sprite":"boss_night_butcher","source":"Original Boss",
 	"hp":4000.0,"mana":0.0,"damage_min":28.0,"damage_max":35.0,"xp":115,"x":0.0,
 	"speed":88.0,"range":HOOK_CAST_RANGE,"h":116.0,"hover":0.0,"style":"night_butcher","windup":0.78,"recovery":1.20}
-const RADII := {"slam":101.0,"mist":117.0}
-const CAST_TIME := {"chain":0.69,"slam":0.78,"mist":1.00}
-const LABEL := {"chain":"Цепной захват","slam":"Раскол земли","mist":"Мёртвый туман"}
-const COLORS := {"chain":Color("#ffc78f"),"slam":Color("#ff9d71"),"mist":Color("#bbdf7b")}
+const RADII := {"slam":101.0,"mist":117.0,"knife":112.0,"hook_swing":116.0}
+const CAST_TIME := {"chain":0.69,"slam":0.78,"mist":1.00,"knife":.38,"hook_swing":.46}
+const LABEL := {"chain":"Цепной захват","slam":"Раскол земли","mist":"Мёртвый туман","knife":"Удар ножом","hook_swing":"Удар крюком"}
+const COLORS := {"chain":Color("#ffc78f"),"slam":Color("#ff9d71"),"mist":Color("#bbdf7b"),"knife":Color("#ffd098"),"hook_swing":Color("#ffc78f")}
 const MIST_LIFE := 1.55
 const REEL_TIME := 0.30
 const STUN_TIME := 1.0
@@ -38,7 +38,13 @@ static func release(r,e:Dictionary)->void:
 	e.boss_cast_count+=1
 	e.boss_cast_timer=0.46
 	e.cooldown=1.5 if mode=="slam" else (2.12 if mode=="mist" else 1.72)
-	r.audio_cue.emit("night_"+mode)
+	r.audio_cue.emit("swing" if mode in ["knife","hook_swing"] else "night_"+mode)
+	if mode in ["knife","hook_swing"]:
+		e.cooldown=.64
+		var forward:float=(r.p.x-e.x)*e.aim
+		if forward>=-10 and forward<=RADII[mode] and absf(r.p.y-e.y)<RAPID_HEIGHT and r.clear_line(r.foe_center(e),r.p-Vector2(0,30)):
+			r.take_hit(e)
+		return
 	match mode:
 		"chain":
 			var origin:Vector2=hook_hand(r,e,0)
@@ -102,7 +108,7 @@ static func tick(r,e:Dictionary,dt:float)->void:
 			if absf(r.p.x-e.x)<=RADII.mist and absf(r.p.y-e.y)<75 and r.clear_line(r.foe_center(e),r.p-Vector2(0,30)): r.take_hit(e)
 		return
 	if e.wind>0.0:
-		if r.difficulty==r.Challenge.HARD and e.wind>.20 and e.boss_mode=="chain":
+		if r.difficulty==r.Challenge.HARD and e.wind>.20 and float(e.get("turn_lock",0.0))<=0 and e.boss_mode in ["chain","knife","hook_swing"]:
 			e.aim=1 if r.p.x>=e.x else -1
 			e.aim_point=r.aimed_point(r.foe_center(e),HOOK_SPEED)
 		e.wind=maxf(0.0,e.wind-r.attack_clock(dt))
@@ -115,7 +121,7 @@ static func tick(r,e:Dictionary,dt:float)->void:
 	var pursuing:bool=r.elapsed<float(e.get("pursue_until",0.0))
 	if e.cooldown<=0.0 and absf(r.p.y-e.y)<142.0 and line:
 		if absf(dx)<=115.0:
-			mode=["slam","mist","chain"][int(e.boss_cast_count)%3]
+			mode=["knife","hook_swing","slam","knife","mist","hook_swing"][int(e.boss_cast_count)%6]
 		elif not pursuing and absf(dx)<=e.range and (int(e.boss_cast_count)%3==0 or absf(dx)>285.0):
 			mode="chain"
 	if not mode.is_empty():
