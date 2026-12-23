@@ -179,7 +179,7 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 		cancel(r,e)
 		return false
 	var kind:String=a.kind
-	a.age=minf(float(a.age)+dt,float(a.duration))
+	a.age=minf(float(a.age)+(r.attack_clock(dt) if a.phase=="tell" else dt),float(a.duration))
 	var t:=_ratio(a)
 	if a.phase=="tell":
 		e.wind=maxf(0.0,float(a.duration)-a.age)

@@ -230,7 +230,7 @@ func open_nearby(r) -> bool:
 
 func _pay(r,obj:Dictionary) -> void:
 	var before: int=r.shop.gold
-	r.shop.add_gold(obj.gold)
+	r.reward(obj.gold)
 	var got: int=r.shop.gold-before
 	if got<=0: return
 	r.effects.append({"pos":middle(obj)-Vector2(0,20),"kind":"loot_gold","life":.76,"amount":got})
@@ -316,7 +316,8 @@ func _detonate(r,obj:Dictionary) -> void:
 		if p.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,p): r.harm(e,BLAST_FOE,false,"loot_blast")
 	var hero: Vector2=r.p-Vector2(0,30)
 	if r.immunity<=0.0 and hero.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,hero):
-		r.hp=maxf(0.0,r.hp-BLAST_HERO)
+		var damage:float=r.hazard_damage(BLAST_HERO)
+		r.hp=maxf(0.0,r.hp-damage)
 		r.immunity=.34
-		r.effects.append({"pos":r.p-Vector2(0,83),"kind":"hurt","life":.46,"amount":int(BLAST_HERO)})
+		r.effects.append({"pos":r.p-Vector2(0,83),"kind":"hurt","life":.46,"amount":int(damage)})
 		r.audio_cue.emit("hurt")

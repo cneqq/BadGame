@@ -57,7 +57,7 @@ static func release(r,e:Dictionary)->void:
 # Called after common leash/grounding logic. It does not replace navigation for
 # other creatures, nor can the boss pull a player through solid geometry.
 static func rapid_age(r,e:Dictionary)->float:
-	return r.elapsed-float(e.rapid_started_at) if e.has("rapid_started_at") else -1.0
+	return r.attack_clock(r.elapsed-float(e.rapid_started_at)) if e.has("rapid_started_at") else -1.0
 
 static func rapid_phase(age:float)->float:
 	var cycle:=floori((age+.000001)/RAPID_PERIOD)
@@ -74,7 +74,7 @@ static func rapid(r,e:Dictionary,dt:float)->bool:
 	# Swing 3 times (1.5/s), facing the landing spot. After the first second
 	# the player can dodge, and only the active contact window can deal damage.
 	var clock:=rapid_phase(age)
-	if clock+.000001>=RAPID_WINDUP and clock-dt+.000001<RAPID_WINDUP:
+	if clock+.000001>=RAPID_WINDUP and clock-r.attack_clock(dt)+.000001<RAPID_WINDUP:
 		var forward:float=(r.p.x-e.x)*e.aim
 		r.audio_cue.emit("swing")
 		if forward>=-6.0 and forward<=RAPID_RANGE and absf(r.p.y-e.y)<=RAPID_HEIGHT and r.clear_line(r.foe_center(e),r.p-Vector2(0,30)):
@@ -102,7 +102,7 @@ static func tick(r,e:Dictionary,dt:float)->void:
 			if absf(r.p.x-e.x)<=RADII.mist and absf(r.p.y-e.y)<75 and r.clear_line(r.foe_center(e),r.p-Vector2(0,30)): r.take_hit(e)
 		return
 	if e.wind>0.0:
-		e.wind=maxf(0.0,e.wind-dt)
+		e.wind=maxf(0.0,e.wind-r.attack_clock(dt))
 		if e.wind<=0.0: release(r,e)
 		return
 	var dx:float=r.p.x-e.x

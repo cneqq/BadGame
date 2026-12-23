@@ -129,7 +129,7 @@ func step(r,dt:float)->void:
 		var impact:=target
 		if hit:
 			impact.y=clampf(r.p.y-r.PLAYER_HEIGHT,previous,current)
-			r.take_environment_hit(ROCK_DAMAGE)
+			r.take_environment_hit(r.hazard_damage(ROCK_DAMAGE))
 		r.effects.append({"pos":impact,"kind":"dust","life":.31,"amount":0})
 		rock_at=-1
 		next_rock=4.2+fposmod(target.x*.013,2.4)

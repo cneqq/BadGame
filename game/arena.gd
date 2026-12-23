@@ -50,8 +50,9 @@ const SHOP_EXIT_QUIT := Rect2(497,305,208,61)
 const GATE := Rect2(316,76,275,45)
 const SHOP_START := Rect2(704,469,222,50)
 const OVERLAY_BACK := Rect2(362,458,236,58)
-const LAYOUT_MENU := Rect2(157,219,310,132)
-const AUDIO_MENU := Rect2(493,219,310,132)
+var challenge=Run.Challenge.new()
+const LAYOUT_MENU := Rect2(157,132,310,132)
+const AUDIO_MENU := Rect2(493,132,310,132)
 const MOVE_OPTION = preload("res://assets/hud/settings_reposition.svg")
 const SOUND_OPTION = preload("res://assets/hud/settings_audio.svg")
 const AUDIO_OPTIONS := [Rect2(254,182,452,54),Rect2(254,253,452,54)]
@@ -137,6 +138,7 @@ var ui_styles: Dictionary = {}
 var title_font := FontVariation.new()
 
 func _ready() -> void:
+	challenge.load_data()
 	get_tree().quit_on_go_back = false
 	add_child(home_art)
 	add_child(gutter)
@@ -330,6 +332,7 @@ func _physics_process(dt: float) -> void:
 	var on_rail: bool = model.climbing
 	var falling: bool = not model.grounded and model.v.y>115.0 and not model.climbing
 	model.advance(dt,axis,held.values().has("attack") or Input.is_key_pressed(KEY_J))
+	if model.state in ["lost","won"]: challenge.record(model)
 	if on_rail and model.climbing and floori(old_foot_y/38.0)!=floori(model.p.y/38.0): _cue("rung")
 	if model.hero==1 and model.visual_attack_grounded and model.archer_plant<=0.0 and absf(model.v.x)>1.0:
 		var age:float=model.elapsed-model.visual_attack_at
@@ -429,6 +432,7 @@ func begin(which: int = 0) -> void:
 	cam = 0.0
 	use_note_time = 0.0
 	reset_motion()
+	model.difficulty=challenge.selected
 	model.prepare_run(which)
 	if model.next_shop:
 		model.begin_prepared_stage()
@@ -849,6 +853,11 @@ func pointer_down(id: int, point: Vector2) -> void:
 		return
 	match overlay:
 		"settings":
+			for i in 3:
+				if difficulty_rect(i).has_point(point):
+					challenge.choose(i)
+					queue_redraw()
+					return
 			if LAYOUT_MENU.has_point(point):
 				layout_note = ""
 				open_overlay("layout")
@@ -980,13 +989,30 @@ func painted_player_pose() -> Vector2i:
 func draw_home() -> void:
 	home_art.paint_foreground(self,font)
 
+func difficulty_rect(i:int)->Rect2:
+	return Rect2(157+i*218,279,210,44)
+
 func draw_settings() -> void:
 	ui_backdrop(0)
-	ui_section("ПАРАМЕТРЫ","Настройки","Подстрой управление и звук под себя.")
+	ui_section("ПАРАМЕТРЫ","Настройки","Сложность применяется со следующего забега.")
 	ui_divider(122)
 	draw_settings_card(LAYOUT_MENU,MOVE_OPTION,"Расположение кнопок","Настрой позиции боевых кнопок")
 	var sound_note := "Звук выключен" if appearance.muted else "Громкость · %d%%" % roundi(appearance.volume*100.0)
 	draw_settings_card(AUDIO_MENU,SOUND_OPTION,"Звук",sound_note)
+	var d:int=challenge.selected
+	for i in 3:
+		var r:=difficulty_rect(i)
+		ui_face(r,Color("#efc77d") if d==i else Color("#1e2932"),GOLD if d==i else MUTED,10)
+		ui_heading(r,Run.Challenge.NAMES[i],19,Color("#18212a") if d==i else LIGHT)
+	middle(Rect2(10,328,940,26),Run.Challenge.NOTES[d],15,LIGHT)
+	middle(Rect2(50,359,860,25),"РЕКОРДЫ  ·  "+Run.Challenge.NAMES[d].to_upper() if challenge.saved else "Не удалось сохранить данные",15,GOLD)
+	var best:float=challenge.get_stat("time",d)
+	var low:float=challenge.get_stat("low",d)
+	var values:=[OutcomeInk.timer(best) if best>0 else "—",str(int(challenge.get_stat("kills",d))),str(int(challenge.get_stat("worth",d))),str(ceili(low)) if low>0 else "—"]
+	for i in 4:
+		var x:=96+192*i
+		middle(Rect2(x,386,192,22),["Лучшая победа","Убийства","Нетворс","Мин. HP"][i],15,MUTED)
+		middle(Rect2(x,409,192,34),values[i],22,LIGHT)
 	btn(GUIDEBACK,"Назад")
 
 func draw_settings_card(r:Rect2, icon:Texture2D, title:String, detail:String) -> void:
@@ -1638,7 +1664,7 @@ func draw_world() -> void:
 		var miniature: bool = e.get("mini_boss",false)
 		if miniature and frost<=0.0:
 			tint=tint*Color("#ffe0bd" if e.style=="charge" else "#e2d9bf")
-		if e.wind>0 and e.wind>e.windup*.75: pass
+		if model.hide_guide(e): pass
 		elif e.style=="night_butcher": NightPainter.area(self,e)
 		elif e.wind>0 and e.style=="seeker_boss": seeker_telegraph(e)
 		elif e.wind>0 and e.style=="archer_boss": boss_telegraph(e)
@@ -1676,7 +1702,7 @@ func draw_world() -> void:
 		EliteInk.badge(self,e,bar.position+Vector2(bar_w+29,3.5))
 		if boss:
 			var danger := ""
-			if e.wind>0 and e.wind>e.windup*.75: pass
+			if model.hide_guide(e): pass
 			elif e.wind>0 and e.boss_mode=="rupture": danger="Разрыв"
 			elif e.wind>0 and e.boss_mode=="gust": danger="Порыв"
 			elif e.wind>0.0 and e.style=="night_butcher": danger=Run.Night.LABEL.get(e.boss_mode,"")

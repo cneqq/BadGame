@@ -45,7 +45,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 	if a.is_empty(): return false
 	var t:=_ratio(a)
 	if a.phase=="tell":
-		if t<.25: return true
+		if t<.25 and view.model.difficulty==view.model.Challenge.NORMAL: return true
 		match a.kind:
 			"moth":
 				_moth_guide(view,a,t)
@@ -79,7 +79,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 	elif a.phase=="move":
 		match a.kind:
 			"mole":
-				_warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,.92)
+				if view.model.difficulty!=view.model.Challenge.HARD: _warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,.92)
 				_sprite(view,DUST,toe-Vector2(0,5),Vector2(52.0,26.0),Color(EARTH,.58))
 			"ram": view.expansion_motion.cast(view,a,toe,view.cam)
 			"moth":
