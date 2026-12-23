@@ -14,6 +14,7 @@ const RoomLandmarks := preload("res://game/room_landmarks.gd")
 const SecretCache := preload("res://game/secret_cache.gd")
 const IceSlide := preload("res://game/ice_slide.gd")
 const SwingPlatform := preload("res://game/swing_platform.gd")
+const CrumbleSlope := preload("res://game/crumble_slope.gd")
 const NightRoute := preload("res://game/night_route.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
@@ -131,6 +132,7 @@ func generate(seed_value: int) -> void:
 		SecretCache.install(self,stage,s)
 		IceSlide.install(self,stage,s)
 		SwingPlatform.install(self,stage,s)
+		CrumbleSlope.install(self,stage,s)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
@@ -450,6 +452,8 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 
 static func region_layout(stage: int) -> GDScript:
 	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
+
+func crumble_layout(stage:int)->Dictionary: return _stages[stage].get("crumble",{}).duplicate()
 
 func swing_layout(stage:int)->Dictionary: return _stages[stage].get("swing",{}).duplicate()
 

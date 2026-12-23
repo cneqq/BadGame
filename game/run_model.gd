@@ -91,6 +91,7 @@ var _blood_altar := BloodAltar.new()
 var _ice_icicle := IceIcicle.new()
 var _mine_lift := MineLift.new()
 var _swing := World.SwingPlatform.new()
+var _crumble := World.CrumbleSlope.new()
 var mana_well := ManaWell.new()
 var _ice_bridge := World.IceBridge.new()
 var _ice_slide := World.IceSlide.new()
@@ -270,6 +271,7 @@ func night_controls_locked() -> bool:
 	return night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
 
 func begin_night_reel(duration: float) -> void:
+	_crumble.detach(self)
 	_swing.detach(self)
 	creep_ride.leave(self)
 	reset_dive()
@@ -339,6 +341,8 @@ func optional_blood_altar() -> Dictionary:
 func optional_ice_icicle() -> Dictionary:
 	return _ice_icicle.snapshot(PLAYER_HALF) if stage==IceIcicle.STAGE else {}
 
+func optional_crumble()->Dictionary: return _crumble.snapshot(elapsed)
+
 func optional_swing()->Dictionary: return _swing.snapshot()
 
 func optional_mine_lift() -> Dictionary:
@@ -364,7 +368,7 @@ func ascent_candidate():
 	return null
 
 func jump_or_climb() -> void:
-	if creep_ride.attached() or _swing.riding:
+	if creep_ride.attached() or _swing.riding or _crumble.standing:
 		jump()
 		return
 	if state!="combat" or night_controls_locked(): return
@@ -394,7 +398,7 @@ func can_drop() -> bool:
 		if _feet_touch_top(rock): return false
 	if climbing and near_ladder(): return true
 	if not grounded: return false
-	if creep_ride.attached() or _swing.riding: return true
+	if creep_ride.attached() or _swing.riding or _crumble.standing: return true
 	if _mine_lift.player_support() and _feet_touch_top(_mine_lift.deck()): return true
 	for deck in scaffolds()+_escape_steps():
 		if _feet_touch_top(deck): return true
@@ -402,6 +406,7 @@ func can_drop() -> bool:
 
 func drop_one_level() -> bool:
 	if not can_drop(): return false
+	_crumble.detach(self)
 	_ice_slide.reset()
 	_swing.detach(self)
 	creep_ride.leave(self)
@@ -558,6 +563,7 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	_crumble.reset()
 	_ice_slide.reset()
 	_swing.reset()
 	creep_ride.reset()
@@ -619,6 +625,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	_crumble.enter(world,stage)
 	_ice_slide.reset()
 	_swing.enter(world,stage)
 	creep_ride.reset()
@@ -791,6 +798,7 @@ func mine_lift_boarding_hint() -> bool:
 
 func interact_world() -> bool:
 	if near_trader():
+		_crumble.detach(self)
 		_swing.detach(self)
 		creep_ride.leave(self)
 		merchant_shop=true
@@ -818,6 +826,7 @@ func enter_gate() -> bool:
 		gate_flash = 1.8
 		return false
 	pending_stage = stage+1
+	_crumble.detach(self)
 	_swing.detach(self)
 	creep_ride.leave(self)
 	butcher.reset()
@@ -849,6 +858,7 @@ func jump() -> void:
 			jump_after_arrow = true
 			return
 		archer_plant = 0.0
+		_crumble.detach(self)
 		_swing.detach(self)
 		creep_ride.leave(self)
 		ascent_rail = Rect2()
@@ -1274,11 +1284,13 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	CreepActions.tick_pools(self,dt)
 	creep_ride.before_move(self)
 	_swing.validate(self)
+	_crumble.validate(self)
 
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].life -= dt
 		if effects[i].life <= 0: effects.remove_at(i)
 	if hp <= 0:
+		_crumble.detach(self)
 		_swing.detach(self)
 		creep_ride.leave(self)
 		state = "lost"
@@ -1290,6 +1302,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				bolts[i].source.hook_phase=""
 				bolts.remove_at(i)
 	elif stage+1 == World.NAMES.size() and final_boss_defeated:
+		_crumble.detach(self)
 		_swing.detach(self)
 		creep_ride.leave(self)
 		state = "won"
@@ -1322,6 +1335,7 @@ func _update_ice_bridge() -> void:
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
 	creep_ride.before_move(self)
+	_crumble.step(self)
 	_swing.step(self,dt)
 	_mine_lift.step(self,dt)
 	dash_contact_frame=false
@@ -1383,7 +1397,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	var local_floor := floor_y_at(p.x)
 	# Continuous terrain does not turn a short walk downhill into a fall,
 	# and a leap (or walking off a raised deck) still follows gravity.
-	if local_floor-floor_y_at(old_x)<24 and grounded and not _mine_lift.occupied and v.y>=0.0 and absf(p.y-floor_y_at(old_x))<.08:
+	if local_floor-floor_y_at(old_x)<24 and grounded and not _mine_lift.occupied and not _crumble.standing and v.y>=0.0 and absf(p.y-floor_y_at(old_x))<.08:
 		p.y=local_floor
 	var old_y := p.y
 	var fall_speed := v.y
@@ -1399,9 +1413,12 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			if p.x+PLAYER_HALF > r.position.x+0.02 and p.x-PLAYER_HALF < r.end.x-0.02 and old_y <= r.position.y+0.05 and p.y >= r.position.y:
 				landing = minf(landing,r.position.y)
 		landing=_swing.landing(self,Vector2(old_x,old_y),landing,was_grounded)
+		landing=_crumble.landing(self,Vector2(old_x,old_y),landing,was_grounded)
 		var swing_y:=landing
 		landing=creep_ride.landing(self,Vector2(old_x,old_y),landing,was_grounded)
-		if landing<swing_y-.05: _swing.riding=false
+		if landing<swing_y-.05:
+			_swing.riding=false
+			_crumble.standing=false
 	if p.y >= landing:
 		if not was_grounded and fall_speed > 170.0:
 			effects.append({"pos":Vector2(p.x,landing),"kind":"dust","life":0.31,"amount":0})
@@ -1410,6 +1427,8 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		v.y = 0.0
 		grounded = true
 		dropping_through = false
+
+	_crumble.finish(self)
 
 	if step_from!=INF:
 		var step_y:=World.NightRoute.walking_step(old_x,p.x,step_from)

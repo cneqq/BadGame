@@ -20,6 +20,7 @@ const MineLiftInk := preload("res://game/mine_lift_ink.gd")
 const IceIcicleInk := preload("res://game/ice_icicle_ink.gd")
 const IceBridgeInk := preload("res://game/ice_bridge_ink.gd")
 const SwingPlatformInk := preload("res://game/swing_platform_ink.gd")
+const CrumbleSlopeInk := preload("res://game/crumble_slope_ink.gd")
 const NightInk := preload("res://game/night_route_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
@@ -539,6 +540,7 @@ func reset_motion() -> void:
 	boot_dust.clear()
 
 func menu() -> void:
+	model._crumble.reset()
 	model._swing.reset()
 	model.creep_ride.reset()
 	model.merchant_shop=false
@@ -1721,6 +1723,7 @@ func draw_world() -> void:
 	IceSlideInk.draw(self,model.world.ice_slide_layout(model.stage),cam)
 	mine_lift_ink.surface(self,lift,cam,BOARD.x)
 	swing_ink.surface(self,model.optional_swing(),cam,BOARD.x)
+	CrumbleSlopeInk.surface(self,model.optional_crumble(),cam,BOARD.x)
 	ice_bridge_ink.surface(self,bridge,cam,BOARD.x)
 	arena_challenge_ink.surface(self,challenge)
 	LootInk.objects(self)
