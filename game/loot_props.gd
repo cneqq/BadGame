@@ -208,21 +208,38 @@ static func _segment_rect(start:Vector2,delta:Vector2,rect:Rect2) -> float:
 	return near
 
 func tick(r,dt:float) -> void:
+	# Batches share a simulation frame. A neighbor lit by this frame's blast
+	# must get its entire warning, irrespective of placement order or delta.
+	var expired:=false
 	for obj in objects:
 		if obj.state!="live": continue
 		obj.fuse=maxf(0.0,float(obj.fuse)-dt)
-		if obj.fuse>.000001: continue
-		obj.state="spent"
-		obj.motion_at=r.elapsed
-		var center:=middle(obj)
-		r.audio_cue.emit("night_slam")
-		for e: Dictionary in r.foes:
-			if e.hp<=0 or e.get("is_boss",false): continue
-			var p: Vector2=r.foe_center(e)
-			if p.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,p): r.harm(e,BLAST_FOE,false,"loot_blast")
-		var hero: Vector2=r.p-Vector2(0,30)
-		if r.immunity<=0.0 and hero.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,hero):
-			r.hp=maxf(0.0,r.hp-BLAST_HERO)
-			r.immunity=.34
-			r.effects.append({"pos":r.p-Vector2(0,83),"kind":"hurt","life":.46,"amount":int(BLAST_HERO)})
-			r.audio_cue.emit("hurt")
+		if obj.fuse<=.000001: expired=true
+	if not expired: return
+	var due: Array[Dictionary]=[]
+	for obj in objects:
+		if obj.state=="live" and obj.fuse<=.000001: due.append(obj)
+	if due.size()>1:
+		due.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return int(a.id)<int(b.id))
+	for obj in due: _detonate(r,obj)
+
+func _detonate(r,obj:Dictionary) -> void:
+	obj.state="spent"
+	obj.motion_at=r.elapsed
+	var center:=middle(obj)
+	for other in objects:
+		if other.kind!=BARREL or other.state!="ready": continue
+		var other_center:=middle(other)
+		if other_center.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,other_center):
+			_hit(r,other)
+	r.audio_cue.emit("night_slam")
+	for e: Dictionary in r.foes:
+		if e.hp<=0 or e.get("is_boss",false): continue
+		var p: Vector2=r.foe_center(e)
+		if p.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,p): r.harm(e,BLAST_FOE,false,"loot_blast")
+	var hero: Vector2=r.p-Vector2(0,30)
+	if r.immunity<=0.0 and hero.distance_squared_to(center)<=BLAST*BLAST and r.clear_line(center,hero):
+		r.hp=maxf(0.0,r.hp-BLAST_HERO)
+		r.immunity=.34
+		r.effects.append({"pos":r.p-Vector2(0,83),"kind":"hurt","life":.46,"amount":int(BLAST_HERO)})
+		r.audio_cue.emit("hurt")
