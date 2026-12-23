@@ -21,12 +21,32 @@ func _initialize():
 					for tick in 60:
 						path.step(r,dt)
 						if path.rock_at<0: break
-					assert(path.rock_at<0 and hp-r.hp==(120 if dx==0 else 0))
+					assert(path.rock_at<0 and hp-r.hp==(80 if dx==0 else 0))
 		r.foes.clear()
 		r.p=Vector2(180,421)
 		r.immunity=0
 		r.hp=r.max_hp
 		r.loot._detonate(r,{"foot":r.p,"kind":"barrel"})
-		assert(r.hp==r.max_hp-100)
+		assert(r.hp==r.max_hp-250)
+		r.stage=2
+		r.enter_stage()
+		r.foes.clear()
+		print("Hero ",hero," HP ",r.max_hp)
+		for immune in [true,false]:
+			r.hp=r.max_hp
+			r.immunity=1 if immune else 0
+			r.p=Vector2(180,421)
+			r.grounded=true
+			var ice=Run.IceIcicle.new()
+			ice._layout={"x":180.0,"anchor_y":100.0,"impact_y":421.0}
+			ice.step(r,r.p,.016)
+			ice.step(r,r.p,1.4)
+			assert(r.max_hp-r.hp==(0 if immune else 75))
+			assert(r.chill_left==(0 if immune else 2))
+		assert(r.basic_attack_rate()==.75)
+		r.move(.016,1,0)
+		assert(absf(r.v.x-Run.PLAYER_SPEEDS[hero]*.65)<.01)
+		for i in 121: r.advance(1.0/60,0,false)
+		assert(r.chill_left==0 and r.basic_attack_rate()==1.0)
 	print("Rock and barrel damage OK")
 	quit()

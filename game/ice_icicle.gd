@@ -10,7 +10,8 @@ const ARM_DISTANCE := 33.0
 const WARNING := .85
 const DROP_TIME := .46
 const SHATTER_TIME := .38
-const DAMAGE := 30.0
+const DAMAGE := 75.0
+const CHILL_SECONDS := 2.0
 const EPS := .000001
 
 var _layout:Dictionary={}
@@ -142,7 +143,9 @@ func step(r,old_feet:Vector2,dt:float) -> void:
 		# Immunity or armor can prevent/reduce this hit. Never reattempt it
 		# after the old immunity runs out while the same shard is still visible.
 		_contacted=true
+		var before:float=r.hp
 		r.take_environment_hit(DAMAGE)
+		if r.hp<before: r.chill_left=CHILL_SECONDS
 	if _age>=DROP_TIME-EPS:
 		_phase="spent"
 		_age=minf(SHATTER_TIME,maxf(0.0,remaining-part))

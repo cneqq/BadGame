@@ -141,6 +141,7 @@ var frost_pending_id := -1
 var frost_pending_direction := Vector2.RIGHT
 var jump_after_arrow := false
 var immunity := 0.0
+var chill_left := 0.0
 var slow := 0.0
 var fury := 0.0
 var elapsed := 0.0
@@ -333,7 +334,7 @@ func equipment_tier_cap() -> int:
 func gear_modifier(stat: String) -> float:
 	return shop.modifier(stat) if next_shop else 0.0
 
-func basic_attack_rate() -> float: return 1.0+(haste_scale if haste_left>0.0 else 0.0)
+func basic_attack_rate() -> float: return (1.0+(haste_scale if haste_left>0.0 else 0.0))*(.75 if chill_left>0 else 1.0)
 
 func branch_released(_id: String,_branch: String) -> bool: return true
 
@@ -488,6 +489,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	chill_left=0.0
 	merchant_shop=false
 	rupture_left=0.0
 	gust_push=0.0
@@ -927,8 +929,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		if e.marked <= 0.0: e.mark_bonus = 0.0
 		e.rooted = maxf(0.0,e.rooted-dt)
 	mana = minf(max_mana,mana+mana_regen()*dt)
-	hp = minf(max_hp,hp+hp_regen()*dt)
-	for prop in ["fury","hit_cd","attack_anim","immunity","slow","mana_flash","gate_flash","haste_left","guard_left"]:
+	if hp>0: hp = minf(max_hp,hp+hp_regen()*dt)
+	for prop in ["fury","hit_cd","attack_anim","immunity","chill_left","slow","mana_flash","gate_flash","haste_left","guard_left"]:
 		set(prop,maxf(0.0,get(prop)-dt))
 	for i in range(cooldowns.size()): cooldowns[i] = maxf(0.0,cooldowns[i]-dt)
 	var planting := archer_plant > 0.0001
@@ -1162,7 +1164,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		v = Vector2.ZERO
 		return
 	climbing = false
-	v.x = axis*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 else 1.0)
+	v.x = axis*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
 	v.y += 1040.0*dt
 	var old_p:=p
 	var old_x := p.x
