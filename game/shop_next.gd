@@ -3,6 +3,7 @@ extends RefCounted
 ## Pure transactions/data: the run owns rewards, stage restrictions and combat effect application.
 ## This module is deliberately not installed in the current production Arena.
 const EQUIPMENT_SLOTS := 2
+var equipment_limit:=EQUIPMENT_SLOTS
 const CONSUMABLE_SLOTS := 2
 const MAX_GOLD := 999999
 const MAX_STACK := 3  # Retain today's per-slot stack cap.
@@ -71,7 +72,7 @@ static func stock(kind:String) -> Array[Dictionary]:
 	return list
 
 func can_buy(id: String) -> bool:
-	if GEAR.has(id): return _gold>=BUY and _equipment.size()<EQUIPMENT_SLOTS and not _tiers.has(id)
+	if GEAR.has(id): return _gold>=BUY and _equipment.size()< equipment_limit and not _tiers.has(id)
 	if not DRINKS.has(id) or _gold<int(DRINKS[id].price): return false
 	if _counts.has(id): return _counts[id]<MAX_STACK
 	return _consumables.size()<CONSUMABLE_SLOTS
@@ -204,3 +205,13 @@ func consume(index: int, hp_missing: int, mana_missing: int,buff_accepted: bool=
 func use(index: int, hp_missing: int, mana_missing: int) -> Vector2i:
 	var result:=consume(index,hp_missing,mana_missing,false)
 	return Vector2i(result.get("hp",0),result.get("mana",0))
+
+func net_worth()->int:
+	var total:=gold
+	for id in _equipment:
+		total+=BUY
+		if item_tier(id)>=2: total+=SECOND
+		if item_tier(id)>=3: total+=FINAL
+	for i in _consumables.size():
+		total+=int(DRINKS[_consumables[i]].price)*stack_count(i)
+	return total

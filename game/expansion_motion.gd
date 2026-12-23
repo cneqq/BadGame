@@ -1,4 +1,5 @@
 extends RefCounted
+const Venom=preload("res://game/venom_ink.gd")
 ## Bottom-center coordinates. The caller owns transforms and the playback clock.
 const Bounds = preload("res://game/expansion_bounds.gd")
 const ROOT := "res://assets/expansion/atlases/"
@@ -67,6 +68,7 @@ func play(c:CanvasItem, kind:String, p:Vector2, t:float, sample_reward:=true) ->
 					var v:=Vector2(110*cos(i*2.4),-115-i*17)
 					var q:=p+v*t+Vector2(0,412*t*t-16)
 					if q.y<p.y: c.draw_line(q,q+Vector2.from_angle(i+t*13)*8,Color(.72,.42,.24,1-t*2),4)
+				if bomb: Venom.glow(c,p-Vector2(0,21),202,126,Color("#ff962f"),.72*(1-t*2))
 				if bomb: sprite(c,"combat",9,p,65+75*smoothstep(0,.24,t),1-smoothstep(.12,.49,t))
 		"lever","gate","altar","hatch":
 			var id:int={"gate":0,"lever":2,"altar":4,"hatch":10}[kind]

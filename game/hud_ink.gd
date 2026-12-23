@@ -174,9 +174,9 @@ static func fixed_controls(v) -> void:
 		NightKeyInk.icon(v,badge.get_center()+Vector2(0,8.0),9.0)
 	p=Vector2(127,81)+v.hud_left_offset()
 	v.draw_line(p-Vector2(5,0),p+Vector2(-5,31),Color("#595c5e"),1)
-	panel(v,Rect2(p,Vector2(97,33)))
+	panel(v,Rect2(p,Vector2(97+33*(m.shop.equipment_limit-2),33)))
 	icon(v,GLYPHS.bag,p+Vector2(13,16),14)
-	for i in v.Shop.EQUIPMENT_SLOTS:
+	for i in m.shop.equipment_limit:
 		var r:Rect2=v.equipment_rect(i)
 		v.ui_face(r,Color("#293038"),Color("#48494a"),4)
 		if i>=m.shop.equipment.size(): continue
@@ -280,5 +280,8 @@ static func battle_controls(v,edit:bool) -> void:
 			var tex:=action_glyph(key,hero,climbing)
 			var color:=Color("#c4daeb") if hero==1 and key=="attack" else Color.WHITE
 			var glyph_size:=.59 if key=="attack" else (.57 if key in ["jump","drop"] else .45)
+			if key=="jump" and not climbing and not edit and m.next_jump>m.elapsed:
+				v.ui_heading(r,"%.1f"%maxf(.1,m.next_jump-m.elapsed),20,CREAM)
+				continue
 			icon(v,tex,c,minf(r.size.x,r.size.y)*glyph_size*shrink,color)
 	if not edit: fixed_controls(v)

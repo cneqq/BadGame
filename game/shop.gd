@@ -2,6 +2,7 @@ extends RefCounted
 ## Run-local inventory. Keep this instance across location changes, not across runs.
 
 const EQUIPMENT_SLOTS := 2
+var equipment_limit:=EQUIPMENT_SLOTS
 const CONSUMABLE_SLOTS := 2
 const MAX_GOLD := 999999
 const UPGRADE_MULTIPLIER := 1.5
@@ -158,7 +159,7 @@ func _can_buy(row: Dictionary, id: String) -> bool:
 		return false
 	match row.kind:
 		"passive":
-			return _equipment.size() < EQUIPMENT_SLOTS and not _equipment.has(id)
+			return _equipment.size() < equipment_limit and not _equipment.has(id)
 		"consumable":
 			if _counts.has(id):
 				return _counts[id] < int(row.max_stack)

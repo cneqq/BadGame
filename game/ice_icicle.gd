@@ -144,7 +144,7 @@ func step(r,old_feet:Vector2,dt:float) -> void:
 		# after the old immunity runs out while the same shard is still visible.
 		_contacted=true
 		var before:float=r.hp
-		r.take_environment_hit(DAMAGE)
+		r.take_environment_hit(r.hazard_damage(DAMAGE))
 		if r.hp<before: r.chill_left=CHILL_SECONDS
 	if _age>=DROP_TIME-EPS:
 		_phase="spent"

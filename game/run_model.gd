@@ -117,7 +117,32 @@ var p := Vector2(130,FLOOR)
 var v := Vector2.ZERO
 var face := 1
 var grounded := true
-var hp := 0.0
+const Challenge=preload("res://game/challenge.gd")
+var difficulty:=Challenge.NORMAL
+var run_kills:=0
+var low_hp:=INF
+var next_jump:=0.0
+var hp := 0.0:
+	set(value):
+		hp=value
+		if value>0: low_hp=minf(low_hp,value)
+
+func attack_clock(dt:float)->float:
+	if difficulty==Challenge.EASY: return dt/1.3
+	return dt*1.2 if difficulty==Challenge.HARD else dt
+
+func hide_guide(e:Dictionary)->bool:
+	return e.wind>0 and (difficulty==Challenge.HARD or (difficulty==Challenge.NORMAL and e.wind>e.windup*.75))
+
+func hazard_damage(amount:float)->float:
+	return amount*.4 if difficulty==Challenge.EASY else amount
+
+func reward(amount:int)->void:
+	shop.add_gold(roundi(amount*.75) if difficulty==Challenge.HARD else amount)
+
+func health_cap()->float:
+	return (stats().hp+shop.bonus("max_hp"))*(.8 if difficulty==Challenge.HARD else 1.0)
+
 var max_hp := 0.0
 var mana := 0.0
 var max_mana := 0.0
@@ -167,7 +192,7 @@ func tick_rupture(dt:float, from:Vector2, walking:bool, ascending:bool)->void:
 	var distance:=Vector2(delta.x if walking else 0.0,delta.y if ascending else 0.0).length()
 	# Ignore teleports, free fall and forced displacement. No extra hit immunity.
 	if distance>0 and distance<900.0*dt+1:
-		hp=maxf(0.0,hp-distance*fraction*.18)
+		hp=maxf(0.0,hp-distance*fraction*.18*(1.1 if difficulty==Challenge.HARD else 1.0))
 
 var night_stun_left := 0.0
 
@@ -375,7 +400,7 @@ func upgrade_item(id: String,expected_tier: int=0,branch: String=ShopNext.STANDA
 func refresh_equipped_caps() -> void:
 	var cap_hp := max_hp
 	var cap_mana := max_mana
-	max_hp = stats().hp + shop.bonus("max_hp")
+	max_hp = health_cap()
 	max_mana = stats().mana + shop.bonus("max_mana")
 	hp = minf(max_hp,hp+maxf(0.0,max_hp-cap_hp))
 	mana = minf(max_mana,mana+maxf(0.0,max_mana-cap_mana))
@@ -448,6 +473,10 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	butcher.reset()
 	visual_basic_variant = -1
 	shop = ShopNext.new() if next_shop else Shop.new()
+	shop.equipment_limit=3 if difficulty==Challenge.EASY else 2
+	run_kills=0
+	low_hp=INF
+	next_jump=0
 	haste_left=0.0
 	guard_left=0.0
 	haste_scale=0.0
@@ -469,7 +498,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	v = Vector2.ZERO
 	grounded = true
 	face = 1
-	max_hp = stats().hp
+	max_hp = health_cap()
 	hp = max_hp
 	max_mana = stats().mana
 	mana = max_mana
@@ -704,6 +733,7 @@ func gain_xp(amount: int) -> void:
 	if target==0: xp=0
 
 func jump() -> void:
+	if difficulty==Challenge.HARD and elapsed<next_jump: return
 	if state == "combat" and not night_controls_locked() and (grounded or climbing):
 		if archer_release > 0.0:
 			jump_after_arrow = true
@@ -712,6 +742,7 @@ func jump() -> void:
 		ascent_rail = Rect2()
 		climbing = false
 		v.y = -PLAYER_JUMP_SPEED
+		if difficulty==Challenge.HARD: next_jump=elapsed+1.1
 		grounded = false
 		effects.append({"pos":p,"kind":"dust","life":0.29,"amount":0})
 		audio_cue.emit("jump")
@@ -763,6 +794,7 @@ func take_environment_hit(amount:float) -> void:
 		_apply_incoming(amount,{})
 
 func _apply_incoming(base:float,e:Dictionary) -> void:
+	if difficulty==Challenge.HARD and not e.is_empty(): base*=1.1
 	var damage := base*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
 	damage *= (1.0-gear_modifier("incoming_reduction"))*(1.0-guard_scale if guard_left>0.0 else 1.0)
 	var before := hp
@@ -1046,7 +1078,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				night_stun_left=0.0
 			kills += 1
 			gain_xp(e.xp)
-			shop.add_gold(e.gold)
+			run_kills+=1
+			reward(e.gold)
 			audio_cue.emit("coin")
 			if e.get("slain_by_hero",false) and hp > 0.0:
 				var heal_ratio: float = float(stats().kill_heal)+passives.kill_heal_for(str(e.get("slain_by_kind","")))
@@ -1175,7 +1208,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		v = Vector2.ZERO
 		return
 	climbing = false
-	v.x = axis*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
+	v.x = axis*(.85 if difficulty==Challenge.HARD else 1.0)*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
 	v.y += 1040.0*dt
 	var old_p:=p
 	var old_x := p.x
@@ -1485,7 +1518,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	var rooted: bool = e.rooted > 0.0
 	e.motion_vx = 0.0
 	e.flash = maxf(0.0,e.flash-dt)
-	e.cooldown = maxf(0.0,e.cooldown-dt)
+	e.cooldown = maxf(0.0,e.cooldown-(dt*1.2 if difficulty==Challenge.HARD else dt))
 	e.chill = maxf(0.0,e.chill-dt)
 	e.boss_cast_timer = maxf(0.0,e.boss_cast_timer-dt)
 	e.landing_pause = maxf(0.0,e.landing_pause-dt)
@@ -1548,7 +1581,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			take_hit(e)
 		return
 	if e.wind > 0.0:
-		e.wind = maxf(0.0,e.wind-dt)
+		e.wind = maxf(0.0,e.wind-attack_clock(dt))
 		if e.wind <= 0.0:
 			match e.style:
 				"archer_boss": fire_boss_bow(e,origin)

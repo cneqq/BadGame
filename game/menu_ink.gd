@@ -178,6 +178,7 @@ static func shop(v) -> void:
 	var gear:Array=v.model.shop.equipment
 	for i in range(2):
 		slot(v,v.shop_slot_rect(i),drinks[i] if i<drinks.size() else "",v.model.shop.stack_count(i),0)
+	for i in v.model.shop.equipment_limit:
 		var id:String=gear[i] if i<gear.size() else ""
 		slot(v,v.shop_equipment_rect(i),id,0,v.model.shop.item_tier(id))
 	v.ui_face(v.SHOP_EXIT,LOW,LINE,9)
