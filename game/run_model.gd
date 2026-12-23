@@ -222,7 +222,10 @@ func scaffolds() -> Array:
 	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
 
 func _escape_steps() -> Array[Rect2]:
-	return world.crossing(stage).escape_steps()
+	var steps:Array[Rect2]=world.crossing(stage).escape_steps()
+	var gap=world.short_gap(stage)
+	if gap: steps.append_array(gap.escape_steps())
+	return steps
 
 func optional_blood_altar() -> Dictionary:
 	return _blood_altar.snapshot(self)
@@ -424,6 +427,7 @@ func prepare_run(which: int, explicit_seed: int = -1) -> void:
 	state = "preparing"
 
 func begin_prepared_stage() -> bool:
+	if merchant_shop: return false
 	if state != "preparing" or pending_stage < 0 or pending_stage >= World.NAMES.size() or has_passive_draft():
 		return false
 	stage = pending_stage
@@ -431,6 +435,7 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	merchant_shop=false
 	gear_dash.reset()
 	dash_contact_frame=false
 	hero = clampi(which,0,STATS.HEROES.size()-1)
@@ -483,6 +488,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	merchant_shop=false
 	rupture_left=0.0
 	gust_push=0.0
 	var path=world.crossing(stage)
@@ -599,8 +605,34 @@ func enter_stage() -> void:
 		e.charge_hit = false
 		foes.append(e)
 	elites.assign(self)
+	var candidates:Array=[]
+	for foe in foes:
+		if foe.is_boss or not EliteCreeps.kind(foe).is_empty() or path.inside(foe.x): continue
+		if foe.x>550: candidates.append(foe)
+	if not candidates.is_empty():
+		var first:=posmod(hash([world.run_seed,stage,"peaceful"]),candidates.size())
+		for j in range(0,candidates.size(),5):
+			candidates[(first+j)%candidates.size()].peaceful=true
+
+var merchant_shop:=false
+const CABIN_SIDE:=174.0
+
+func cabin_reveal()->float:
+	# The doors are on the horizontal route, in the same coordinates as the hero.
+	var dx:=absf(p.x-world.cabin(stage))
+	return 1.0-smoothstep(CABIN_SIDE+3,CABIN_SIDE+69,dx)
+
+func near_trader()->bool:
+	return state=="combat" and grounded and not climbing and not night_controls_locked() and not gear_dash_active() and archer_release<=0 and absf(p.x-world.cabin(stage))<82
+
+func close_merchant()->void:
+	if merchant_shop and state=="preparing":
+		merchant_shop=false
+		pending_stage=-1
+		state="combat"
 
 func world_action() -> String:
+	if near_trader(): return "merchant"
 	if world.crossing(stage).lever(self): return "bridge"
 	if mana_well.status(self)==ManaWell.READY: return ManaWell.READY
 	var action:String=loot.interaction(self)
@@ -613,6 +645,11 @@ func mine_lift_boarding_hint() -> bool:
 	return _mine_lift.status(self)==MineLift.BOARD_HINT
 
 func interact_world() -> bool:
+	if near_trader():
+		merchant_shop=true
+		state="preparing"
+		pending_stage=stage
+		return true
 	if world.crossing(stage).lever(self):
 		world.crossing(stage).opened=0
 		audio_cue.emit("tap")
@@ -675,6 +712,10 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	var before: float=e.hp
 	e.hp = maxf(0.0, before-dealt)
 	var real_loss:=before-float(e.hp)
+	if real_loss>0 and e.get("peaceful",false):
+		e.peaceful=false
+		e.aggro_time=3.8
+		e.alert=true
 	if not e.get("elite_add",false) and (shot_kind=="attack" or shot_kind=="") and real_loss>0.0:
 		hp=minf(max_hp,hp+real_loss*gear_modifier("lifesteal"))
 	if not e.get("elite_add",false) and shot_kind in ["frost","volley","blood_mark","butcher_hook","butcher_cleave"] and real_loss>0.0:
@@ -898,7 +939,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	# Capture it before move() can clear the rail on the last ascent step.
 	var auto_ascent:=ascent_rail.has_area()
 	var on_rail:=climbing or auto_ascent
-	move(dt,0.0 if planting or night_controls_locked() else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	move(dt,0.0 if planting or night_controls_locked() or path.return_fx>.19 else axis,0.0 if planting or night_controls_locked() else climb_axis)
 	var voluntary_ascent:=controlled and (auto_ascent or ((on_rail or climbing) and climb_axis!=0))
 	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame),voluntary_ascent)
 	_update_ice_bridge()
@@ -1143,6 +1184,8 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 				p.x = r.end.x+PLAYER_HALF
 	p.x = creep_contact.hero_x(self,old_x,p.x,dt)
 	world.crossing(stage).constrain(self,old_x)
+	var basin=world.short_gap(stage)
+	if basin: basin.constrain(self,old_x)
 	var local_floor := floor_y_at(p.x)
 	# Continuous terrain does not turn a short walk downhill into a fall,
 	# and a leap (or walking off a raised deck) still follows gravity.
@@ -1239,7 +1282,9 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 	var old: float = e.x
 	var next := clampf(old+dx,maxf(17.0,e.home-FOE_LEASH),minf(width()-17.0,e.home+FOE_LEASH))
 	var path=world.crossing(stage)
-	if path.bridge() and path.opened<0 and path.inside(next): return true
+	var basin=world.short_gap(stage)
+	if basin and basin.inside(next): return true
+	if path.bridge() and not path.ready_to_walk() and path.inside(next): return true
 	if path.pit() and (old<path.left)!=(next<path.left): return true
 	var feet: float = e.y-foe_hover(e)
 	var left_right_gap := 17.0
@@ -1417,6 +1462,12 @@ func fire_boss_bow(e: Dictionary, origin: Vector2) -> void:
 	e.boss_cast_count += 1
 
 func update_foe(e: Dictionary, dt: float) -> void:
+	if e.get("peaceful",false):
+		e.alert=false
+		e.aggro_time=0.0
+		e.motion_vx=0.0
+		if e.falling: foe_air(e,e.x,dt,false)
+		return
 	var gap: float = p.x-e.x
 	var rooted: bool = e.rooted > 0.0
 	e.motion_vx = 0.0

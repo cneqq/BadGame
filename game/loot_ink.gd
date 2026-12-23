@@ -17,6 +17,7 @@ static func visible(x:float) -> bool: return x>=-Loot.BLAST and x<=960.0+Loot.BL
 
 static func objects(v) -> void:
 	for obj: Dictionary in v.model.loot.objects:
+		if obj.get("indoor",false) and v.model.cabin_reveal()<.5: continue
 		var pos: Vector2=obj.foot-Vector2(v.cam,0)
 		var cache:Dictionary=obj.get("cache",{})
 		var gate_age:float=-1.0

@@ -79,7 +79,7 @@ const HUD_ACTIONS := {"pause":Rect2(888,14,54,44),"gate":GATE,"loot":GATE}
 var home_art = HomeArt.new()
 var gutter = Gutter.new()
 var layout = Layout.new()
-var layout_note := "" 
+var layout_note := ""
 var shop_note := ""
 var shop_exit_confirm := false
 var shop_tab := 0
@@ -313,7 +313,7 @@ func _input(event: InputEvent) -> void:
 			KEY_DOWN, KEY_S: model.drop_one_level()
 			KEY_F:
 				if model.near_gate(): try_gate()
-				else: model.interact_world()
+				else: use_world_action()
 			KEY_Q, KEY_L: model.ability(0)
 			KEY_E, KEY_K: model.ability(1)
 			KEY_J: model.attack()
@@ -372,12 +372,20 @@ func _physics_process(dt: float) -> void:
 		use_note = "Мясник открыт!"
 		use_note_time = 3.1
 	cam = lerpf(cam,clampf(model.p.x-410.0,0.0,model.width()-960),1-exp(-8*dt))
-	update_camera_lift(model.p.y,dt)
+	var crossing=model.world.crossing(model.stage)
+	var basin=model.world.short_gap(model.stage)
+	if basin and basin.inside(model.p.x): crossing=basin
+	# Look into a basin before landing. Never follow the player into a bottomless drop.
+	var focus:float=model.p.y
+	if crossing.bridge() and crossing.inside(model.p.x): focus=minf(focus,Run.FLOOR)
+	elif crossing.pit() and crossing.inside(model.p.x) and not model.grounded and model.v.y>0:
+		focus=maxf(focus,minf(model.floor_y_at(model.p.x),focus+model.v.y*.14))
+	update_camera_lift(focus,dt)
 
 func update_camera_lift(foot_y: float, dt: float) -> void:
 	var target := clampf((LIFT_DEAD_Y-foot_y)*0.36,0.0,MAX_CAMERA_LIFT)
-	if foot_y>480: target=-minf(149.0,(foot_y-480)*1.75)
-	var speed := 9.0 if target<0 or camera_lift<0 else (4.5 if target>camera_lift else 3.2)
+	if foot_y>Run.FLOOR: target=-132.0*smoothstep(Run.FLOOR,Run.FLOOR+144.0,foot_y)
+	var speed := (7.5 if target<camera_lift else 5.5) if target<0 or camera_lift<0 else (4.5 if target>camera_lift else 3.2)
 	camera_lift=lerpf(camera_lift,target,1.0-exp(-speed*dt))
 	if absf(camera_lift-target)<0.035: camera_lift=target
 
@@ -392,7 +400,7 @@ func update_home_visibility() -> void:
 	var on:=in_illustrated_home()
 	if is_instance_valid(home_art) and home_art.visible!=on: home_art.show_home(on)
 	if is_instance_valid(gutter):
-		gutter.visible=not on
+		gutter.visible=not on and model.state!="combat"
 		gutter.appearance(model.stage,model.state in ["combat","lost","won"])
 		gutter.shade(outcome.shade_amount())
 
@@ -445,7 +453,51 @@ func outcome_action(action: int) -> void:
 	outcome.track(model.state)
 	update_home_visibility()
 
+func use_world_action()->void:
+	if not model.interact_world(): return
+	held.clear()
+	if model.merchant_shop and model.state=="preparing": open_shop()
+
+func return_to_counter()->void:
+	model.close_merchant()
+	shop_preview_id=""
+	shop_exit_confirm=false
+	clear_overlay()
+
+func draw_cabin(x:float)->void:
+	var facade:=preload("res://assets/route_cabin.webp")
+	var interior:=preload("res://assets/cabin_inside.webp")
+	var floor_y:=Run.FLOOR
+	var fade:float=model.cabin_reveal()
+	# Keep the roof and the porch in place when revealing the shop behind the wall.
+	var size:=Vector2(512,512.0*facade.get_height()/facade.get_width())
+	draw_texture_rect(facade,Rect2(Vector2(x+53,floor_y+4)-Vector2(size.x*.5,size.y),size),false,Color(.86,.85,.92))
+	if fade>0:
+		var rect:=Rect2(x-174,floor_y-109,348,110)
+		var src:=Vector2(interior.get_size())
+		draw_texture_rect_region(interior,rect,Rect2(src*Vector2(.205,.391),src*Vector2(.59,.36)),Color(1,1,1,fade))
+		draw_line(rect.position,rect.position+Vector2(348,0),Color(.14,.08,.07,fade),7)
+		draw_circle(Vector2(x,floor_y-91),26+sin(clock*5)*3,Color(1,.72,.24,.065*fade))
+	# Side-on doors pivot outwards. Only the approaching leaf opens.
+	for side:float in [-1.0,1.0]:
+		var threshold:=x+side*Run.CABIN_SIDE
+		var distance:=absf(model.p.x-cam-threshold)
+		var opening:=1.0-smoothstep(12,65,distance)
+		var hinge:=Vector2(threshold,floor_y-3)
+		var leaf:=Vector2(side*(8+opening*33),-5*opening)
+		var up:=Vector2(0,-95)
+		draw_colored_polygon(PackedVector2Array([hinge,hinge+up,hinge+up+leaf,hinge+leaf]),Color("#492c24"))
+		for j in 4:
+			var post:=hinge+leaf*j/3.0
+			draw_line(post,post+up,Color("#291c20"),2,true)
+		for h in [16,76]:
+			draw_line(hinge-Vector2(0,h),hinge+leaf-Vector2(0,h),Color("#80706a"),4,true)
+		draw_circle(hinge+leaf-Vector2(0,43),3,Color("#ffcc7c"))
+
 func start_prepared() -> void:
+	if model.merchant_shop:
+		return_to_counter()
+		return
 	if not shop_preview_id.is_empty(): return
 	if passive_draft_active() or passive_draft.shop_lock>0.0: return
 	if not model.begin_prepared_stage(): return
@@ -468,6 +520,7 @@ func reset_motion() -> void:
 	boot_dust.clear()
 
 func menu() -> void:
+	model.merchant_shop=false
 	model.cancel_dash()
 	passive_draft.enter()
 	home_art.focal=0
@@ -543,6 +596,9 @@ func clear_overlay() -> void:
 	queue_redraw()
 
 func leave_preparation() -> void:
+	if model.merchant_shop:
+		return_to_counter()
+		return
 	if model.pending_stage==0:
 		hero_focus = model.hero
 		menu()
@@ -849,7 +905,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		"mark": model.ability(1)
 		"pause": open_overlay("pause")
 		"gate": try_gate()
-		"loot": model.interact_world()
+		"loot": use_world_action()
 
 func txt(pos: Vector2,s: String,size: int,color: Color=LIGHT) -> void:
 	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
@@ -1133,7 +1189,7 @@ func boss_telegraph(e: Dictionary) -> void:
 	if e.boss_mode=="gust":
 		var start:=Vector2(e.x-cam,e.y-35)
 		draw_line(start,start+Vector2(e.aim*372,0),Color(.45,.87,1,.19),62)
-		txt(start-Vector2(38,88),"Порыв",16,Color("#91eeff"))
+
 		return
 	var world_origin: Vector2 = model.foe_center(e)
 	var target: Vector2 = e.aim_point
@@ -1200,8 +1256,6 @@ func seeker_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	hero_actor("hunter",feet,WorldInk.height(e.h),direction,style_tint*tint,fallback,direction,Vector2.ONE,pose)
 
 func seeker_telegraph(e: Dictionary) -> void:
-	if e.get("boss_mode","")=="rupture":
-		txt(Vector2(e.x-cam-37,e.y-134),"Разрыв",17,Color("#ff6868"))
 	var x: float = e.x-cam
 	var begin: float = x-e.aim*18.0
 	var end: float = x+e.aim*(float(e.range)+9.0)
@@ -1421,7 +1475,7 @@ func draw_props(lift:Dictionary={}) -> void:
 		var id: String = prop.sprite
 		if MineLiftInk.replacement(id,lift): continue
 		if id == "prop_timber_support" and wood.has(id): w *= WoodInk.POST_WIDTH_SCALE
-		if x+w*0.5 < -4 or x-w*0.5 > 964: continue
+		if x+w*0.5 < gutter.area.position.x-4 or x-w*0.5 > gutter.area.end.x+4: continue
 		var r := Rect2(x-w/2.0,prop.y-h,w,h)
 		if OptionalRoutesInk.draw(self,id,r): continue
 		var art := wood.get(WoodInk.prop_key(model.stage,id),tex.get(id)) as Texture2D
@@ -1434,6 +1488,16 @@ func draw_props(lift:Dictionary={}) -> void:
 			draw_circle(r.get_center(),h*.82,Color(1.0,.61,.29,pulse))
 		draw_texture_rect(art,r,false)
 
+func paint_terrain(scroll:float)->void:
+	if model.stage==0:
+		ForestInk.terrain(self,scroll,model.width(),tex.get("grass"),tex.get("underlay_plain"))
+	elif model.stage==1:
+		CaveInk.terrain(self,scroll,model.width(),tex.get("cave_tile"),tex.get("underlay_cave"))
+	elif model.stage==2:
+		IceInk.terrain(self,scroll,model.width(),tex.get("ice_floor"))
+	elif model.stage==3:
+		NightInk.terrain(self,scroll,tex["night_grass"],tex["underlay_night"])
+
 func draw_world() -> void:
 	var wood := WoodInk.for_stage(model.stage)
 	var ice: bool = model.stage==2
@@ -1443,11 +1507,16 @@ func draw_world() -> void:
 	var night:bool=model.stage==3
 	var altar:Dictionary=BloodAltarInk.snapshot(model)
 	var bg := "night_plain" if night else ("ice_bg" if ice else ("plain" if model.stage==0 else "cave"))
-	if night: NightInk.background(self,cam,model.width())
+	var bounds:Rect2=gutter.area
+	var margin:=maxf(0,-bounds.position.x)
+	if night:
+		draw_set_transform(bounds.position,0,bounds.size/BOARD)
+		NightInk.background(self,cam,model.width())
+		draw_set_transform(Vector2.ZERO)
 	elif tex.has(bg):
 		# The far background traverses only a fraction of camera travel.
 		var drift := (cam/maxf(1.,model.width()-960))*112.0
-		draw_texture_rect(tex[bg],Rect2(-drift,0,1072,540),false)
+		draw_texture_rect(tex[bg],Rect2(bounds.position-Vector2(drift,0),bounds.size+Vector2(112,0)),false)
 	else:
 		draw_rect(Rect2(0,0,960,540),Color("#384f5c"))
 		draw_rect(Rect2(0,311,960,100),Color("#586551"))
@@ -1461,17 +1530,26 @@ func draw_world() -> void:
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props(lift)
+	var hut_x:float=model.world.cabin(model.stage)-cam
+	if hut_x>bounds.position.x-320 and hut_x<bounds.end.x+320: draw_cabin(hut_x)
 	expansion_motion.scenery(self,model.stage,cam,model.elapsed,model.width(),model.floor_y_at)
 	var floor_y: float = Run.FLOOR
-	if model.stage==0:
-		ForestInk.terrain(self,cam,model.width(),tex.get("grass"),tex.get("underlay_plain"))
-	elif model.stage==1:
-		CaveInk.terrain(self,cam,model.width(),tex.get("cave_tile"),tex.get("underlay_cave"))
-	elif ice:
-		IceInk.terrain(self,cam,model.width(),tex.get("ice_floor"))
-	elif night:
-		NightInk.terrain(self,cam,tex["night_grass"],tex["underlay_night"])
-	model.world.crossing(model.stage).paint(self,cam,expansion_motion)
+	var path=model.world.crossing(model.stage)
+	# Continue the soil beneath the original terrain whenever the camera descends.
+	path.bed(self,bounds.position.x,538,bounds.size.x,cam)
+	var shifts:=[0.0]
+	if margin>0:
+		shifts=[-margin,margin]
+		# Extend material beyond the physical limits of the level.
+		if cam<margin: path.bed(self,-margin,Run.FLOOR,margin-cam,cam)
+		if cam+960+margin>model.width(): path.bed(self,model.width()-cam,Run.FLOOR,margin,cam)
+	for shift:float in shifts:
+		draw_set_transform(Vector2(shift,_world_draw_y))
+		paint_terrain(cam+shift)
+	draw_set_transform(Vector2(0,_world_draw_y))
+	path.paint(self,cam,expansion_motion)
+	var basin=model.world.short_gap(model.stage)
+	if basin: basin.paint(self,cam,expansion_motion)
 	for r in model.rocks():
 		var rr: Rect2 = r
 		rr.position.x -= cam
@@ -1483,7 +1561,7 @@ func draw_world() -> void:
 		if layout_region and layout_region.is_ladder(r): continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
-		if rr.end.x < 0 or rr.position.x > 960: continue
+		if rr.end.x < -margin or rr.position.x > 960+margin: continue
 		if not wood.is_empty():
 			var n := maxi(1,roundi(rr.size.y/46.0))
 			for i in range(n):
@@ -1506,7 +1584,7 @@ func draw_world() -> void:
 		if model.stage in [1,2,3] and layout_region.is_deck(r): continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
-		if rr.end.x < 0 or rr.position.x > 960: continue
+		if rr.end.x < -margin or rr.position.x > 960+margin: continue
 		var deck := "ice_scaffold" if ice and tex.has("ice_scaffold") else ("scaffold_deck" if tex.has("scaffold_deck") else "scaffold")
 		var sections := WoodInk.deck_sections(model.stage,rr.size.x) if not wood.is_empty() else maxi(1,roundi(rr.size.x/(140.0 if deck=="ice_scaffold" else 120.0)))
 		var stepx := rr.size.x/sections
@@ -1528,6 +1606,10 @@ func draw_world() -> void:
 	if model.stage<Run.World.NAMES.size()-1: draw_gate(floor_y)
 	var world_lights: Array = model.world.lights(model.stage) if model.world.has_method("lights") else []
 	draw_set_transform(Vector2.ZERO)
+	if margin>0:
+		var dim:=Color(Color("#0d1424"),AmbientLighting.darkness(model.stage))
+		draw_rect(Rect2(-margin,0,margin,540),dim)
+		draw_rect(Rect2(960,0,margin,540),dim)
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
 	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
@@ -1542,7 +1624,7 @@ func draw_world() -> void:
 	EliteInk.field(self,model.elites,model.elapsed,cam)
 	for e in model.foes:
 		var x: float = e.x-cam
-		if x < -110 or x > 1070: continue
+		if x < -110-margin or x > 1070+margin: continue
 		var frost := FX.root_part(e,Run.FROST_ROOT)
 		var mark := FX.timer_part(float(e.get("marked",0.0)),float(e.get("mark_total",Run.MARK_DURATION)))
 		var toe := foe_ink_feet(e)-Vector2(cam,0)
@@ -1553,7 +1635,8 @@ func draw_world() -> void:
 		var miniature: bool = e.get("mini_boss",false)
 		if miniature and frost<=0.0:
 			tint=tint*Color("#ffe0bd" if e.style=="charge" else "#e2d9bf")
-		if e.style=="night_butcher": NightPainter.area(self,e)
+		if e.wind>0 and e.wind>e.windup*.75: pass
+		elif e.style=="night_butcher": NightPainter.area(self,e)
 		elif e.wind>0 and e.style=="seeker_boss": seeker_telegraph(e)
 		elif e.wind>0 and e.style=="archer_boss": boss_telegraph(e)
 		elif CreepCombatInk.before_actor(self,e,toe): pass
@@ -1580,13 +1663,20 @@ func draw_world() -> void:
 		var bar_w := 105.0 if boss else 74.0
 		var bar_clearance:=CreepInk.bar_offset(e.sprite,ink_h,tex.get(str(e.sprite)+"_motion")) if ground_body else ink_h+9.0
 		var bar := Rect2(x-bar_w*.5,toe.y-bar_clearance,bar_w,8 if boss else 7)
-		strip(bar,e.hp,e.max_hp,GOLD if miniature else (FX.ICE_EDGE if boss else RED))
+		if e.get("peaceful",false):
+			var mark_at:=bar.get_center()
+			draw_circle(mark_at,7,Color("#142d2b"))
+			draw_arc(mark_at,4,0,TAU,16,Color("#8cebb5"),2,true)
+		else: strip(bar,e.hp,e.max_hp,GOLD if miniature else (FX.ICE_EDGE if boss else RED))
 		FX.status_badge(self,bar.position+Vector2(-11,3.5),mark,false)
 		FX.status_badge(self,bar.position+Vector2(bar_w+11,3.5),frost,true)
 		EliteInk.badge(self,e,bar.position+Vector2(bar_w+29,3.5))
 		if boss:
 			var danger := ""
-			if e.wind>0.0 and e.style=="night_butcher": danger=Run.Night.LABEL.get(e.boss_mode,"")
+			if e.wind>0 and e.wind>e.windup*.75: pass
+			elif e.wind>0 and e.boss_mode=="rupture": danger="Разрыв"
+			elif e.wind>0 and e.boss_mode=="gust": danger="Порыв"
+			elif e.wind>0.0 and e.style=="night_butcher": danger=Run.Night.LABEL.get(e.boss_mode,"")
 			elif e.wind>0.0 and e.style=="seeker_boss": danger = "Яростный удар" if Run.Mine.enraged(e) else "Замах"
 			elif e.wind>0.0 and miniature: danger = "Рывок" if e.style=="charge" else "Удар когтями"
 			elif e.wind>0.0: danger = "Шквал" if e.boss_mode=="volley" else "Прицел"
@@ -1640,6 +1730,17 @@ func draw_world() -> void:
 		FX.bow_glint(self,Vector2.ZERO,model.visual_attack_face,model.visual_attack_kind=="frost",1.-FX.timer_part(model.archer_release,Run.ARCHER_DRAW))
 		actor_transform(Vector2.ZERO)
 	var tint := Color(1,1,1,.6) if model.immunity > 0 and sin(clock*38)>0 else Color.WHITE
+	if path.bridge() and path.inside(model.p.x) and not path.ready_to_walk():
+		var drop:=smoothstep(4,90,model.p.y-Run.FLOOR)
+		tint.a=1.0-drop
+		for i in 5:
+			var streak:=pos+Vector2((i-2)*9,-55-9*sin(i))
+			draw_line(streak,streak-Vector2(0,drop*63),Color(.76,.83,1,.4*drop),2)
+	elif path.return_fx>0:
+		var age:float=1-path.return_fx/.42
+		tint=Color(1.0,.48+age*.52,.48+age*.52,smoothstep(0,.55,age))
+		pos.y-=22*pow(1-age,2)
+		draw_arc(pos,12+age*38,PI,TAU,24,Color(1,.55,.37,1-age),3,true)
 	var frames := Motion.hero_frames(model,stride_turns)
 	if model.grounded: actor_shadow(pos-Vector2(0,1),WorldInk.height(20),.27)
 	var ink_pose:=painted_player_pose()
@@ -1726,7 +1827,7 @@ func dust_tone(alpha: float) -> Color:
 
 func draw_gate(floor_y: float) -> void:
 	var x: float = model.gate_x()-cam
-	if x < -90 or x > 1050: return
+	if x < gutter.area.position.x-90 or x > gutter.area.end.x+90: return
 	var edge := GOLD if model.gate_open() else Color("#8293a0")
 	var r := Rect2(x-60,floor_y-130,120,130)
 	if tex.has("gate"): draw_texture_rect(tex["gate"],r.grow_individual(10,6,10,0),false)
@@ -1762,7 +1863,7 @@ func draw_low_health() -> void:
 	var strength:=blood_strength(model.hp,model.max_hp,model.elapsed)
 	if strength<=0.0: return
 	if blood_edges==null: blood_edges=ImageTexture.create_from_image(blood_mask())
-	draw_texture_rect(blood_edges,Rect2(Vector2.ZERO,BOARD),false,Color(1,1,1,strength))
+	draw_texture_rect(blood_edges,gutter.area,false,Color(1,1,1,strength))
 
 func draw_hud() -> void:
 	HudInk.vitals(self)

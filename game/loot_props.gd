@@ -33,6 +33,7 @@ static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
 		_add(result,CHEST,pier.get_center().x,pier.position.y,random.randi_range(13,17),2)
 	var sites: Array[float]=[]
 	for room in s.chunks:
+		if room.id in ["short_gap","wood_cabin"]: continue
 		if stage==3 and room.id in ["ruined_aqueduct","abandoned_camp"]: continue
 		for offset in range(40,710,24): sites.append(float(room.origin)+offset)
 	if stage==0: sites.append_array([448.0,648.0,784.0,1008.0])
@@ -59,6 +60,11 @@ static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
 			var reward := 0 if kind==BARREL else (random.randi_range(7+3*tier,11+3*tier) if kind==CHEST else random.randi_range(2,4))
 			_add(result,kind,x,y,reward,tier if kind==CHEST else 0)
 			break
+	if s.has("cabin"):
+		for dx in [-130,78,129]:
+			_add(result,CRATE,s.cabin+dx,world.FLOOR,3,0)
+			result.back().indoor=true
+	if s.has("short_gap"): _add(result,CHEST,s.short_gap.left+266,world.FLOOR-66,12,0)
 	if stage==1: _attach_mine_cache(world,s,result)
 	if stage==KEY_STAGE: _attach_night_key(world,s,result)
 	return result
@@ -242,6 +248,7 @@ func _hit(r,obj:Dictionary) -> void:
 func melee(r,origin:Vector2,facing:int,behind:float,reach:float,height:float) -> void:
 	for obj in objects:
 		if obj.state!="ready" or obj.kind==CHEST: continue
+		if obj.get("indoor",false) and r.cabin_reveal()<.5: continue
 		var center:=middle(obj)
 		var delta:=center-origin
 		var forward:=delta.x*facing
@@ -253,6 +260,7 @@ func arrow(r,a:Vector2,b:Vector2,limit:float) -> bool:
 	var run:=b-a
 	for obj in objects:
 		if obj.state!="ready" or obj.kind==CHEST: continue
+		if obj.get("indoor",false) and r.cabin_reveal()<.5: continue
 		var size:Vector2=SIZES[obj.kind]
 		var foot:Vector2=obj.foot
 		var rect:=Rect2(foot-Vector2(size.x*.5,size.y),size).grow(2.0)

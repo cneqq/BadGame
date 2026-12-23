@@ -45,6 +45,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 	if a.is_empty(): return false
 	var t:=_ratio(a)
 	if a.phase=="tell":
+		if t<.25: return true
 		match a.kind:
 			"moth":
 				_moth_guide(view,a,t)
