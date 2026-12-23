@@ -1130,6 +1130,11 @@ func boss_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	hero_actor("archer",feet,WorldInk.height(e.h),face_boss,palette,Vector4i(frame,row,upper_frame,upper_row),face_boss,Vector2.ONE,HeroInk.boss_pose(e,model.elapsed))
 
 func boss_telegraph(e: Dictionary) -> void:
+	if e.boss_mode=="gust":
+		var start:=Vector2(e.x-cam,e.y-35)
+		draw_line(start,start+Vector2(e.aim*372,0),Color(.45,.87,1,.19),62)
+		txt(start-Vector2(38,88),"Порыв",16,Color("#91eeff"))
+		return
 	var world_origin: Vector2 = model.foe_center(e)
 	var target: Vector2 = e.aim_point
 	var delta := target-world_origin
@@ -1195,6 +1200,8 @@ func seeker_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	hero_actor("hunter",feet,WorldInk.height(e.h),direction,style_tint*tint,fallback,direction,Vector2.ONE,pose)
 
 func seeker_telegraph(e: Dictionary) -> void:
+	if e.get("boss_mode","")=="rupture":
+		txt(Vector2(e.x-cam-37,e.y-134),"Разрыв",17,Color("#ff6868"))
 	var x: float = e.x-cam
 	var begin: float = x-e.aim*18.0
 	var end: float = x+e.aim*(float(e.range)+9.0)
@@ -1595,6 +1602,10 @@ func draw_world() -> void:
 		if bolt.get("kind","")=="night_chain": continue # Draw over the hero so the catch is visible.
 		elif bolt.get("kind","")=="creep_spit": CreepCombatInk.spit(self,bolt)
 		elif bolt.get("kind","")=="creep_feather": CreepCombatInk.feather(self,bolt)
+		elif bolt.get("kind","")=="gust":
+			for j in 3:
+				var at:=b-vel*(35+j*13)
+				draw_arc(at,40,vel.angle()-1.24,vel.angle()+1.24,18,Color(.62,.95,1,1-j*.26),5-j,true)
 		elif bolt.get("kind","")=="ice_boss":
 			var c := FX.ICE_EDGE if bolt.get("volley",false) else Color("#d4e4ff")
 			var length := 33.0 if bolt.get("volley",false) else 42.0
@@ -1700,6 +1711,10 @@ func draw_world() -> void:
 			"hurt": c = RED
 		var rise: float = 31.0*(1.0-fx.life/(.76 if positive else .46))
 		txt(origin-Vector2(14,rise),label,16,Color(c,fade))
+	if model.rupture_left>0:
+		var blood_pos:Vector2=model.p-Vector2(cam,0)
+		draw_arc(blood_pos-Vector2(0,5),23,-PI/2,-PI/2+TAU*model.rupture_left/4.0,36,Color("#ff4859"),3,true)
+		txt(blood_pos-Vector2(62,107),"Разрыв %.1f • стой" % model.rupture_left,15,Color("#ff8484"))
 	if StunInk.visible(model.night_stun_left):
 		var body_scale:=player_pose_deform()*WorldInk.SCALE
 		var cue:=StunInk.anchor(model.p,cam,_world_draw_y,model.hero,ink_dir,body_scale)
@@ -1729,4 +1744,3 @@ func draw_hud() -> void:
 
 func draw_controls(edit: bool=false) -> void:
 	HudInk.battle_controls(self,edit)
-

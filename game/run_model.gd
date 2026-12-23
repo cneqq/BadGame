@@ -153,6 +153,19 @@ var effects: Array[Dictionary] = []
 var marks: Array[Dictionary] = []
 var bolts: Array[Dictionary] = []
 var night_hook_latched := false
+var rupture_left := 0.0
+var gust_push := 0.0
+
+func tick_rupture(dt:float, from:Vector2, walking:bool, ascending:bool)->void:
+	if rupture_left<=0.0: return
+	var fraction:=minf(1.0,rupture_left/maxf(dt,.00001))
+	rupture_left=maxf(0.0,rupture_left-dt)
+	var delta:=p-from
+	var distance:=Vector2(delta.x if walking else 0.0,delta.y if ascending else 0.0).length()
+	# Ignore teleports, free fall and forced displacement. No extra hit immunity.
+	if distance>0 and distance<900.0*dt+1:
+		hp=maxf(0.0,hp-distance*fraction*.18)
+
 var night_stun_left := 0.0
 
 func night_controls_locked() -> bool:
@@ -470,6 +483,8 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	rupture_left=0.0
+	gust_push=0.0
 	var path=world.crossing(stage)
 	path.configure(stage,path.left-110.0)
 	creep_contact.reset()
@@ -878,7 +893,10 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	var planting := archer_plant > 0.0001
 	archer_plant = maxf(0.0,archer_plant-dt)
 	var before_move:=p
+	var controlled:=not planting and not night_controls_locked()
+	var on_rail:=climbing or ascent_rail.has_area()
 	move(dt,0.0 if planting or night_controls_locked() else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame),controlled and (on_rail or climbing) and climb_axis!=0)
 	_update_ice_bridge()
 	if stage==IceIcicle.STAGE: _ice_icicle.step(self,before_move,dt)
 	if archer_release > 0.0:
@@ -961,7 +979,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				foes.remove_at(i)
 				continue
 			elites.on_drop(self,e)
-			if stage==1 and e.style=="seeker_boss": mine_boss_defeated=true
+			if stage==1 and e.style=="seeker_boss":
+				mine_boss_defeated=true
+				rupture_left=0.0
 			if stage==2 and e.style=="archer_boss": boss_defeated = true
 			if stage==3 and e.style=="night_butcher":
 				final_boss_defeated=true
@@ -1004,6 +1024,20 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		bolt.pos += bolt.vel*dt
 		bolt.life -= dt
 		var goal := p-Vector2(0,30)
+		if bolt.get("kind","")=="gust":
+			if bolt.source.hp<=0 or not clear_line(tail,bolt.pos) or bolt.life<=0:
+				bolts.remove_at(i)
+			elif goal.distance_to(Geometry2D.get_closest_point_to_segment(goal,tail,bolt.pos))<41 and clear_line(tail,goal):
+				if immunity<=0:
+					night_stun_left=.72
+					gust_push=signf(bolt.vel.x)*91.0
+					climbing=false
+					ascent_rail=Rect2()
+					gear_dash.cancel()
+					v.x=0
+					audio_cue.emit("hit")
+				bolts.remove_at(i)
+			continue
 		if not clear_line(tail,bolt.pos):
 			bolts.remove_at(i)
 		elif goal.distance_to(Geometry2D.get_closest_point_to_segment(goal,tail,bolt.pos)) < 24 and clear_line(tail,goal):
@@ -1087,6 +1121,10 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	v.y += 1040.0*dt
 	var old_p:=p
 	var old_x := p.x
+	if gust_push!=0.0:
+		var step:=clampf(gust_push,-420*dt,420*dt)
+		v.x=step/maxf(dt,.00001)
+		gust_push-=step
 	var dash_dx:=gear_dash.request_dx(dt)
 	if dash_dx!=0.0:
 		dash_contact_frame=true
@@ -1356,6 +1394,12 @@ func foe_change_tier(e: Dictionary, dest_x: float, dest_y: float, dt: float) -> 
 	return false
 
 func fire_boss_bow(e: Dictionary, origin: Vector2) -> void:
+	if e.boss_mode=="gust":
+		bolts.append({"pos":Vector2(origin.x,e.y-35),"vel":Vector2(e.aim*490,0),"source":e,"life":.76,"kind":"gust"})
+		e.boss_cast="gust"
+		e.boss_cast_timer=.34
+		e.boss_cast_count+=1
+		return
 	var volley: bool = e.boss_mode == "volley"
 	var direction := (Vector2(e.aim_point)-origin).normalized()
 	if direction.length_squared() < .001: direction = Vector2(float(e.aim),0)
@@ -1441,10 +1485,12 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			match e.style:
 				"archer_boss": fire_boss_bow(e,origin)
 				"seeker_boss":
+					e.boss_cast_count+=1
 					e.boss_cast_timer=Mine.SWING_ART
 					audio_cue.emit("swing")
 					var forward:float = gap*e.aim
 					if forward>=-18.0 and forward<e.range+9.0 and absf(p.y-e.y)<43.0 and line:
+						if e.boss_mode=="rupture" and immunity<=0: rupture_left=4.0
 						take_hit(e)
 				"bolt":
 					var vel := (Vector2(e.aim_point)-origin).normalized()*(360.0 if stage==0 else 398.0)
@@ -1474,8 +1520,13 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			if e.style=="archer_boss":
 				e.boss_mode = "volley" if e.boss_cast_count%3==2 else "aim"
 				e.windup = 0.84 if e.boss_mode=="volley" else 0.68
+				if e.boss_cast_count%4==1 and absf(p.y-e.y)<40:
+					e.boss_mode="gust"
+					e.windup=.88
 			elif e.style=="seeker_boss":
 				e.windup=Mine.FURY_WINDUP if Mine.enraged(e) else float(Mine.SPEC.windup)
+				e.boss_mode="rupture" if e.boss_cast_count%3==1 and rupture_left<=0 else "slash"
+				if e.boss_mode=="rupture": e.windup=.94
 			e.wind = e.windup
 			e.aim = e.facing
 			e.aim_point = target
