@@ -98,6 +98,12 @@ func exercise() -> void:
 		check(chest_count==1 and not chest.is_empty(),"one canonical chest, stage %d"%stage)
 		if chest.is_empty(): continue
 		var before:int=r.shop.gold
+		if chest.has("key_cache"):
+			view_at(area,chest.key_cache)
+			check(r.world_action()=="key_pickup","key variant requires the actual optional pickup first")
+			tap(area,area.hud_action_rect("loot"))
+			await paint(area,ink)
+			check(r.shop.gold==before and not Loot.locked(chest) and ink.rewards==0,"key pickup is not a coin payout")
 		view_at(area,chest)
 		r.advance(DT,0.0,false)
 		check(r.shop.gold==before and chest.state=="ready" and Ink.age(chest,r.elapsed)<0,"standing on a chest doesn't open the discarded auto-demo")

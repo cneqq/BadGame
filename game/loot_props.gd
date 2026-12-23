@@ -13,6 +13,12 @@ const BLAST_HERO := 40.0
 const GEOMETRY_REACH := 112.0
 const LEVER_REACH := 56.0
 const LEVER_LEVEL := 9.0
+const KEY_PICKUP := "key_pickup"
+const KEY_STAGE := 3
+const KEY_REACH := 56.0
+const KEY_LEVEL := 9.0
+# Grounded patch immediately left of the painted refuge's flagpole.
+const KEY_X := 1486.0
 
 var per_stage: Dictionary = {}
 var objects: Array[Dictionary] = []
@@ -54,6 +60,7 @@ static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
 			_add(result,kind,x,y,reward,tier if kind==CHEST else 0)
 			break
 	if stage==1: _attach_mine_cache(world,s,result)
+	if stage==KEY_STAGE: _attach_night_key(world,s,result)
 	return result
 
 static func _attach_mine_cache(world,s:Dictionary,result:Array[Dictionary]) -> void:
@@ -66,6 +73,28 @@ static func _attach_mine_cache(world,s:Dictionary,result:Array[Dictionary]) -> v
 			obj.foot=_room_foot(world,room,world.OptionalRoutes.MINE_CACHE)
 			obj.cache={"lever":_room_foot(world,room,world.OptionalRoutes.MINE_LEVER),"opened_at":-1.0}
 			return
+
+static func _attach_night_key(world,s:Dictionary,result:Array[Dictionary]) -> void:
+	# A private seed decision after the standard placement and every payout
+	# roll. The key is metadata on the existing epic chest, not another chest,
+	# a shop slot, or a new candidate site for crates/barrels.
+	if posmod(hash([world.run_seed,KEY_STAGE,"night-refuge-key-v1"]),3)!=0: return
+	var deck:Rect2=world.NightRoute.REFUGE_TOP
+	if not deck in s.scaffolds: return
+	var foot:=Vector2(KEY_X,deck.position.y)
+	var bounds:=Rect2(foot-Vector2(23.0,28.0),Vector2(46,28))
+	if bounds.position.x<deck.position.x or bounds.end.x>deck.end.x: return
+	for obstacle:Rect2 in s.rocks+s.scaffolds+s.ladders:
+		if bounds.intersects(obstacle): return
+	for prop:Dictionary in s.props:
+		if bounds.intersects(Rect2(prop.x-prop.w*.5,prop.y-prop.h,prop.w,prop.h)): return
+	for loot:Dictionary in result:
+		var size:Vector2=SIZES[loot.kind]
+		if bounds.intersects(Rect2(loot.foot-Vector2(size.x*.5,size.y),size)): return
+	for obj:Dictionary in result:
+		if obj.kind!=CHEST or obj.tier!=2: continue
+		obj.key_cache={"foot":foot,"picked_at":-1.0,"used_at":-1.0}
+		return
 
 static func _room_foot(world,room:Dictionary,local:Vector2) -> Vector2:
 	return Vector2(float(room.origin)+(world.MODULE_WIDTH-local.x if room.mirrored else local.x),world.FLOOR-local.y)
@@ -107,6 +136,7 @@ func _nearby_chest(r) -> Dictionary:
 	var nearest:=INF
 	for obj in objects:
 		if obj.kind!=CHEST or obj.state!="ready": continue
+		if obj.has("key_cache") and not _key_contact(r,obj.foot,OPEN_REACH): continue
 		var delta:Vector2=obj.foot-r.p
 		var sq:=delta.length_squared()
 		if absf(delta.x)>OPEN_REACH or absf(delta.y)>OPEN_HEIGHT or sq>=nearest: continue
@@ -115,7 +145,8 @@ func _nearby_chest(r) -> Dictionary:
 	return chosen
 
 static func locked(obj:Dictionary) -> bool:
-	return obj.has("cache") and float(obj.cache.opened_at)<0.0
+	return (obj.has("cache") and float(obj.cache.opened_at)<0.0) or (
+		obj.has("key_cache") and float(obj.key_cache.picked_at)<0.0)
 
 func nearby_chest(r) -> Dictionary:
 	var obj:=_nearby_chest(r)
@@ -127,29 +158,67 @@ func near_locked_chest(r) -> bool:
 func _nearby_lever(r) -> Dictionary:
 	if r.state!="combat" or r.night_controls_locked() or not r.grounded or r.climbing: return {}
 	for obj in objects:
-		if not locked(obj): continue
+		if not obj.has("cache") or float(obj.cache.opened_at)>=0.0: continue
 		var lever:Vector2=obj.cache.lever
 		var delta:Vector2=lever-r.p
 		if absf(delta.x)>LEVER_REACH or absf(delta.y)>LEVER_LEVEL: continue
 		if r.clear_line(r.p-Vector2(0,30),lever-Vector2(0,20)): return obj
 	return {}
 
+func _key_contact(r,site:Vector2,reach:float) -> bool:
+	if r.stage!=KEY_STAGE or r.state!="combat" or r.hp<=0.0 or r.night_controls_locked(): return false
+	if not r.grounded or r.climbing or r.dropping_through or r.gear_dash_active(): return false
+	var delta:Vector2=site-r.p
+	return absf(delta.x)<=reach and absf(delta.y)<=KEY_LEVEL and r.clear_line(r.p-Vector2(0,30),site-Vector2(0,18))
+
+func _key_chest() -> Dictionary:
+	for obj:Dictionary in objects:
+		if obj.kind==CHEST and obj.has("key_cache"): return obj
+	return {}
+
+func _nearby_key(r) -> Dictionary:
+	if r.stage!=KEY_STAGE: return {}
+	var obj:=_key_chest()
+	if obj.is_empty() or obj.state!="ready" or float(obj.key_cache.picked_at)>=0.0: return {}
+	return obj if _key_contact(r,obj.key_cache.foot,KEY_REACH) else {}
+
+func key_cache_snapshot(r) -> Dictionary:
+	if r.stage!=KEY_STAGE: return {}
+	var obj:=_key_chest()
+	if obj.is_empty(): return {}
+	var meta:Dictionary=obj.key_cache
+	var waiting:bool=float(meta.picked_at)<0.0
+	var spent:bool=float(meta.used_at)>=0.0
+	return {"foot":meta.foot,"chest_foot":obj.foot,
+		"phase":"spent" if spent else ("waiting" if waiting else "carrying"),
+		"picked_at":meta.picked_at,"used_at":meta.used_at,
+		"near_key":waiting and _key_contact(r,meta.foot,KEY_REACH),
+		"near_chest":not spent and _nearby_chest(r)==obj}
+
 func interaction(r) -> String:
 	if not _nearby_lever(r).is_empty(): return "lever"
+	if not _nearby_key(r).is_empty(): return KEY_PICKUP
 	return "chest" if not nearby_chest(r).is_empty() else ""
 
 func interact(r) -> bool:
 	var obj:=_nearby_lever(r)
-	if obj.is_empty(): return open_nearby(r)
-	obj.cache.opened_at=r.elapsed
-	r.audio_cue.emit("rung")
-	return true
+	if not obj.is_empty():
+		obj.cache.opened_at=r.elapsed
+		r.audio_cue.emit("rung")
+		return true
+	obj=_nearby_key(r)
+	if not obj.is_empty():
+		obj.key_cache.picked_at=r.elapsed
+		r.audio_cue.emit("tap")
+		return true
+	return open_nearby(r)
 
 func open_nearby(r) -> bool:
 	var obj:=nearby_chest(r)
 	if obj.is_empty(): return false
 	obj.state="open"
 	obj.motion_at=r.elapsed
+	if obj.has("key_cache"): obj.key_cache.used_at=r.elapsed
 	_pay(r,obj)
 	return true
 

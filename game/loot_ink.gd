@@ -1,6 +1,7 @@
 extends RefCounted
 ## One animation per actual loot transition; drawing owns no reward or fuse.
 const Loot := preload("res://game/loot_props.gd")
+const NightKeyInk := preload("res://game/night_key_ink.gd")
 const CHESTS := ["chest","rare","epic"]
 const EMBER := Color("#f57549")
 
@@ -40,6 +41,7 @@ static func objects(v) -> void:
 
 static func warnings(v) -> void:
 	# Above ambient darkness, below the fighters and other combat tells.
+	NightKeyInk.world(v,NightKeyInk.snapshot(v.model))
 	for obj: Dictionary in v.model.loot.objects:
 		if obj.kind!=Loot.BARREL or obj.state!="live": continue
 		var center:=Loot.middle(obj)-Vector2(v.cam,0)

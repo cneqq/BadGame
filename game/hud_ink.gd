@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pixel art is independent of hit testing: every actionable plate uses the owner's rectangle.
 const AltarInk := preload("res://game/blood_altar_ink.gd")
+const NightKeyInk := preload("res://game/night_key_ink.gd")
 const CREAM := Color("#f7f0dc")
 const GOLD := Color("#e7b874")
 const CORAL := Color("#ed8e7c")
@@ -137,6 +138,7 @@ static func fixed_controls(v) -> void:
 	panel(v,pause)
 	icon(v,GLYPHS.pause,pause.get_center(),20)
 	var altar:=AltarInk.snapshot(m)
+	var night_key:=NightKeyInk.snapshot(m)
 	var drinks:Array=m.shop.consumables
 	for i in v.Shop.CONSUMABLE_SLOTS:
 		var r:Rect2=v.slot_rect(i)
@@ -165,6 +167,11 @@ static func fixed_controls(v) -> void:
 		v.ui_heading(Rect2(mark.position+Vector2(22,0),Vector2(34,24)),altar_time.text,12,CREAM)
 		v.draw_rect(Rect2(mark.position+Vector2(7,22),Vector2(44,1.3)),RIM)
 		v.draw_rect(Rect2(mark.position+Vector2(7,22),Vector2(44*float(altar_time.remaining),1.3)),CORAL)
+	if NightKeyInk.carrying(night_key):
+		var badge:=status_marker(v,active.size()+(0 if altar_time.is_empty() else 1))
+		badge.size.x=34.0
+		panel(v,badge)
+		NightKeyInk.icon(v,badge.get_center()+Vector2(0,8.0),9.0)
 	p=Vector2(127,81)+v.hud_left_offset()
 	v.draw_line(p-Vector2(5,0),p+Vector2(-5,31),Color("#595c5e"),1)
 	panel(v,Rect2(p,Vector2(97,33)))
@@ -193,7 +200,12 @@ static func fixed_controls(v) -> void:
 		var well_hint:String=m.mana_well.status(m)
 		var board_hint:bool=m.mine_lift_boarding_hint()
 		var prompt:=altar_prompt(altar,action)
-		if not prompt.is_empty(): altar_plate(v,v.hud_action_rect("loot"),prompt)
+		var key_prompt:=NightKeyInk.prompt(night_key,action)
+		if not key_prompt.is_empty():
+			var r:Rect2=v.hud_action_rect("loot")
+			panel(v,r)
+			v.middle(r,key_prompt,18,CREAM if action.is_empty() else GOLD)
+		elif not prompt.is_empty(): altar_plate(v,v.hud_action_rect("loot"),prompt)
 		elif not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint:
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
