@@ -2,6 +2,7 @@ extends RefCounted
 ## Use the supplied atlas's opaque bounds, not the padded 384px cells.
 ## The bottom row is seated exactly at the prop anchor passed by World.
 ## Simulated floors are the bright standard scaffolds, never this dressing.
+const RoutePropArt := preload("res://game/route_prop_art.gd")
 const ATLAS_PATH := "res://assets/expansion/atlases/mine.webp"
 const SOURCES := {
 	"prop_route_mine_depot_cart":Rect2(830,88,257,207),
@@ -19,6 +20,9 @@ const TINT := {
 static var _atlas:Texture2D
 
 static func draw(v:CanvasItem,id:String,r:Rect2)->bool:
+	if id=="prop_route_mine_siding_cart":
+		if RoutePropArt.cart(v,r,TINT["prop_route_mine_depot_cart"]): return true
+		id="prop_route_mine_depot_cart"
 	if not SOURCES.has(id): return false
 	if _atlas==null: _atlas=load(ATLAS_PATH)
 	if _atlas==null: return false

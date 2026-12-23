@@ -4,6 +4,7 @@ extends "res://game/crossing.gd"
 const KEY_ACTION := "short_bridge_key"
 const OPEN_ACTION := "short_bridge_open"
 const KEY_ART := preload("res://game/night_key_ink.gd")
+const RoutePropArt := preload("res://game/route_prop_art.gd")
 const DECK_ART := preload("res://assets/scaffold_deck.svg")
 const DEPLOY_SECONDS := 0.60
 const LEVEL := 66.0
@@ -77,6 +78,7 @@ func paint(c,cam:float,ink) -> void:
 	# latches, one rect is shared by hero, AI and projectile geometry.
 	if lowering<0: return
 	var length:=WIDTH*smoothstep(0.0,DEPLOY_SECONDS,lowering)
+	if RoutePropArt.deck(c,start,WIDTH,length): return
 	var part:=WIDTH/4.0
 	var art_size:=DECK_ART.get_size()
 	for seg in 4:

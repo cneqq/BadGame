@@ -18,6 +18,7 @@ const ADIT := {"id":"vertical_adit",
 const ROOMS := [DEPOT,ADIT]
 const PROP_SIZE := {
 	"route_mine_depot_cart":Vector2(103,83),
+	"route_mine_siding_cart":Vector2(103,83),
 	"route_mine_depot_ore":Vector2(68,54.5),
 	"route_mine_adit_mouth":Vector2(142,120),
 	"route_mine_adit_winch":Vector2(62,41.8),

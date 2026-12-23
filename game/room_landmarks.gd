@@ -11,7 +11,7 @@ const SITES := [
 	{"room":"timber_mine","id":"cart_siding",
 		# Upper service siding links the tall original gallery to its exit rock.
 		"decks":[[415,240,166]],"struts":[[421,96,166],[646,0,166]],
-		"art":[["route_mine_depot_cart",490,166]]},
+		"art":[["route_mine_siding_cart",490,166]]},
 	{"room":"frozen_fault","id":"sled_shelf",
 		# Climb over the old fault or descend the far lip via its second step.
 		"decks":[[429,151,177],[601,52,105]],
