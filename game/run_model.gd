@@ -68,6 +68,9 @@ const PLAYER_SPEEDS := [260.0,228.0,205.0]
 const PLAYER_HALF := 19.0
 const PLAYER_HEIGHT := 55.0
 
+const CreepRide := preload("res://game/creep_ride.gd")
+const CreepRoam := preload("res://game/creep_roam.gd")
+var creep_ride := CreepRide.new()
 var creep_contact := CreepContact.new()
 var butcher = Butcher.new()
 var passives = Passives.new()
@@ -265,6 +268,7 @@ func night_controls_locked() -> bool:
 	return night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
 
 func begin_night_reel(duration: float) -> void:
+	creep_ride.leave(self)
 	reset_dive()
 	cancel_dash()
 	night_hook_latched=true
@@ -355,6 +359,9 @@ func ascent_candidate():
 	return null
 
 func jump_or_climb() -> void:
+	if creep_ride.attached():
+		jump()
+		return
 	if state!="combat" or night_controls_locked(): return
 	if archer_release>0.0:
 		jump()
@@ -382,6 +389,7 @@ func can_drop() -> bool:
 		if _feet_touch_top(rock): return false
 	if climbing and near_ladder(): return true
 	if not grounded: return false
+	if creep_ride.attached(): return true
 	if _mine_lift.player_support() and _feet_touch_top(_mine_lift.deck()): return true
 	for deck in scaffolds()+_escape_steps():
 		if _feet_touch_top(deck): return true
@@ -389,6 +397,7 @@ func can_drop() -> bool:
 
 func drop_one_level() -> bool:
 	if not can_drop(): return false
+	creep_ride.leave(self)
 	ascent_rail=Rect2()
 	climbing=false
 	grounded=false
@@ -446,6 +455,7 @@ func press_gear_dash(direction: int) -> bool:
 		return false
 	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
 	if not gear_dash.press(direction,elapsed,allowed): return false
+	creep_ride.leave(self)
 	dash_turn=0
 	dash_attack_queued=false
 	face=direction
@@ -540,6 +550,7 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	creep_ride.reset()
 	merchant_shop=false
 	gear_dash.reset()
 	dash_contact_frame=false
@@ -598,6 +609,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	creep_ride.reset()
 	reset_dive()
 	chill_left=0.0
 	merchant_shop=false
@@ -725,6 +737,7 @@ func enter_stage() -> void:
 		var first:=posmod(hash([world.run_seed,stage,"peaceful"]),candidates.size())
 		for j in range(0,candidates.size(),5):
 			candidates[(first+j)%candidates.size()].peaceful=true
+	CreepRoam.assign(self)
 
 	# Keep affix selection, original combat IDs and peaceful rolls intact.
 	_arena_challenge.enter(self)
@@ -766,6 +779,7 @@ func mine_lift_boarding_hint() -> bool:
 
 func interact_world() -> bool:
 	if near_trader():
+		creep_ride.leave(self)
 		merchant_shop=true
 		state="preparing"
 		pending_stage=stage
@@ -791,6 +805,7 @@ func enter_gate() -> bool:
 		gate_flash = 1.8
 		return false
 	pending_stage = stage+1
+	creep_ride.leave(self)
 	butcher.reset()
 	state = "preparing"
 	return true
@@ -820,6 +835,7 @@ func jump() -> void:
 			jump_after_arrow = true
 			return
 		archer_plant = 0.0
+		creep_ride.leave(self)
 		ascent_rail = Rect2()
 		climbing = false
 		jumped=true
@@ -1197,6 +1213,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			if e.falling: foe_air(e,e.x,dt,false)
 			butcher_chain.pos=foe_center(e)
 		else: update_foe(e,dt)
+	creep_ride.after_foes(self,dt)
 	elites.step(self)
 	# Consume the previous frame of stun after input but before processing a
 	# new latch/arrival. Neither frame steals time from the updated status.
@@ -1238,11 +1255,13 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			bolts.remove_at(i)
 		elif bolt.life <= 0 or bolt.pos.y > floor_y_at(bolt.pos.x): bolts.remove_at(i)
 	CreepActions.tick_pools(self,dt)
+	creep_ride.before_move(self)
 
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].life -= dt
 		if effects[i].life <= 0: effects.remove_at(i)
 	if hp <= 0:
+		creep_ride.leave(self)
 		state = "lost"
 		butcher.reset()
 		night_hook_latched=false
@@ -1252,6 +1271,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				bolts[i].source.hook_phase=""
 				bolts.remove_at(i)
 	elif stage+1 == World.NAMES.size() and final_boss_defeated:
+		creep_ride.leave(self)
 		state = "won"
 		butcher.reset()
 
@@ -1281,6 +1301,7 @@ func _update_ice_bridge() -> void:
 		e.drop_y=NAN
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
+	creep_ride.before_move(self)
 	_mine_lift.step(self,dt)
 	dash_contact_frame=false
 	if night_controls_locked(): gear_dash.cancel()
@@ -1352,6 +1373,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		for r in solids:
 			if p.x+PLAYER_HALF > r.position.x+0.02 and p.x-PLAYER_HALF < r.end.x-0.02 and old_y <= r.position.y+0.05 and p.y >= r.position.y:
 				landing = minf(landing,r.position.y)
+		landing=creep_ride.landing(self,Vector2(old_x,old_y),landing,was_grounded)
 	if p.y >= landing:
 		if not was_grounded and fall_speed > 170.0:
 			effects.append({"pos":Vector2(p.x,landing),"kind":"dust","life":0.31,"amount":0})
@@ -1656,6 +1678,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 		e.aggro_time=0.0
 		e.motion_vx=0.0
 		if e.falling: foe_air(e,e.x,dt,false)
+		elif e.rooted<=0.0: CreepRoam.step_idle(self,e,dt)
 		return
 	var gap: float = p.x-e.x
 	var rooted: bool = e.rooted > 0.0
@@ -1755,6 +1778,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 						take_hit(e)
 			e.cooldown = Mine.FURY_REST if e.style=="seeker_boss" and Mine.enraged(e) else e.recovery+(0.32 if e.style=="archer_boss" and e.boss_mode=="volley" else 0.0)
 		return
+	if not rooted and not e.alert and not e.returning and CreepRoam.step_idle(self,e,dt): return
 	if not rooted and not e.alert and foe_return_route(e,dt): return
 	# Don't chase thin jump arcs between tiers when a player is merely jumping.
 	if not rooted and absf(dest_y-e.y)>34.0 and (not e.alert or grounded or climbing):

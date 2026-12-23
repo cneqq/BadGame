@@ -536,6 +536,7 @@ func reset_motion() -> void:
 	boot_dust.clear()
 
 func menu() -> void:
+	model.creep_ride.reset()
 	model.merchant_shop=false
 	model.cancel_dash()
 	passive_draft.enter()
