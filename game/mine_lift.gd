@@ -45,7 +45,7 @@ func deck() -> Rect2:
 
 func snapshot() -> Dictionary:
 	if not present: return {}
-	return {"deck":deck(),"top_y":top_y,"bottom_y":bottom_y,"occupied":occupied,
+	return {"deck":deck(),"top_y":top_y,"bottom_y":bottom_y,"occupied":occupied,"player_support":player_support(),
 		"phase":(&"down" if docked_top else &"up") if moving else &"idle"}
 
 func status(r) -> String:

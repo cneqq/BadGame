@@ -153,11 +153,15 @@ static func fixed_controls(v) -> void:
 	var active:Array=[]
 	if m.haste_left>0.0: active.append(["haste_potion",m.haste_left])
 	if m.guard_left>0.0: active.append(["guard_potion",m.guard_left])
-	if m.has_gear_dash() and m.gear_dash.cooldown_left(m.elapsed)>0.0: active.append(["boots",m.gear_dash.cooldown_left(m.elapsed)])
+	if m.gear_dash.cooldown_left(m.elapsed)>0.0: active.append(["dash",m.gear_dash.cooldown_left(m.elapsed)])
 	for i in active.size():
 		var marker:=status_marker(v,i)
 		panel(v,marker)
-		v.ui_item_icon(active[i][0],marker.position+Vector2(15,13),20)
+		if active[i][0]=="dash":
+			for x in [7,14]:
+				var tip:=marker.position+Vector2(x,13)
+				v.draw_polyline(PackedVector2Array([tip-Vector2(0,5),tip+Vector2(6,0),tip+Vector2(0,5)]),GOLD,2,true)
+		else: v.ui_item_icon(active[i][0],marker.position+Vector2(15,13),20)
 		v.ui_heading(Rect2(marker.position+Vector2(24,0),Vector2(31,26)),"%d с"%ceili(active[i][1]),12,CREAM)
 	var altar_time:=altar_timer(altar)
 	if not altar_time.is_empty():
@@ -254,11 +258,12 @@ static func battle_controls(v,edit:bool) -> void:
 	var m=v.model
 	var hero:int=m.hero
 	for key in v.CONTROLS:
-		if key=="drop" and not (edit or m.can_drop()): continue
+		if key=="drop" and not (edit or m.can_drop() or m.can_prime_dive()): continue
 		var r:Rect2=v.hud_control_rect(key)
 		var idx:=0 if key=="fury" else (1 if key=="mark" else -1)
 		var cd:float=m.cooldowns[idx] if idx>=0 and not edit else 0.0
 		var down:bool=v.held.values().has(key) or (edit and v.layout.active_name==key)
+		if key=="attack" and not edit and m.can_prime_dive() and m.elapsed<=m.down_until: down=true
 		var state:int=v.ControlSkins.state_for(down,cd)
 		var kind:String=v.ControlSkins.kind_for(key)
 		plate(v,r,kind,hero,state)

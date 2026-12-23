@@ -102,6 +102,9 @@ static func tick(r,e:Dictionary,dt:float)->void:
 			if absf(r.p.x-e.x)<=RADII.mist and absf(r.p.y-e.y)<75 and r.clear_line(r.foe_center(e),r.p-Vector2(0,30)): r.take_hit(e)
 		return
 	if e.wind>0.0:
+		if r.difficulty==r.Challenge.HARD and e.wind>.20 and e.boss_mode=="chain":
+			e.aim=1 if r.p.x>=e.x else -1
+			e.aim_point=r.aimed_point(r.foe_center(e),HOOK_SPEED)
 		e.wind=maxf(0.0,e.wind-r.attack_clock(dt))
 		if e.wind<=0.0: release(r,e)
 		return

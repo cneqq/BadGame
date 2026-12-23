@@ -18,7 +18,6 @@ const CATALOG: Array[Dictionary] = [
 	{"id": "edge", "name": "Клык", "description": "+14 к урону", "price": 18, "kind": "passive", "max_stack": 1, "bonuses": {"damage": 14}},
 	{"id": "heart", "name": "Янтарное сердце", "description": "+150 к здоровью", "price": 24, "kind": "passive", "max_stack": 1, "bonuses": {"max_hp": 150}},
 	{"id": "well", "name": "Лунный осколок", "description": "+100 к мане", "price": 28, "kind": "passive", "max_stack": 1, "bonuses": {"max_mana": 100}},
-	{"id": "boots", "name": "Сапоги ветра", "description": "+64 к скорости", "price": 32, "kind": "passive", "max_stack": 1, "bonuses": {"speed": 64}},
 	{"id": "ward", "name": "Оберег шахтёра", "description": "+105 здоровья, +65 маны", "price": 36, "kind": "passive", "max_stack": 1, "bonuses": {"max_hp": 105, "max_mana": 65}},
 	{"id": "hunter_badge", "name": "Знак следопыта", "description": "+10 урона, +45 скорости", "price": 38, "kind": "passive", "max_stack": 1, "bonuses": {"damage": 10, "speed": 45}},
 	{"id": "health_potion", "name": "Зелье лечения", "description": "До +200 здоровья", "price": 12, "kind": "consumable", "max_stack": 3, "hp": 200, "mana": 0},

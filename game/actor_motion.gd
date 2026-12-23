@@ -61,7 +61,7 @@ static func foe_frames(e: Dictionary, seconds: float) -> Vector2i:
 		return Vector2i(phase(float(e.y)/5.7),0)
 	if e.get("falling",false): return Vector2i(2,0)
 	if absf(float(e.get("motion_vx",0.0)))>0.5:
-		return Vector2i(phase(float(e.x)*e.facing*.17+float(e.home)*.03),0)
+		return Vector2i(phase(float(e.get("walk_distance",0))*.17+float(e.home)*.03),0)
 	return Vector2i(0,0)
 
 static func landing_scale(remaining: float) -> Vector2:
