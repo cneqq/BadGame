@@ -19,13 +19,13 @@ const UP := preload("res://assets/regions/forest/terrain/up.png")
 const OUTPOST := preload("res://assets/regions/forest/background/outpost.png")
 const PALISADE := preload("res://assets/regions/forest/background/palisade.png")
 const WATCH := preload("res://assets/regions/forest/structures/watchtower.png")
-const DECK := preload("res://assets/regions/forest/platforms/scaffold_deck.png")
-const FOOT := preload("res://assets/regions/forest/platforms/prop_timber_support.png")
+const DECK := preload("res://assets/wood/forest/scaffold_deck.png")
+const FOOT := preload("res://assets/wood/forest/prop_timber_support.png")
 const RUNGS := {
-	"ladder_single":preload("res://assets/regions/forest/platforms/ladder_single.png"),
-	"ladder_top":preload("res://assets/regions/forest/platforms/ladder_top.png"),
-	"ladder_middle":preload("res://assets/regions/forest/platforms/ladder_middle.png"),
-	"ladder_bottom":preload("res://assets/regions/forest/platforms/ladder_bottom.png"),
+	"ladder_single":preload("res://assets/wood/forest/ladder_single.png"),
+	"ladder_top":preload("res://assets/wood/forest/ladder_top.png"),
+	"ladder_middle":preload("res://assets/wood/forest/ladder_middle.png"),
+	"ladder_bottom":preload("res://assets/wood/forest/ladder_bottom.png"),
 }
 
 const PALISADE_ART := Rect2(278,358,164,74.7)

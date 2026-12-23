@@ -20,13 +20,13 @@ const STONE_TEETH := preload("res://assets/regions/cave/decor/stalactites.png")
 const CART := preload("res://assets/regions/cave/decor/minecart.png")
 const SUPPLIES := preload("res://assets/regions/cave/decor/supplies.png")
 const HOIST := preload("res://assets/regions/cave/decor/hoist.png")
-const PLANK := preload("res://assets/regions/cave/platforms/scaffold_deck.png")
-const FOOT := preload("res://assets/regions/cave/platforms/prop_timber_support.png")
+const PLANK := preload("res://assets/wood/cave/scaffold_deck.png")
+const FOOT := preload("res://assets/wood/cave/prop_timber_support.png")
 const RUNGS := {
-	"ladder_single":preload("res://assets/regions/cave/platforms/ladder_single.png"),
-	"ladder_top":preload("res://assets/regions/cave/platforms/ladder_top.png"),
-	"ladder_middle":preload("res://assets/regions/cave/platforms/ladder_middle.png"),
-	"ladder_bottom":preload("res://assets/regions/cave/platforms/ladder_bottom.png"),
+	"ladder_single":preload("res://assets/wood/cave/ladder_single.png"),
+	"ladder_top":preload("res://assets/wood/cave/ladder_top.png"),
+	"ladder_middle":preload("res://assets/wood/cave/ladder_middle.png"),
+	"ladder_bottom":preload("res://assets/wood/cave/ladder_bottom.png"),
 }
 const CART_RECT := Rect2(544.0,384.3,86.0,66.0)
 const HOIST_RECT := Rect2(664.0,323.0,194.0,160.0)
