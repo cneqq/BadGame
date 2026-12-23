@@ -90,6 +90,7 @@ var _arena_challenge := ArenaChallenge.new()
 var _blood_altar := BloodAltar.new()
 var _ice_icicle := IceIcicle.new()
 var _mine_lift := MineLift.new()
+var _swing := World.SwingPlatform.new()
 var mana_well := ManaWell.new()
 var _ice_bridge := World.IceBridge.new()
 var _ice_slide := World.IceSlide.new()
@@ -269,6 +270,7 @@ func night_controls_locked() -> bool:
 	return night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
 
 func begin_night_reel(duration: float) -> void:
+	_swing.detach(self)
 	creep_ride.leave(self)
 	reset_dive()
 	cancel_dash()
@@ -337,6 +339,8 @@ func optional_blood_altar() -> Dictionary:
 func optional_ice_icicle() -> Dictionary:
 	return _ice_icicle.snapshot(PLAYER_HALF) if stage==IceIcicle.STAGE else {}
 
+func optional_swing()->Dictionary: return _swing.snapshot()
+
 func optional_mine_lift() -> Dictionary:
 	return _mine_lift.snapshot() if stage==MineLift.STAGE else {}
 
@@ -360,7 +364,7 @@ func ascent_candidate():
 	return null
 
 func jump_or_climb() -> void:
-	if creep_ride.attached():
+	if creep_ride.attached() or _swing.riding:
 		jump()
 		return
 	if state!="combat" or night_controls_locked(): return
@@ -390,7 +394,7 @@ func can_drop() -> bool:
 		if _feet_touch_top(rock): return false
 	if climbing and near_ladder(): return true
 	if not grounded: return false
-	if creep_ride.attached(): return true
+	if creep_ride.attached() or _swing.riding: return true
 	if _mine_lift.player_support() and _feet_touch_top(_mine_lift.deck()): return true
 	for deck in scaffolds()+_escape_steps():
 		if _feet_touch_top(deck): return true
@@ -399,6 +403,7 @@ func can_drop() -> bool:
 func drop_one_level() -> bool:
 	if not can_drop(): return false
 	_ice_slide.reset()
+	_swing.detach(self)
 	creep_ride.leave(self)
 	ascent_rail=Rect2()
 	climbing=false
@@ -457,6 +462,7 @@ func press_gear_dash(direction: int) -> bool:
 		return false
 	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
 	if not gear_dash.press(direction,elapsed,allowed): return false
+	_swing.detach(self)
 	creep_ride.leave(self)
 	dash_turn=0
 	dash_attack_queued=false
@@ -553,6 +559,7 @@ func begin_prepared_stage() -> bool:
 
 func setup_run(which: int, explicit_seed: int) -> void:
 	_ice_slide.reset()
+	_swing.reset()
 	creep_ride.reset()
 	merchant_shop=false
 	gear_dash.reset()
@@ -613,6 +620,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 
 func enter_stage() -> void:
 	_ice_slide.reset()
+	_swing.enter(world,stage)
 	creep_ride.reset()
 	reset_dive()
 	chill_left=0.0
@@ -783,6 +791,7 @@ func mine_lift_boarding_hint() -> bool:
 
 func interact_world() -> bool:
 	if near_trader():
+		_swing.detach(self)
 		creep_ride.leave(self)
 		merchant_shop=true
 		state="preparing"
@@ -809,6 +818,7 @@ func enter_gate() -> bool:
 		gate_flash = 1.8
 		return false
 	pending_stage = stage+1
+	_swing.detach(self)
 	creep_ride.leave(self)
 	butcher.reset()
 	state = "preparing"
@@ -839,6 +849,7 @@ func jump() -> void:
 			jump_after_arrow = true
 			return
 		archer_plant = 0.0
+		_swing.detach(self)
 		creep_ride.leave(self)
 		ascent_rail = Rect2()
 		climbing = false
@@ -1262,11 +1273,13 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		elif bolt.life <= 0 or bolt.pos.y > floor_y_at(bolt.pos.x): bolts.remove_at(i)
 	CreepActions.tick_pools(self,dt)
 	creep_ride.before_move(self)
+	_swing.validate(self)
 
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].life -= dt
 		if effects[i].life <= 0: effects.remove_at(i)
 	if hp <= 0:
+		_swing.detach(self)
 		creep_ride.leave(self)
 		state = "lost"
 		butcher.reset()
@@ -1277,6 +1290,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				bolts[i].source.hook_phase=""
 				bolts.remove_at(i)
 	elif stage+1 == World.NAMES.size() and final_boss_defeated:
+		_swing.detach(self)
 		creep_ride.leave(self)
 		state = "won"
 		butcher.reset()
@@ -1308,6 +1322,7 @@ func _update_ice_bridge() -> void:
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
 	creep_ride.before_move(self)
+	_swing.step(self,dt)
 	_mine_lift.step(self,dt)
 	dash_contact_frame=false
 	if night_controls_locked(): gear_dash.cancel()
@@ -1383,7 +1398,10 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		for r in solids:
 			if p.x+PLAYER_HALF > r.position.x+0.02 and p.x-PLAYER_HALF < r.end.x-0.02 and old_y <= r.position.y+0.05 and p.y >= r.position.y:
 				landing = minf(landing,r.position.y)
+		landing=_swing.landing(self,Vector2(old_x,old_y),landing,was_grounded)
+		var swing_y:=landing
 		landing=creep_ride.landing(self,Vector2(old_x,old_y),landing,was_grounded)
+		if landing<swing_y-.05: _swing.riding=false
 	if p.y >= landing:
 		if not was_grounded and fall_speed > 170.0:
 			effects.append({"pos":Vector2(p.x,landing),"kind":"dust","life":0.31,"amount":0})

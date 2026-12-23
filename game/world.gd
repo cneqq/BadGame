@@ -13,6 +13,7 @@ const CaravanLoft := preload("res://game/caravan_loft.gd")
 const RoomLandmarks := preload("res://game/room_landmarks.gd")
 const SecretCache := preload("res://game/secret_cache.gd")
 const IceSlide := preload("res://game/ice_slide.gd")
+const SwingPlatform := preload("res://game/swing_platform.gd")
 const NightRoute := preload("res://game/night_route.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
@@ -129,6 +130,7 @@ func generate(seed_value: int) -> void:
 		RoomLandmarks.install(self,stage,s)
 		SecretCache.install(self,stage,s)
 		IceSlide.install(self,stage,s)
+		SwingPlatform.install(self,stage,s)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
@@ -448,6 +450,8 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 
 static func region_layout(stage: int) -> GDScript:
 	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
+
+func swing_layout(stage:int)->Dictionary: return _stages[stage].get("swing",{}).duplicate()
 
 func short_gap(stage:int):
 	return _stages[stage].get("short_gap")
