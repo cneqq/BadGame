@@ -147,11 +147,28 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	if stage==0: Forest.add_layout(s)
 	var variant:=OptionalRoutes.slot(run_seed,stage)
 	var extra:=ExtraRoutes.choice(run_seed,stage,variant)
+	# Opposite events in the first two biomes. Keep the special middle rooms.
+	var rest_slot:=3*posmod(hash([run_seed,stage,"rest-site"]),2)
+	var cabin:=posmod(hash([run_seed,"rest-kind"]),2)==stage
 	for k in range(4):
 		var room: Dictionary = OptionalRoutes.ROOMS[stage] if k==variant else catalog[order[k]]
 		if k==extra.x: room=ExtraRoutes.ROOMS[stage][extra.y]
 		var mirror := rng.randi_range(0,1) != 0
-		_emit(s,room,x,mirror,stage)
+		if k==rest_slot:
+			s.skipped_spawns=room.foe.size()
+			s.chunks.append({"id":"wood_cabin" if cabin else "short_gap","origin":x,"mirrored":false})
+			if cabin:
+				s.cabin=x+330
+				_add_light(s,x+330,FLOOR-80,136,Color("#ffc272"))
+			else:
+				var gap:=Crossing.new()
+				gap.configure(0,x)
+				gap.mine_floor=stage==1
+				s.short_gap=gap
+				for d in [[174,84,38],[337,78,66],[489,74,28]]:
+					s.scaffolds.append(Rect2(x+d[0],FLOOR-d[2],d[1],15))
+		else:
+			_emit(s,room,x,mirror,stage)
 		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
 	# Extra optional encounters stay in seeded rooms. Nothing new can spawn
 	# in the authored arrival/ravine or in the clear shaft guardian court.
@@ -177,6 +194,7 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 
 func _open_ground(s: Dictionary, room_order:Array, pad:float, spread:float) -> float:
 	for room_index: int in room_order:
+		if s.chunks[room_index].id in ["wood_cabin","short_gap"]: continue
 		var origin: float = s.chunks[room_index].origin
 		# Favor the center and thirds, sampling the full room between its ornaments.
 		var offsets: Array[float]=[315.0,155.0,480.0,236.0,405.0,95.0,565.0,355.0,255.0,445.0,128.0,515.0,195.0]
@@ -315,7 +333,7 @@ func _emit(s: Dictionary, room: Dictionary, x: float, mirror: bool, stage: int) 
 	for deck in decks:
 		_support_deck(s,deck,decks,rungs,stage)
 	for f in room.foe:
-		var species: int = SPECIES[stage][s.enemies.size()]
+		var species: int = SPECIES[stage][s.enemies.size()+int(s.get("skipped_spawns",0))]
 		var fx := _at(x,f[0],mirror)
 		if f[1] < 0:
 			s.enemies.append([species,fx,FLOOR,0.0,0.0])
@@ -412,14 +430,25 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 static func region_layout(stage: int) -> GDScript:
 	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
 
+func short_gap(stage:int):
+	return _stages[stage].get("short_gap")
+
+func cabin(stage:int)->float:
+	return _stages[stage].get("cabin",-10000.0)
+
 func floor_y_at(stage: int,x: float) -> float:
+	var gap=short_gap(stage)
+	if gap and gap.inside(x): return gap.height(x)
 	if _stages[stage].crossing.inside(x): return _stages[stage].crossing.height(x)
 	var region:=region_layout(stage)
 	return region.height(x) if region else FLOOR
 
 func terrain_segment_limit(stage: int, a: Vector2, b: Vector2) -> float:
 	var region:=region_layout(stage)
-	return minf(_stages[stage].crossing.limit(a,b),region.segment_limit(a,b) if region else 1.0)
+	var gap=short_gap(stage)
+	var limit:float=_stages[stage].crossing.limit(a,b)
+	if gap: limit=minf(limit,gap.limit(a,b))
+	return minf(limit,region.segment_limit(a,b) if region else 1.0)
 func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
 func rocks(stage: int) -> Array: return _stages[stage].rocks

@@ -11,8 +11,61 @@ var rock_at:=-1.0
 var next_rock:=4.0
 var target:=Vector2.ZERO
 
+const SURFACE=preload("res://assets/crossing_surfaces.webp")
+const LOWER_TIME:=1.05
+var return_fx:=0.0
+var mine_floor:=false
+
+func ready_to_walk()->bool:
+	return opened>=LOWER_TIME
+
+func texture_band(c,x:float,y:float,w:float,h:float,source:Vector2,tint:Color,offset:=0.0,screen_y:=-1.0)->void:
+	var u:=0.0
+	while u<w:
+		var col:=fposmod(offset+u,252.0)
+		var length:=minf(w-u,252-col)
+		if length<.001:
+			u+=.001
+			continue
+		c.draw_texture_rect_region(SURFACE,Rect2(x+u,y,length+.5,h),Rect2(source+Vector2(col*2.35,maxf(0,screen_y)*.77),Vector2(length*2.35,588 if screen_y<0 else h*.77)),tint)
+		u+=length
+
+func bed(c,x:float,y:float,w:float,cam:float)->void:
+	var src:=Vector2(644,16) if stage==2 else (Vector2(16,16) if stage==0 and not mine_floor else Vector2(16,644))
+	texture_band(c,x,y,w,287,src,Color(.60,.66,.76) if stage==2 else Color(.58,.55,.63),cam+x)
+
+func draw_span(c,x:float,ink)->void:
+	var hinge:=Vector2(x+SPAN,FLOOR)
+	var t:=clampf(opened/LOWER_TIME,0,1)
+	var angle:=PI*.5*(1.0-t*t)
+	var along:=Vector2(-cos(angle),-sin(angle))
+	var down:=Vector2(along.y,-along.x)
+	var end:=hinge+along*SPAN
+	ink.play(c,"lever",Vector2(x-56,FLOOR),opened)
+	c.draw_line(hinge+down*10,end+down*10,Color("#171720"),24,true)
+	for j in 18:
+		var a:=hinge+along*(SPAN*j/18.0)
+		var b:=a+along*(SPAN/18.0-1)
+		var uv:=Vector2(651+(j%4)*133,634+(j%9)*62)/1254
+		var u:=Vector2(.095,0)
+		var v:=Vector2(0,.036)
+		c.draw_polygon(PackedVector2Array([a,b,b+down*19,a+down*19]),PackedColorArray([Color.WHITE]),PackedVector2Array([uv,uv+u,uv+u+v,uv+v]),SURFACE)
+		c.draw_line(a,b,Color("#ffcb83"),2,true)
+		if j%3==0:
+			c.draw_line(a+along*4,a+along*4+down*20,Color("#524953"),7,true)
+			c.draw_circle(a+along*4+down*8,2,Color("#ffda93"))
+	for pin in [hinge,Vector2(x,FLOOR)]:
+		c.draw_circle(pin,10,Color("#272537"))
+		c.draw_circle(pin,6,Color("#ac8354"))
+		c.draw_circle(pin-Vector2(1,1),3,Color("#fbd399"))
+	if ready_to_walk() and opened<LOWER_TIME+.46:
+		var age:float=(opened-LOWER_TIME)/.46
+		for i in 12:
+			c.draw_circle(end+Vector2((i-6)*age*12,-sin(age*PI)*(12+i%4*6)),4+age*6,Color(.87,.75,.56,.52*(1-age)))
+
 func configure(index:int,origin:float)->void:
 	stage=index
+	return_fx=0.0
 	left=origin+110
 	opened=-1
 	broken=-1
@@ -32,7 +85,7 @@ func escape_steps()->Array[Rect2]:
 
 func height(x:float)->float:
 	if not inside(x): return FLOOR
-	if bridge(): return FLOOR+550 if opened<0 else FLOOR
+	if bridge(): return FLOOR if ready_to_walk() else FLOOR+550
 	if not pit(): return FLOOR
 	return FLOOR+DEPTH-18*clampi(floori((x-left-252)/22)+1,0,8)
 
@@ -40,7 +93,11 @@ func lever(r)->bool:
 	return r.state=="combat" and bridge() and opened<0 and r.grounded and absf(r.p.x-(left-56))<58 and absf(r.p.y-FLOOR)<5
 
 func step(r,dt:float)->void:
-	if opened>=0: opened+=dt
+	return_fx=maxf(0,return_fx-dt)
+	if opened>=0:
+		var landed:=ready_to_walk()
+		opened+=dt
+		if not landed and ready_to_walk(): r.audio_cue.emit("hit")
 	if broken>=0: broken+=dt
 	if stage==2 and broken<0 and r.grounded and r.p.x>left+16 and r.p.x<left+SPAN-22 and absf(r.p.y-FLOOR)<2:
 		broken=0
@@ -64,19 +121,24 @@ func constrain(r,old:float)->void:
 	if not bridge():
 		if pit() and old>=left and r.p.x<left and r.p.y>FLOOR+1: r.p.x=left+.1
 		return
-	if opened>=0: return
+	if ready_to_walk(): return
+	if opened>=0 and inside(r.p.x):
+		r.p.x=left-1 if old<left else left+SPAN
+		r.v.x=0
+		return
 	if inside(r.p.x) and r.p.y>FLOOR+90:
 		r.p=Vector2(left-64,FLOOR)
 		r.v=Vector2.ZERO
 		r.grounded=true
 		r.gear_dash.cancel()
-		r.take_environment_hit(45)
+		return_fx=.42
+		r._apply_incoming(45,{})
 	elif inside(old) and not inside(r.p.x) and r.p.y>FLOOR+1:
 		r.p.x=old
 
 func paint(c,cam:float,ink)->void:
 	if stage==1:
-		for i in range(-1,23):
+		for i in range(-12,33):
 			var n:=floori(cam/48)+i
 			var x:=n*48-cam
 			var h:=34.0+absf(sin(n*1.72))*18
@@ -90,42 +152,32 @@ func paint(c,cam:float,ink)->void:
 			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,lerpf(74,spot.y,k*k)),51)
 			if k>0: ink.sprite(c,"mine",5,Vector2(spot.x-10,lerpf(58,spot.y-13,k*k)),24)
 	var x0:=left-cam
-	if x0>1080 or x0+SPAN< -80: return
+	if x0>1600 or x0+SPAN< -640: return
 	if stage==2 and broken<0: return
-	c.draw_rect(Rect2(x0,FLOOR,SPAN,550),Color("#0d1522"))
-	for i in 12:
-		var col:=Color("#1c2a38") if i%2 else Color("#162333")
-		c.draw_rect(Rect2(x0+i*35,FLOOR+14,21,170),col)
+	var rim:=Color("#aeb77e" if stage==0 else "#a5ebff")
+	var wall:=Vector2(644,16) if stage==2 else (Vector2(16,16) if stage==0 and not mine_floor else Vector2(16,644))
+	texture_band(c,x0,FLOOR,SPAN,298,wall,Color(.36,.39,.48) if pit() else Color(.21,.23,.31),0.0,FLOOR+c.camera_lift)
 	if bridge():
-		ink.play(c,"lever",Vector2(x0-56,FLOOR),opened)
-		for edge in [x0-6,x0+SPAN+6]:
-			c.draw_rect(Rect2(edge-6,FLOOR-29,12,66),Color("#674432"))
-			c.draw_circle(Vector2(edge,FLOOR-30),4,Color.GOLD)
-		if opened>=0:
-			for i in 20:
-				var pos:=Vector2(x0+i*SPAN/20,FLOOR)
-				c.draw_rect(Rect2(pos,Vector2(SPAN/20-1,16)),Color("#815235"))
-				c.draw_line(pos,pos+Vector2(20,0),Color("#ffcf83"),3)
-				if opened<.55: c.draw_circle(pos+Vector2(9,7),2,Color(1,.95,.6,1-opened/.55))
+		for j in 18:
+			c.draw_rect(Rect2(x0,FLOOR+j*17,SPAN,17),Color(.02,.035,.07,minf(.96,j*.1)))
+		draw_span(c,x0,ink)
 		return
 	for i in range(9):
 		var a:=0 if i==0 else 252+(i-1)*22
 		var w:=252 if i==0 else 22
 		var corner:=Vector2(x0+a,FLOOR+DEPTH-i*18)
-		var tile:Texture2D=c.tex.get("grass" if stage==0 else "ice_floor")
-		c.draw_rect(Rect2(corner,Vector2(w,350)),Color("#273847" if stage==0 else "#30516b"))
+		bed(c,corner.x,corner.y,w,cam)
+		var tile:Texture2D=c.tex.get("cave_tile" if mine_floor else ("grass" if stage==0 else "ice_floor"))
 		if tile:
-			for j in range(0,w,84):
-				var span:=minf(84,w-j)
-				c.draw_texture_rect_region(tile,Rect2(corner+Vector2(j,0),Vector2(span,32)),Rect2(Vector2.ZERO,Vector2(tile.get_width()*span/84.0,tile.get_height())))
-		c.draw_line(corner,corner+Vector2(w,0),Color("#aeb77e" if stage==0 else "#a5ebff"),5)
-		for j in range(0,w,22):
-			c.draw_line(corner+Vector2(j+3,7),corner+Vector2(j+16,10),Color("#465d69"),3)
+			for j in range(0,w,64):
+				var span:=minf(64,w-j)
+				c.draw_texture_rect_region(tile,Rect2(corner+Vector2(j,0),Vector2(span+.5,32)),Rect2(Vector2.ZERO,Vector2(tile.get_width()*span/64.0,tile.get_height())))
+		c.draw_line(corner,corner+Vector2(w,0),rim,2)
 	for step:Rect2 in escape_steps():
 		step.position.x-=cam
-		c.draw_rect(step,Color("#31434f" if stage==0 else "#30516b"))
-		c.draw_line(step.position,step.position+Vector2(step.size.x,0),Color("#aeb77e" if stage==0 else "#a5ebff"),3)
-		c.draw_line(step.position+Vector2(7,5),step.end-Vector2(4,3),Color("#546777"),2)
+		c.draw_rect(step,Color("#624439" if stage==0 else "#30516b"))
+		c.draw_line(step.position,step.position+Vector2(step.size.x,0),rim,4)
+		c.draw_line(step.position+Vector2(0,7),step.end-Vector2(4,3),Color("#272433"),3)
 	if broken>=0 and broken<.65:
 		for i in 6:
 			ink.sprite(c,"ice",6,Vector2(x0+34+i*70,FLOOR+380*broken*broken),58,1-broken/.65)

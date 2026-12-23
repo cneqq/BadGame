@@ -181,8 +181,8 @@ static func shop(v) -> void:
 		var id:String=gear[i] if i<gear.size() else ""
 		slot(v,v.shop_equipment_rect(i),id,0,v.model.shop.item_tier(id))
 	v.ui_face(v.SHOP_EXIT,LOW,LINE,9)
-	ink(v,v.SHOP_EXIT,"К героям" if v.model.pending_stage==0 else "В меню",16,MUTED)
+	ink(v,v.SHOP_EXIT,"Назад" if v.model.merchant_shop else ("К героям" if v.model.pending_stage==0 else "В меню"),16,MUTED)
 	var msg:String=v.shop_note if v.shop_note!="" else "Покупки действуют до конца забега."
 	label(v,Vector2(174,501),msg,16,GOLD if v.shop_note!="" else MUTED,510)
 	var dest:String=["Начать уровень","В пещеру","В ледяную пещеру","На ночную равнину"][clampi(v.model.pending_stage,0,3)]
-	cta(v,v.GUIDEBACK,dest,true)
+	cta(v,v.GUIDEBACK,"Вернуться в дом" if v.model.merchant_shop else dest,true)
