@@ -9,6 +9,7 @@ const REGION_INK := [ForestInk,CaveInk,IceInk]
 const CreepInk = preload("res://game/creep_ink.gd")
 const EliteInk = preload("res://game/elite_ink.gd")
 const OptionalRoutesInk := preload("res://game/optional_routes_ink.gd")
+const BloodAltarInk := preload("res://game/blood_altar_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
 const MineLiftInk := preload("res://game/mine_lift_ink.gd")
 const IceIcicleInk := preload("res://game/ice_icicle_ink.gd")
@@ -97,6 +98,7 @@ var model = Run.new(true)
 # screens keep their original Back target; only the shop moves its start button.
 var GUIDEBACK:Rect2:
 	get: return SHOP_START if model.state=="preparing" else OVERLAY_BACK
+var blood_altar_ink := BloodAltarInk.new()
 var ambient_lighting = AmbientLighting.new()
 var mine_lift_ink := MineLiftInk.new()
 var ice_icicle_ink := IceIcicleInk.new()
@@ -566,7 +568,10 @@ func back() -> void:
 func at(point: Vector2) -> String:
 	for name in HUD_ACTIONS:
 		if name == "gate" and not model.near_gate(): continue
-		if name == "loot" and (model.near_gate() or model.world_action().is_empty()): continue
+		if name == "loot":
+			var action:String=model.world_action()
+			if model.near_gate() or action.is_empty(): continue
+			if action=="blood_altar" and not BloodAltarInk.snapshot(model).get("can_use",false): continue
 		if hud_action_rect(name).has_point(point): return name
 	for i in range(Shop.CONSUMABLE_SLOTS):
 		if slot_rect(i).has_point(point): return "slot_%d" % i
@@ -1424,6 +1429,7 @@ func draw_world() -> void:
 	var bridge:Dictionary=model.optional_ice_bridge() if ice and model.has_method("optional_ice_bridge") else {}
 	var lift:Dictionary=model.optional_mine_lift() if model.stage==1 and model.has_method("optional_mine_lift") else {}
 	var night:bool=model.stage==3
+	var altar:Dictionary=BloodAltarInk.snapshot(model)
 	var bg := "night_plain" if night else ("ice_bg" if ice else ("plain" if model.stage==0 else "cave"))
 	if night: NightInk.background(self,cam,model.width())
 	elif tex.has(bg):
@@ -1500,6 +1506,7 @@ func draw_world() -> void:
 	mine_lift_ink.surface(self,lift,cam,BOARD.x)
 	ice_bridge_ink.surface(self,bridge,cam,BOARD.x)
 	LootInk.objects(self)
+	blood_altar_ink.surface(self,altar,cam,BOARD.x)
 	if model.mana_well.present:
 		var well:Vector2=model.mana_well.foot-Vector2(cam,0)
 		if well.x>=-65 and well.x<=1025:
@@ -1512,6 +1519,7 @@ func draw_world() -> void:
 	draw_set_transform(Vector2(0,_world_draw_y))
 	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
+	blood_altar_ink.spark(self,altar,cam,BOARD.x)
 	LootInk.warnings(self)
 	for m in model.marks:
 		var center := Vector2(m.x-cam,m.y-6)

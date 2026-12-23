@@ -1,5 +1,6 @@
 extends RefCounted
 ## Pixel art is independent of hit testing: every actionable plate uses the owner's rectangle.
+const AltarInk := preload("res://game/blood_altar_ink.gd")
 const CREAM := Color("#f7f0dc")
 const GOLD := Color("#e7b874")
 const CORAL := Color("#ed8e7c")
@@ -91,6 +92,36 @@ static func vitals(v) -> void:
 	elif not m.near_gate() and m.world_action().is_empty() and m.mana_well.status(m).is_empty() and not m.loot.near_locked_chest(m) and (v.use_note_time>0.0 or m.mana_flash>0.0):
 		v.middle(Rect2(Vector2(328,y)+center,Vector2(300,24)),v.use_note if v.use_note_time>0 else "Не хватает маны",16,GOLD if v.use_note_time>0 else CYAN)
 
+# Same text and priority rules for the two contextual states. A different
+# action (e.g. a nearby chest) takes precedence over a disabled altar hint.
+static func altar_prompt(s:Dictionary,action:String) -> Dictionary:
+	if s.is_empty() or not s.near or s.phase!="idle": return {}
+	var enabled:bool=action=="blood_altar" and s.can_use
+	if action not in ["","blood_altar"]: return {}
+	var cost:int=s.cost
+	var percent:=roundi(100.0*float(s.bonus))
+	var seconds:=roundi(float(s.duration))
+	return {"title":"Алтарь крови  ·  −%d HP"%cost,
+		"effect":"Урон атак и навыков +%d%% · %d с"%[percent,seconds],
+		"hint":"" if enabled else ("Нужно больше %d HP"%cost if not s.can_use else ""),
+		"actionable":enabled}
+
+static func altar_timer(s:Dictionary) -> Dictionary:
+	if s.is_empty() or s.phase!="active" or float(s.left)<=0.0: return {}
+	return {"text":"%d с"%ceili(float(s.left)), "remaining":clampf(float(s.left)/maxf(.001,float(s.duration)),0.0,1.0)}
+
+static func status_marker(v,index:int) -> Rect2:
+	return Rect2(Vector2(18+62*index,124)+v.hud_left_offset(),Vector2(58,26))
+
+static func altar_plate(v,r:Rect2,p:Dictionary) -> void:
+	v.ui_face(r,CHARCOAL,Color("#a66a63") if p.actionable else RIM,7)
+	v.middle(Rect2(r.position+Vector2(0,2),Vector2(r.size.x,21)),p.title+("  ›" if p.actionable else ""),17,CORAL if p.actionable else CREAM)
+	v.middle(Rect2(r.position+Vector2(0,22),Vector2(r.size.x,19)),p.effect,14,CREAM)
+	if not p.hint.is_empty():
+		var note:=Rect2(r.position+Vector2(48,46),Vector2(r.size.x-96,21))
+		v.ui_face(note,CHARCOAL,RIM,5)
+		v.middle(note,p.hint,12,CORAL)
+
 static func fixed_controls(v) -> void:
 	var m=v.model
 	var tr:Vector2=v.hud_right_offset()
@@ -105,6 +136,7 @@ static func fixed_controls(v) -> void:
 	var pause:Rect2=v.hud_action_rect("pause")
 	panel(v,pause)
 	icon(v,GLYPHS.pause,pause.get_center(),20)
+	var altar:=AltarInk.snapshot(m)
 	var drinks:Array=m.shop.consumables
 	for i in v.Shop.CONSUMABLE_SLOTS:
 		var r:Rect2=v.slot_rect(i)
@@ -121,10 +153,18 @@ static func fixed_controls(v) -> void:
 	if m.guard_left>0.0: active.append(["guard_potion",m.guard_left])
 	if m.has_gear_dash() and m.gear_dash.cooldown_left(m.elapsed)>0.0: active.append(["boots",m.gear_dash.cooldown_left(m.elapsed)])
 	for i in active.size():
-		var marker:=Rect2(Vector2(18+62*i,124)+v.hud_left_offset(),Vector2(58,26))
+		var marker:=status_marker(v,i)
 		panel(v,marker)
 		v.ui_item_icon(active[i][0],marker.position+Vector2(15,13),20)
 		v.ui_heading(Rect2(marker.position+Vector2(24,0),Vector2(31,26)),"%d с"%ceili(active[i][1]),12,CREAM)
+	var altar_time:=altar_timer(altar)
+	if not altar_time.is_empty():
+		var mark:=status_marker(v,active.size())
+		panel(v,mark)
+		icon(v,GLYPHS.blade,mark.position+Vector2(13,12),17,CORAL)
+		v.ui_heading(Rect2(mark.position+Vector2(22,0),Vector2(34,24)),altar_time.text,12,CREAM)
+		v.draw_rect(Rect2(mark.position+Vector2(7,22),Vector2(44,1.3)),RIM)
+		v.draw_rect(Rect2(mark.position+Vector2(7,22),Vector2(44*float(altar_time.remaining),1.3)),CORAL)
 	p=Vector2(127,81)+v.hud_left_offset()
 	v.draw_line(p-Vector2(5,0),p+Vector2(-5,31),Color("#595c5e"),1)
 	panel(v,Rect2(p,Vector2(97,33)))
@@ -152,7 +192,9 @@ static func fixed_controls(v) -> void:
 		var action:String=m.world_action()
 		var well_hint:String=m.mana_well.status(m)
 		var board_hint:bool=m.mine_lift_boarding_hint()
-		if not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint:
+		var prompt:=altar_prompt(altar,action)
+		if not prompt.is_empty(): altar_plate(v,v.hud_action_rect("loot"),prompt)
+		elif not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint:
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
 			var label:String={"lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",

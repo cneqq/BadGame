@@ -8,6 +8,7 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
+const BloodAltar := preload("res://game/blood_altar.gd")
 const IceIcicle := preload("res://game/ice_icicle.gd")
 const MineLift := preload("res://game/mine_lift.gd")
 const ManaWell := preload("res://game/mana_well.gd")
@@ -81,6 +82,7 @@ var world = World.new()
 var next_shop := false
 var shop = Shop.new()
 var loot = World.LootProps.new()
+var _blood_altar := BloodAltar.new()
 var _ice_icicle := IceIcicle.new()
 var _mine_lift := MineLift.new()
 var mana_well := ManaWell.new()
@@ -205,6 +207,9 @@ func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
 func rocks() -> Array: return world.rocks(stage)
 func scaffolds() -> Array:
 	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
+
+func optional_blood_altar() -> Dictionary:
+	return _blood_altar.snapshot(self)
 
 func optional_ice_icicle() -> Dictionary:
 	return _ice_icicle.snapshot(PLAYER_HALF) if stage==IceIcicle.STAGE else {}
@@ -426,6 +431,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	_mine_lift.enter(world,-1)
 	_ice_bridge.reset()
 	_ice_icicle.reset()
+	_blood_altar.reset()
 	stage = 0
 	mine_boss_defeated = false
 	boss_defeated = false
@@ -504,6 +510,7 @@ func enter_stage() -> void:
 	if stage==2:
 		_ice_bridge.enter(world.ice_bridge_layout(stage))
 		_ice_icicle.enter(world)
+	if stage==BloodAltar.STAGE: _blood_altar.enter(world)
 	_refresh_combat_geometry()
 	for spawn in world.enemies(stage):
 		var e: Dictionary
@@ -577,6 +584,7 @@ func world_action() -> String:
 	if mana_well.status(self)==ManaWell.READY: return ManaWell.READY
 	var action:String=loot.interaction(self)
 	if not action.is_empty(): return action
+	if _blood_altar.can_use(self): return BloodAltar.ACTION
 	var lift:String=_mine_lift.status(self)
 	return "" if lift==MineLift.BOARD_HINT else lift
 
@@ -584,7 +592,7 @@ func mine_lift_boarding_hint() -> bool:
 	return _mine_lift.status(self)==MineLift.BOARD_HINT
 
 func interact_world() -> bool:
-	return mana_well.use(self) or loot.interact(self) or _mine_lift.use(self)
+	return mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96
@@ -637,7 +645,8 @@ func jump() -> void:
 func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="", shot_dir:Vector2=Vector2.ZERO) -> void:
 	if e.hp <= 0.0 or amount <= 0.0 or state != "combat": return
 	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
-	var dealt: float = EliteCreeps.incoming(e,elapsed,amount * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0))
+	var direct:=_blood_altar.damage_scale(stage,elapsed,shot_kind)
+	var dealt: float = EliteCreeps.incoming(e,elapsed,amount * direct * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0))
 	var before: float=e.hp
 	e.hp = maxf(0.0, before-dealt)
 	var real_loss:=before-float(e.hp)
