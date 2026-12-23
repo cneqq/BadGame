@@ -3,6 +3,7 @@ extends RefCounted
 const Forest := preload("res://game/forest_slice.gd")
 const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
+const IceBridge := preload("res://game/ice_bridge.gd")
 const OptionalRoutes := preload("res://game/optional_routes.gd")
 const LootProps := preload("res://game/loot_props.gd")
 const CaravanLoft := preload("res://game/caravan_loft.gd")
@@ -117,6 +118,7 @@ func generate(seed_value: int) -> void:
 			_: _stages.append(_make_stage(stage,rng))
 		var s:=_stages[stage]
 		s.loot=LootProps.plan(self,stage,s)
+		if stage==2: IceBridge.install(self,s)
 		if stage==3: CaravanLoft.install(self,s)
 
 func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
@@ -391,6 +393,7 @@ func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
 func rocks(stage: int) -> Array: return _stages[stage].rocks
 func scaffolds(stage: int) -> Array: return _stages[stage].scaffolds
+func ice_bridge_layout(stage: int) -> Dictionary: return _stages[stage].get("ice_bridge",{}).duplicate()
 func ladders(stage: int) -> Array: return _stages[stage].ladders
 func enemies(stage: int) -> Array: return _stages[stage].enemies
 func loot_props(stage:int) -> Array[Dictionary]: return _stages[stage].loot

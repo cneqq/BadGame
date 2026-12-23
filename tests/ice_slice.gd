@@ -82,7 +82,7 @@ func verify_reference()->void:
 			var light:Dictionary=fresh.lights[i].duplicate()
 			light.x-=offset
 			ck(light==old.lights[i],"legacy lights follow their unchanged props")
-		ck(fresh.ladders.back()==Route.LOOKOUT_LADDER and fresh.scaffolds.back()==Route.LOOKOUT,"fixed lookout deck and rail append, never replace later rooms")
+		ck(fresh.ladders[old.ladders.size()]==Route.LOOKOUT_LADDER and fresh.scaffolds[old.scaffolds.size()]==Route.LOOKOUT,"fixed lookout deck and rail append, never replace later rooms")
 
 func image_row(im:Image,y:int,x:int,samples:int)->int:
 	var count:=0

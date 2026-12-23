@@ -80,6 +80,7 @@ var next_shop := false
 var shop = Shop.new()
 var loot = World.LootProps.new()
 var mana_well := ManaWell.new()
+var _ice_bridge := World.IceBridge.new()
 var haste_left:=0.0
 var guard_left:=0.0
 var haste_scale:=0.0
@@ -198,7 +199,12 @@ func mana_regen() -> float: return stats().mana_regen*(1.0+gear_modifier("mana_r
 func width() -> float: return world.width(stage)
 func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
 func rocks() -> Array: return world.rocks(stage)
-func scaffolds() -> Array: return world.scaffolds(stage)
+func scaffolds() -> Array:
+	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
+
+func optional_ice_bridge() -> Dictionary:
+	# Rendering reads a fresh value, never owns the phase or collider.
+	return _ice_bridge.snapshot(elapsed) if stage==2 else {}
 func ladders() -> Array: return world.ladders(stage)
 func props() -> Array: return world.props(stage)
 func gate_x() -> float: return world.gate_x(stage)
@@ -406,6 +412,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	last_supply_effect=""
 	loot.reset()
 	mana_well.reset()
+	_ice_bridge.reset()
 	stage = 0
 	mine_boss_defeated = false
 	boss_defeated = false
@@ -480,8 +487,8 @@ func enter_stage() -> void:
 	arrows.clear()
 	loot.enter(stage,world.loot_props(stage))
 	mana_well.enter(world,stage)
-	combat_solids = rocks() + scaffolds()
-	route_edges = build_foe_routes()
+	if stage==2: _ice_bridge.enter(world.ice_bridge_layout(stage))
+	_refresh_combat_geometry()
 	for spawn in world.enemies(stage):
 		var e: Dictionary
 		match spawn[0]:
@@ -817,6 +824,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	var planting := archer_plant > 0.0001
 	archer_plant = maxf(0.0,archer_plant-dt)
 	move(dt,0.0 if planting or night_controls_locked() else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	_update_ice_bridge()
 	if archer_release > 0.0:
 		archer_release = maxf(0.0,archer_release-dt)
 		if archer_release <= 0.0001:
@@ -963,6 +971,31 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	elif stage+1 == World.NAMES.size() and final_boss_defeated:
 		state = "won"
 		butcher.reset()
+
+func _refresh_combat_geometry() -> void:
+	combat_solids = rocks() + scaffolds()
+	route_edges = build_foe_routes()
+
+func _update_ice_bridge() -> void:
+	if stage!=2 or not _ice_bridge.step(p,grounded and not climbing,elapsed): return
+	# Refresh every consumer on the fracture tick: movement, drops, ranged
+	# collision, and foe support/return routes must all agree on the gap.
+	_refresh_combat_geometry()
+	var deck := _ice_bridge.deck()
+	if grounded and _feet_touch_top(deck):
+		var other_support := false
+		for r:Rect2 in combat_solids:
+			if _feet_touch_top(r):
+				other_support=true
+				break
+		if not other_support: grounded=false
+	for e:Dictionary in foes:
+		if e.hp<=0.0 or e.hover>0.0 or e.falling: continue
+		if absf(float(e.y)-deck.position.y)>.06 or e.x<deck.position.x or e.x>deck.end.x: continue
+		if foe_support(e)!=null: continue
+		e.falling=true
+		e.motion_vy=0.0
+		e.drop_y=NAN
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
 	dash_contact_frame=false
