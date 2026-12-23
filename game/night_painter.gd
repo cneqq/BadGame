@@ -77,7 +77,12 @@ static func area(v,e:Dictionary)->void:
 			v.draw_line(end,end-Vector2(0,10),Color(c,.85),2,true)
 		elif e.boss_cast_timer>0.0:
 			var sweep:=clampf(1-e.boss_cast_timer/.46,0,1)
-			v.draw_arc(center-Vector2(0,38),Night.RADII[mode]*.75,-1.0+sweep,0.6+sweep,18,Color(c,1-sweep),3,true)
+			var start:float=-1.0+sweep
+			var finish:float=.6+sweep
+			if e.aim<0:
+				start=PI-(.6+sweep)
+				finish=PI-(-1.0+sweep)
+			v.draw_arc(center-Vector2(0,38),Night.RADII[mode]*.75,start,finish,18,Color(c,1-sweep),3,true)
 		return
 	var radius:float=Night.RADII[mode]
 	var active:bool=(mode=="mist" and e.mist_life>0.0) or (mode=="slam" and e.boss_cast_timer>0.0)
