@@ -8,6 +8,7 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
+const ArenaChallenge := preload("res://game/arena_challenge.gd")
 const BloodAltar := preload("res://game/blood_altar.gd")
 const IceIcicle := preload("res://game/ice_icicle.gd")
 const MineLift := preload("res://game/mine_lift.gd")
@@ -82,6 +83,7 @@ var world = World.new()
 var next_shop := false
 var shop = Shop.new()
 var loot = World.LootProps.new()
+var _arena_challenge := ArenaChallenge.new()
 var _blood_altar := BloodAltar.new()
 var _ice_icicle := IceIcicle.new()
 var _mine_lift := MineLift.new()
@@ -227,6 +229,9 @@ func _escape_steps() -> Array[Rect2]:
 	var gap=world.short_gap(stage)
 	if gap: steps.append_array(gap.escape_steps())
 	return steps
+
+func optional_arena_challenge() -> Dictionary:
+	return _arena_challenge.snapshot(self)
 
 func optional_blood_altar() -> Dictionary:
 	return _blood_altar.snapshot(self)
@@ -454,6 +459,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	_ice_bridge.reset()
 	_ice_icicle.reset()
 	_blood_altar.reset()
+	_arena_challenge.reset()
 	stage = 0
 	mine_boss_defeated = false
 	boss_defeated = false
@@ -616,6 +622,9 @@ func enter_stage() -> void:
 		for j in range(0,candidates.size(),5):
 			candidates[(first+j)%candidates.size()].peaceful=true
 
+	# Keep affix selection, original combat IDs and peaceful rolls intact.
+	_arena_challenge.enter(self)
+
 var merchant_shop:=false
 const CABIN_SIDE:=174.0
 
@@ -640,6 +649,7 @@ func world_action() -> String:
 	var action:String=loot.interaction(self)
 	if not action.is_empty(): return action
 	if _blood_altar.can_use(self): return BloodAltar.ACTION
+	if _arena_challenge.can_use(self): return ArenaChallenge.ACTION
 	var lift:String=_mine_lift.status(self)
 	return "" if lift==MineLift.BOARD_HINT else lift
 
@@ -656,7 +666,7 @@ func interact_world() -> bool:
 		world.crossing(stage).opened=0
 		audio_cue.emit("tap")
 		return true
-	return mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _mine_lift.use(self)
+	return mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _arena_challenge.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96
@@ -1025,6 +1035,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				# Summoned helpers never grant gold, XP, kill counters or sustain.
 				foes.remove_at(i)
 				continue
+			if stage==ArenaChallenge.STAGE and e.mini_boss: _arena_challenge.settle(self,e)
 			elites.on_drop(self,e)
 			if stage==1 and e.style=="seeker_boss":
 				mine_boss_defeated=true

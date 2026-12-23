@@ -210,7 +210,7 @@ static func fixed_controls(v) -> void:
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
 			var label:String={"merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
-				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓"}.get(action,"Рычаг на ярусе ниже")
+				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓","arena_challenge":"Принять испытание"}.get(action,"Рычаг на ярусе ниже")
 			if action.is_empty() and board_hint: label="Встаньте на площадку"
 			if action.is_empty() and well_hint=="full": label="Мана уже полная"
 			if action.is_empty() and well_hint=="spent": label="Колодец иссяк"

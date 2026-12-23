@@ -10,6 +10,7 @@ const CreepInk = preload("res://game/creep_ink.gd")
 const EliteInk = preload("res://game/elite_ink.gd")
 const OptionalRoutesInk := preload("res://game/optional_routes_ink.gd")
 const BloodAltarInk := preload("res://game/blood_altar_ink.gd")
+const ArenaChallengeInk := preload("res://game/arena_challenge_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
 const MineLiftInk := preload("res://game/mine_lift_ink.gd")
 const IceIcicleInk := preload("res://game/ice_icicle_ink.gd")
@@ -117,6 +118,7 @@ var cam := 0.0
 const LIFT_DEAD_Y := 280.0
 const MAX_CAMERA_LIFT := 48.0
 var camera_lift := 0.0
+var arena_challenge_ink := ArenaChallengeInk.new()
 var _world_draw_y := 0.0
 var stride_turns := 0.0
 # Presentation-only latch: once a planted shot has handed over to locomotion,
@@ -1510,6 +1512,7 @@ func draw_world() -> void:
 	var altar:Dictionary=BloodAltarInk.snapshot(model)
 	var bg := "night_plain" if night else ("ice_bg" if ice else ("plain" if model.stage==0 else "cave"))
 	var bounds:Rect2=gutter.area
+	var challenge:=ArenaChallengeInk.frame(ArenaChallengeInk.snapshot(model),cam,bounds,camera_lift)
 	var margin:=maxf(0,-bounds.position.x)
 	if night:
 		draw_set_transform(bounds.position,0,bounds.size/BOARD)
@@ -1599,6 +1602,7 @@ func draw_world() -> void:
 		else: panel(rr,Color("#805c3d"),Color("#cba776"))
 	mine_lift_ink.surface(self,lift,cam,BOARD.x)
 	ice_bridge_ink.surface(self,bridge,cam,BOARD.x)
+	arena_challenge_ink.surface(self,challenge)
 	LootInk.objects(self)
 	blood_altar_ink.surface(self,altar,cam,BOARD.x)
 	if model.mana_well.present:
@@ -1618,6 +1622,7 @@ func draw_world() -> void:
 	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
+	arena_challenge_ink.signals(self,challenge)
 	LootInk.warnings(self)
 	for m in model.marks:
 		var center := Vector2(m.x-cam,m.y-6)
