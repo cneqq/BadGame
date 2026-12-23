@@ -1,5 +1,6 @@
 extends RefCounted
 const FLOOR := 421.0
+const WALL_CLEARANCE := 40.0
 const DEPTH := 144.0
 const SPAN := 428.0
 const LENGTH := 720.0
@@ -7,6 +8,10 @@ var left:=0.0
 var stage:=0
 var opened:=-1.0
 var broken:=-1.0
+const ROCK_DAMAGE:=120.0
+const WARNING:=.73
+const FALL_TIME:=.41
+const ROCK_RADIUS:=17.0
 var rock_at:=-1.0
 var next_rock:=4.0
 var target:=Vector2.ZERO
@@ -81,7 +86,7 @@ func pit()->bool: return stage==0 or (stage==2 and broken>=0)
 # After landing, three ordinary jumps can take any hero back to the west.
 func escape_steps()->Array[Rect2]:
 	if not pit(): return []
-	return [Rect2(left,FLOOR+48.0,28.0,12.0),Rect2(left,FLOOR+96.0,39.0,12.0)]
+	return [Rect2(left,FLOOR+48.0,54.0,18.0),Rect2(left,FLOOR+96.0,68.0,18.0)]
 
 func height(x:float)->float:
 	if not inside(x): return FLOOR
@@ -91,6 +96,10 @@ func height(x:float)->float:
 
 func lever(r)->bool:
 	return r.state=="combat" and bridge() and opened<0 and r.grounded and absf(r.p.x-(left-56))<58 and absf(r.p.y-FLOOR)<5
+
+func rock_y(t:float)->float:
+	var k:=clampf((t-WARNING)/FALL_TIME,0,1)
+	return lerpf(74,target.y,k*k)
 
 func step(r,dt:float)->void:
 	return_fx=maxf(0,return_fx-dt)
@@ -110,16 +119,31 @@ func step(r,dt:float)->void:
 			rock_at=0
 			target=r.p
 		return
+	var previous:=rock_y(rock_at)
 	rock_at+=dt
-	if rock_at>=1.14:
-		if absf(r.p.x-target.x)<36 and absf(r.p.y-target.y)<66: r.take_environment_hit(52.0)
-		r.effects.append({"pos":target,"kind":"dust","life":.31,"amount":0})
+	if rock_at<WARNING: return
+	# Sweep the entire fall between frames, including raised decks and jumps.
+	var current:=rock_y(rock_at)
+	var hit:bool=absf(r.p.x-target.x)<=r.PLAYER_HALF+ROCK_RADIUS and previous-ROCK_RADIUS<=r.p.y and current+ROCK_RADIUS>=r.p.y-r.PLAYER_HEIGHT
+	if hit or rock_at>=WARNING+FALL_TIME:
+		var impact:=target
+		if hit:
+			impact.y=clampf(r.p.y-r.PLAYER_HEIGHT,previous,current)
+			r.take_environment_hit(ROCK_DAMAGE)
+		r.effects.append({"pos":impact,"kind":"dust","life":.31,"amount":0})
 		rock_at=-1
 		next_rock=4.2+fposmod(target.x*.013,2.4)
 
 func constrain(r,old:float)->void:
 	if not bridge():
-		if pit() and old>=left and r.p.x<left and r.p.y>FLOOR+1: r.p.x=left+.1
+		if pit() and inside(old) and r.p.y>FLOOR:
+			# Round the lip on descent. Keep a full stance clear on both shelves.
+			var inset:=WALL_CLEARANCE
+			if not r.grounded and r.v.y>0:
+				inset*=minf(1.0,(r.p.y-FLOOR)/18.0)
+			if r.p.x<left+inset:
+				r.p.x=left+inset
+				r.v.x=maxf(0,r.v.x)
 		return
 	if ready_to_walk(): return
 	if opened>=0 and inside(r.p.x):
@@ -147,9 +171,9 @@ func paint(c,cam:float,ink)->void:
 			if n%3==0: ink.sprite(c,"mine",10,Vector2(x+23,h+33),47,.85)
 		if rock_at>=0:
 			var spot:=target-Vector2(cam,0)
-			var k:=clampf((rock_at-.73)/.41,0,1)
+			var k:=clampf((rock_at-WARNING)/FALL_TIME,0,1)
 			c.draw_line(spot-Vector2(34,3),spot+Vector2(34,-3),Color.CORAL,3)
-			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,lerpf(74,spot.y,k*k)),51)
+			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,rock_y(rock_at)),51)
 			if k>0: ink.sprite(c,"mine",5,Vector2(spot.x-10,lerpf(58,spot.y-13,k*k)),24)
 	var x0:=left-cam
 	if x0>1600 or x0+SPAN< -640: return
@@ -175,9 +199,13 @@ func paint(c,cam:float,ink)->void:
 		c.draw_line(corner,corner+Vector2(w,0),rim,2)
 	for step:Rect2 in escape_steps():
 		step.position.x-=cam
-		c.draw_rect(step,Color("#624439" if stage==0 else "#30516b"))
-		c.draw_line(step.position,step.position+Vector2(step.size.x,0),rim,4)
-		c.draw_line(step.position+Vector2(0,7),step.end-Vector2(4,3),Color("#272433"),3)
+		var art:Texture2D=c.tex.get("cave_tile" if mine_floor else ("grass" if stage==0 else "ice_floor"))
+		c.draw_rect(step,Color("#463538" if stage==0 else "#30516b"))
+		if art:
+			var crop:=Rect2(Vector2.ZERO,Vector2(art.get_width()*(.25 if stage==2 else 1.0),art.get_height()*(18.0/120 if stage==2 else 18.0/32)))
+			c.draw_texture_rect_region(art,step,crop)
+		c.draw_line(step.position,step.position+Vector2(step.size.x,0),rim,2)
+		c.draw_line(step.end-Vector2(step.size.x,0),step.end,Color("#171620"),2)
 	if broken>=0 and broken<.65:
 		for i in 6:
 			ink.sprite(c,"ice",6,Vector2(x0+34+i*70,FLOOR+380*broken*broken),58,1-broken/.65)
