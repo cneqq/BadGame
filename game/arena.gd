@@ -59,8 +59,13 @@ const MOVE_OPTION = preload("res://assets/hud/settings_reposition.svg")
 const SOUND_OPTION = preload("res://assets/hud/settings_audio.svg")
 const AUDIO_OPTIONS := [Rect2(254,182,452,54),Rect2(254,253,452,54)]
 const MASTER_VOLUME := Rect2(310,347,340,50)
-const LAYBACK := Rect2(671,35,133,54)
-const LAYRESET := Rect2(489,35,161,54)
+const LAYBACK := Rect2(788,15,144,48)
+const LAYRESET := Rect2(618,15,156,48)
+const NORMAL_MODE:=Rect2(28,15,186,48)
+const CLASSIC_MODE:=Rect2(224,15,210,48)
+const SMALLER:=Rect2(226,70,61,48)
+const BIGGER:=Rect2(373,70,61,48)
+const BUTTON_NAMES:={"left":"Влево","right":"Вправо","jump":"Прыжок","drop":"Спуск","attack":"Атака","fury":"Умение 1","mark":"Умение 2"}
 const HERO_PICK := [Rect2(44,150,280,280),Rect2(340,150,280,280),Rect2(636,150,280,280)]
 const GUIDE_HERO := [Rect2(58,138,267,43),Rect2(346,138,267,43),Rect2(634,138,267,43)]
 const BUTCHER_ACCENT:=Color("#e6bc89")
@@ -872,10 +877,21 @@ func pointer_down(id: int, point: Vector2) -> void:
 			return
 		"layout":
 			if LAYBACK.has_point(point): back()
+			elif layout.active_name!="": return
+			elif NORMAL_MODE.has_point(point) or CLASSIC_MODE.has_point(point):
+				layout.switch_to(Layout.NORMAL if NORMAL_MODE.has_point(point) else Layout.CLASSIC)
+				layout_note="" if layout.save_layout()==OK else "Не удалось сохранить"
+			elif SMALLER.has_point(point) or BIGGER.has_point(point):
+				var delta:=10 if BIGGER.has_point(point) else -10
+				if layout.resize(delta):
+					layout_note="Сохранено" if layout.save_layout()==OK else "Не удалось сохранить"
+				else:
+					layout_note="Предел размера" if layout.percent()+delta not in range(70,161) else "Мало места. Передвинь кнопку"
 			elif LAYRESET.has_point(point):
 				layout.reset_defaults()
 				layout_note = "Сброшено" if layout.save_layout() == OK else "Не удалось сохранить"
-			else: layout.begin_drag(id,hud_design_point(point))
+			elif layout.begin_drag(id,hud_design_point(point)): layout_note=""
+			queue_redraw()
 			return
 		"heroes":
 			for i in range(HERO_PICK.size()):
@@ -999,7 +1015,7 @@ func draw_settings() -> void:
 	ui_backdrop(0)
 	ui_section("ПАРАМЕТРЫ","Настройки","Сложность применяется со следующего забега.")
 	ui_divider(122)
-	draw_settings_card(LAYOUT_MENU,MOVE_OPTION,"Расположение кнопок","Настрой позиции боевых кнопок")
+	draw_settings_card(LAYOUT_MENU,MOVE_OPTION,"Управление","Раскладка и размер кнопок")
 	var sound_note := "Звук выключен" if appearance.muted else "Громкость · %d%%" % roundi(appearance.volume*100.0)
 	draw_settings_card(AUDIO_MENU,SOUND_OPTION,"Звук",sound_note)
 	var d:int=challenge.selected
@@ -1367,13 +1383,21 @@ func _draw() -> void:
 			"audio": draw_audio_settings()
 			"layout":
 				ui_backdrop(0,true)
-				ui_face(Rect2(16,16,928,117),Color("#152438"),Color("#607e98"),17)
-				txt(Vector2(34,58),"Расположение кнопок",30)
-				txt(Vector2(35,91),"Перетащи кнопку и отпусти. Позиция сохранится.",17,MUTED)
+				ui_face(Rect2(12,6,936,120),Color("#152438"),Color("#607e98"),17)
+				for mode in [Layout.NORMAL,Layout.CLASSIC]:
+					var box:=NORMAL_MODE if mode==Layout.NORMAL else CLASSIC_MODE
+					var chosen:bool=layout.profile==mode
+					ui_face(box,GOLD if chosen else Color("#233448"),GOLD if chosen else MUTED,12)
+					ui_heading(box,"Обычный" if mode==Layout.NORMAL else "Классический",19,Color("#172135") if chosen else LIGHT)
 				btn(LAYRESET,"Сбросить")
 				ui_primary(LAYBACK,"Готово",GOLD,20)
-				if layout_note!="": txt(Vector2(36,117),layout_note,14,GOLD)
+				ui_heading(Rect2(26,70,190,48),BUTTON_NAMES[layout.selected],20,LIGHT)
+				btn(SMALLER,"−")
+				btn(BIGGER,"+")
+				middle(Rect2(287,70,86,48),"%d%%"%layout.percent(),19,GOLD)
+				middle(Rect2(445,70,490,48),layout_note if layout_note!="" else "Выбери кнопку или перетащи её",16,GOLD if layout_note!="" else MUTED)
 				draw_controls(true)
+				ui_face(hud_control_rect(layout.selected),Color("#f8c46b16"),GOLD,13,3)
 			"guide": draw_guide()
 			"heroes": draw_hero_picker()
 			_: draw_home()
