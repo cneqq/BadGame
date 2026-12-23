@@ -196,7 +196,7 @@ static func terrain(canvas: CanvasItem, cam: float, width: float, grass: Texture
 	# Legacy tiles are clipped at its left edge but not moved or rescaled.
 	if cam+960.0>SOIL_BLEND_FROM:
 		var old_x:=maxf(0.0,SOIL_BLEND_FROM-cam)
-		canvas.draw_rect(Rect2(old_x,Route.FLOOR,960.0-old_x,540.0-Route.FLOOR),Color("#473a42"))
+		canvas.draw_rect(Rect2(old_x,Route.FLOOR,maxf(0.0,minf(960.0,width-cam)-old_x),540.0-Route.FLOOR),Color("#473a42"))
 		_legacy_tiles(canvas,underlay,Route.FLOOR+32.0,Vector2(192,88),cam,width)
 		_legacy_tiles(canvas,grass,Route.FLOOR,Vector2(64,32),cam,width)
 	if cam>=SOIL_BLEND_TO: return

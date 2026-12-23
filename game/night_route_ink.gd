@@ -41,12 +41,12 @@ static func _strip(c:CanvasItem,tex:Texture2D,x:float,y0:float,y1:float,h:float,
 	var points:=PackedVector2Array([Vector2(x-cam,y0),Vector2(x+64.0-cam,y1),Vector2(x+64.0-cam,y1+h),Vector2(x-cam,y0+h)])
 	c.draw_polygon(points,white_4,PackedVector2Array([Vector2(u0,0),Vector2(u1,0),Vector2(u1,1),Vector2(u0,1)]),tex)
 
-static func terrain(c:CanvasItem,cam:float,grass:Texture2D,underlay:Texture2D) -> void:
+static func terrain(c:CanvasItem,cam:float,grass:Texture2D,underlay:Texture2D,end_x:float=INF) -> void:
 	# Profile corners align to tile boundaries, so the continuous collision
 	# line is exactly the top edge of each quad, even on an inclined bank.
 	# Once past the authored swales, keep the same cheap flat tile painter.
 	var first:=maxi(0,floori(cam/64.0))
-	for i in range(first,ceili((cam+960.0)/64.0)):
+	for i in range(first,ceili(minf(end_x,cam+960.0)/64.0)):
 		var x:=float(i*64)
 		var y0:=Route.height(x)
 		var y1:=Route.height(x+64.0)

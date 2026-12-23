@@ -65,8 +65,10 @@ func layouts()->void:
 			var chunk:Dictionary=chunks[index]
 			var id:=local_index(str(chunk.id))
 			var mirrored:=old.randi_range(0,1)!=0
-			ck(chunk.origin==legacy_x and chunk.mirrored==mirrored,"unchanged room order, origin, gap and mirror stream")
-			legacy_x+=W.MODULE_WIDTH+old.randi_range(46,102)
+			ck(chunk.origin==legacy_x and chunk.mirrored==mirrored,"room order, rolling gap and mirror stream")
+			var slope:Dictionary=w.rolling(2).sections[index]
+			ck(slope.start==ceilf((legacy_x+W.MODULE_WIDTH+90)/64)*64,"level approach to slope")
+			legacy_x=maxf(legacy_x+W.MODULE_WIDTH+old.randi_range(46,102),slope.finish+64)
 			if id<0:
 				ck(chunk.id==W.ICE_ROOMS[order[index]].id,"every untouched room keeps its original catalog index")
 				continue

@@ -204,7 +204,7 @@ static func _tail(canvas:CanvasItem,cam:float) -> void:
 static func terrain(canvas:CanvasItem,cam:float,width:float,legacy_grass:Texture2D,legacy_underlay:Texture2D) -> void:
 	if cam+960.0>BLEND_FROM:
 		var old_x:=maxf(0.0,BLEND_FROM-cam)
-		canvas.draw_rect(Rect2(old_x,Route.FLOOR,960.0-old_x,540.0-Route.FLOOR),LEGACY_BED)
+		canvas.draw_rect(Rect2(old_x,Route.FLOOR,maxf(0.0,minf(960.0,width-cam)-old_x),540.0-Route.FLOOR),LEGACY_BED)
 		_legacy_tiles(canvas,legacy_underlay,Route.FLOOR+32.0,Vector2(192,88),cam,width)
 		_legacy_tiles(canvas,legacy_grass,Route.FLOOR,Vector2(64,32),cam,width)
 	if cam>=BLEND_TO: return

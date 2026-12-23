@@ -163,7 +163,12 @@ func baseline(w,seed_id:int)->Dictionary:
 		var mirror:=rng.randi_range(0,1)!=0
 		if slot==2:
 			final_room={"id":w.NIGHT_ROOMS[order[slot]].id,"origin":origin,"mirrored":mirror}
-		origin+=World.MODULE_WIDTH+rng.randi_range(90,145)
+		var room_end:=origin+World.MODULE_WIDTH
+		origin=room_end+rng.randi_range(90,145)
+		if slot>0:
+			var slope:Dictionary=w.rolling(STAGE).sections[slot-1]
+			ck(slope.start==ceilf((room_end+90)/64)*64,"level approach to slope")
+			origin=maxf(origin,slope.finish+64)
 	final_room["crossing"]=origin+110.0
 	final_room["boss"]=origin+w.Crossing.LENGTH+500.0
 	return final_room
@@ -180,7 +185,7 @@ func generation()->Dictionary:
 		var rooms:=w.chunks(STAGE)
 		var room:Dictionary=rooms[2]
 		ck(rooms.size()==3 and rooms[0].id=="ruined_aqueduct" and rooms[1].id=="abandoned_camp","protected landmarks remain untouched")
-		ck(room.id==expected and room.origin==prev.origin and room.mirrored==prev.mirrored,"third room obeys independent selection and unchanged mirror/spacing")
+		ck(room.id==expected and room.origin==prev.origin and room.mirrored==prev.mirrored,"third room obeys independent selection and mirror and rolling spacing")
 		ck(w.crossing(STAGE).left==prev.crossing and w.gate_x(STAGE)==prev.boss+480.0 and w.width(STAGE)==prev.boss+600.0,"crossing, gate and width are invariant")
 		var foes:=w.enemies(STAGE)
 		ck(foes.size()==7 and foes.back()[0]==World.NIGHT_BOSS_SPECIES and foes.back()[1]==prev.boss,"six regular encounters and the original Butcher arena")
