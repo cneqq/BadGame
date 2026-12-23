@@ -10,6 +10,7 @@ const CreepInk = preload("res://game/creep_ink.gd")
 const EliteInk = preload("res://game/elite_ink.gd")
 const OptionalRoutesInk := preload("res://game/optional_routes_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
+const MineLiftInk := preload("res://game/mine_lift_ink.gd")
 const IceBridgeInk := preload("res://game/ice_bridge_ink.gd")
 const NightInk := preload("res://game/night_route_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
@@ -96,6 +97,7 @@ var model = Run.new(true)
 var GUIDEBACK:Rect2:
 	get: return SHOP_START if model.state=="preparing" else OVERLAY_BACK
 var ambient_lighting = AmbientLighting.new()
+var mine_lift_ink := MineLiftInk.new()
 var ice_bridge_ink := IceBridgeInk.new()
 var prop_contact = PropContact.new()
 var soundscape = null
@@ -1389,7 +1391,7 @@ func draw_shop() -> void:
 		ui_primary(SHOP_EXIT_STAY,"Остаться",GOLD,20)
 		btn(SHOP_EXIT_QUIT,"В меню")
 
-func draw_props() -> void:
+func draw_props(lift:Dictionary={}) -> void:
 	var wood := WoodInk.for_stage(model.stage)
 	var decks: Array = model.scaffolds()
 	var rocks: Array = model.rocks()
@@ -1398,6 +1400,7 @@ func draw_props() -> void:
 		var h: float = prop.h
 		var w: float = prop.w
 		var id: String = prop.sprite
+		if MineLiftInk.replacement(id,lift): continue
 		if id == "prop_timber_support" and wood.has(id): w *= WoodInk.POST_WIDTH_SCALE
 		if x+w*0.5 < -4 or x-w*0.5 > 964: continue
 		var r := Rect2(x-w/2.0,prop.y-h,w,h)
@@ -1416,6 +1419,7 @@ func draw_world() -> void:
 	var wood := WoodInk.for_stage(model.stage)
 	var ice: bool = model.stage==2
 	var bridge:Dictionary=model.optional_ice_bridge() if ice and model.has_method("optional_ice_bridge") else {}
+	var lift:Dictionary=model.optional_mine_lift() if model.stage==1 and model.has_method("optional_mine_lift") else {}
 	var night:bool=model.stage==3
 	var bg := "night_plain" if night else ("ice_bg" if ice else ("plain" if model.stage==0 else "cave"))
 	if night: NightInk.background(self,cam,model.width())
@@ -1435,7 +1439,7 @@ func draw_world() -> void:
 	draw_set_transform(Vector2(0,_world_draw_y))
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
-	draw_props()
+	draw_props(lift)
 	expansion_motion.scenery(self,model.stage,cam,model.elapsed,model.width(),model.floor_y_at)
 	var floor_y: float = Run.FLOOR
 	if model.stage==0:
@@ -1475,6 +1479,7 @@ func draw_world() -> void:
 	if pilot: pilot.decks(self,cam)
 	for r in model.scaffolds():
 		if not bridge.is_empty() and r==bridge.rect: continue
+		if not lift.is_empty() and r==lift.deck: continue
 		if model.stage==0 and r==Run.World.Forest.DECK: continue
 		if model.stage in [1,2,3] and layout_region.is_deck(r): continue
 		var rr: Rect2 = r
@@ -1489,6 +1494,7 @@ func draw_world() -> void:
 		elif tex.has(deck):
 			for i in range(sections): draw_texture_rect(tex[deck],Rect2(rr.position+Vector2(stepx*i,0),Vector2(stepx,24.0 if deck=="ice_scaffold" else (16.0 if deck=="scaffold_deck" else 62.0))),false)
 		else: panel(rr,Color("#805c3d"),Color("#cba776"))
+	mine_lift_ink.surface(self,lift,cam,BOARD.x)
 	ice_bridge_ink.surface(self,bridge,cam,BOARD.x)
 	LootInk.objects(self)
 	if model.mana_well.present:
