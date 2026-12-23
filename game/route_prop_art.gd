@@ -1,10 +1,12 @@
 extends RefCounted
-## The approved bridge PNG contains three objects; only the deck planks of
-## the rightmost object suit the retractable, 15px-high physical platform.
-## The painted padlock is not part of this source region. The actual lock
-## is drawn and removed by the existing crossing state, not by a sprite.
+## Only the new open bridge's near-flat middle boards suit the retractable,
+## 15px-high platform. The illustrated posts, rocks and bowed ends cannot
+## stand on that horizontal geometry. The matching locked bridge boards are
+## a fallback, not the actual lock; the lock still belongs to the model.
 const BRIDGE_PATH := "res://assets/expansion/plains/short_locked_bridge.png"
-const BRIDGE_BOARDS := Rect2(329,94,42,16)
+const BRIDGE_BOARDS := Rect2(131,59,196,55)
+const OPEN_BRIDGE_PATH := "res://assets/expansion/plains/short_open_bridge.png"
+const OPEN_BRIDGE_BOARDS := Rect2(111,63,201,56)
 const CART_PATH := "res://assets/expansion/mine/rideable_cart.png"
 # Crop transparent padding and the nearly invisible lower alpha tail.
 # The dense wheel/base ends at row 202 of the original 356x243 image.
@@ -16,6 +18,7 @@ const OPEN_WALL_PATH := "res://assets/expansion/mine/secret_wall_open.png"
 const OPEN_WALL_BOUNDS := Rect2(27,52,309,228)
 const FALLBACK_ROCK := preload("res://assets/rock.svg")
 static var _bridge:Texture2D
+static var _bridge_src:=BRIDGE_BOARDS
 static var _cart:Texture2D
 static var _bridge_checked := false
 static var _cart_checked := false
@@ -66,18 +69,24 @@ static func cart(v:CanvasItem,anchor:Rect2,tint:Color)->bool:
 static func deck(v:CanvasItem,start:Vector2,width:float,length:float)->bool:
 	if not _bridge_checked:
 		_bridge_checked=true
-		if ResourceLoader.exists(BRIDGE_PATH):
-			_bridge=load(BRIDGE_PATH) as Texture2D
+		if ResourceLoader.exists(OPEN_BRIDGE_PATH):
+			_bridge=load(OPEN_BRIDGE_PATH) as Texture2D
+		if _bridge!=null and _bridge.get_size()==Vector2(436,157):
+			_bridge_src=OPEN_BRIDGE_BOARDS
+		else:
+			_bridge=null
+			if ResourceLoader.exists(BRIDGE_PATH): _bridge=load(BRIDGE_PATH) as Texture2D
+			_bridge_src=BRIDGE_BOARDS
 	if _bridge==null or _bridge.get_size()!=Vector2(436,157): return false
 	# Maintain the art's proportions while painting a strip whose end
 	# follows the existing redeployment animation and exact collision span.
-	var scale_factor:=15.0/BRIDGE_BOARDS.size.y
-	var tile_width:=BRIDGE_BOARDS.size.x*scale_factor
+	var scale_factor:=15.0/_bridge_src.size.y
+	var tile_width:=_bridge_src.size.x*scale_factor
 	var covered:=0.0
 	length=clampf(length,0,width)
 	while covered<length-.0001:
 		var w:=minf(length-covered,tile_width)
 		v.draw_texture_rect_region(_bridge,Rect2(start+Vector2(covered,0),Vector2(w,15.0)),
-			Rect2(BRIDGE_BOARDS.position,Vector2(w/scale_factor,BRIDGE_BOARDS.size.y)))
+			Rect2(_bridge_src.position,Vector2(w/scale_factor,_bridge_src.size.y)))
 		covered+=w
 	return true
