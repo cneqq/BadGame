@@ -35,7 +35,7 @@ func placement() -> void:
 		var all:Array=[]
 		for stage in range(4):
 			var types:=[]
-			var existing:=[]
+			var existing:Array[Dictionary]=[]
 			var ops:=w.loot_props(stage)
 			for obj in ops:
 				var p:Vector2=obj.foot
@@ -44,6 +44,11 @@ func placement() -> void:
 				if stage==3 and obj.kind==Loot.CHEST:
 					var box: Rect2=Run.World.NightRoute.PIERS[1]
 					check(p==Vector2(box.get_center().x,box.position.y) and obj.tier==2,"epic chest is seated on upper route")
+				elif obj.get("site","")==Run.World.CaravanLoft.ID:
+					var atop:=false
+					for d:Rect2 in w.scaffolds(stage):
+						if d.has_point(p+Vector2.DOWN): atop=true;break
+					check(stage==3 and obj.kind==Loot.BARREL and obj.gold==0 and atop,"the caravan loft reuses a zero-gold barrel and seats the pair on a real deck")
 				elif obj.has("cache"):
 					var supported:=false
 					for deck:Rect2 in w.scaffolds(stage):
@@ -56,10 +61,14 @@ func placement() -> void:
 					var body:=Rect2(p-Vector2(size.x/2,size.y),size)
 					for bounds: Rect2 in w.rocks(stage)+w.scaffolds(stage)+w.ladders(stage):
 						check(not body.intersects(bounds),"loot cannot intersect platform or climb route")
-				for before: Vector2 in existing:
-					check(absf(before.x-p.x)>=Loot.GEOMETRY_REACH or absf(before.y-p.y)>65.0,"placed items do not overlap one another")
-				existing.append(p)
-			check(types.size()==3 and Loot.CHEST in types and Loot.CRATE in types and Loot.BARREL in types,"all three types in each stage, seed %d stage %d"%[seed_value,stage])
+				for other in existing:
+					var before:Vector2=other.foot
+					if obj.get("site","")==Run.World.CaravanLoft.ID and other.get("site","")==Run.World.CaravanLoft.ID:
+						check(before.distance_to(p)>Loot.SIZES[Loot.BARREL].x and before.distance_to(p)<=Loot.BLAST,"only the two authored barrels can be closer than standard spacing")
+					else: check(absf(before.x-p.x)>=Loot.GEOMETRY_REACH or absf(before.y-p.y)>65.0,"placed items do not overlap one another")
+				existing.append(obj)
+			var pair:bool=stage==3 and ops.size()==4 and ops[-1].get("site","")==Run.World.CaravanLoft.ID
+			check(types.size()==(4 if pair else 3) and types.count(Loot.CHEST)==1 and types.count(Loot.CRATE)==1 and types.count(Loot.BARREL)==(2 if pair else 1),"all three types in each stage, seed %d stage %d"%[seed_value,stage])
 			all.append(ops.duplicate(true))
 		varied[var_to_str(all)]=true
 		w.generate(seed_value)

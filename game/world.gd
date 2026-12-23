@@ -5,6 +5,7 @@ const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
 const OptionalRoutes := preload("res://game/optional_routes.gd")
 const LootProps := preload("res://game/loot_props.gd")
+const CaravanLoft := preload("res://game/caravan_loft.gd")
 const NightRoute := preload("res://game/night_route.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
@@ -116,6 +117,7 @@ func generate(seed_value: int) -> void:
 			_: _stages.append(_make_stage(stage,rng))
 		var s:=_stages[stage]
 		s.loot=LootProps.plan(self,stage,s)
+		if stage==3: CaravanLoft.install(self,s)
 
 func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	var s := _empty_stage()
