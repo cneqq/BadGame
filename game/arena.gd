@@ -1,4 +1,5 @@
 extends Node2D
+const Venom=preload("res://game/venom_ink.gd")
 
 const CreepCombatInk := preload("res://game/creep_combat_ink.gd")
 const WorldInk = preload("res://game/world_ink.gd")
@@ -139,6 +140,7 @@ var title_font := FontVariation.new()
 
 func _ready() -> void:
 	challenge.load_data()
+	Venom.prepare()
 	get_tree().quit_on_go_back = false
 	add_child(home_art)
 	add_child(gutter)
@@ -1719,11 +1721,13 @@ func draw_world() -> void:
 		elif bolt.get("kind","")=="creep_spit": CreepCombatInk.spit(self,bolt)
 		elif bolt.get("kind","")=="creep_feather": CreepCombatInk.feather(self,bolt)
 		elif bolt.get("kind","")=="gust":
+			Venom.glow(self,b,96,98,FX.ICE_EDGE,.24)
 			for j in 3:
 				var at:=b-vel*(35+j*13)
 				draw_arc(at,40,vel.angle()-1.24,vel.angle()+1.24,18,Color(.62,.95,1,1-j*.26),5-j,true)
 		elif bolt.get("kind","")=="ice_boss":
 			var c := FX.ICE_EDGE if bolt.get("volley",false) else Color("#d4e4ff")
+			Venom.glow(self,b,40,40,c,.43)
 			var length := 33.0 if bolt.get("volley",false) else 42.0
 			draw_line(b,b-vel*length,Color(c,.54),3.7,true)
 			var side := Vector2(-vel.y,vel.x)*4.0
@@ -1783,6 +1787,8 @@ func draw_world() -> void:
 		if ink_scale != 1.0:
 			tint *= FURY_INK_TINT # Retain the hit-flash alpha and the painted shading.
 		hero_actor(model.hero_data().sprite,pos,WorldInk.height(81)*ink_scale,dir,tint,frames,ink_dir,Motion.landing_scale(landing_compress),ink_pose)
+	for enemy in model.foes:
+		if enemy.get("mist_life",0.0)>0: Venom.fog(self,enemy,true)
 	for bolt in model.bolts:
 		if bolt.get("kind","")=="night_chain": NightPainter.chain(self,bolt)
 	if model.hero==0 and HeroInk.is_basic_clip(ink_pose.x):

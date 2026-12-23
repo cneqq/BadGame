@@ -1,4 +1,5 @@
 extends RefCounted
+const Venom=preload("res://game/venom_ink.gd")
 const WorldInk = preload("res://game/world_ink.gd")
 const Night = preload("res://game/night_butcher.gd")
 const CELL := Vector2(192,176)
@@ -66,6 +67,9 @@ static func area(v,e:Dictionary)->void:
 	var radius:float=Night.RADII[mode]
 	var active:bool=(mode=="mist" and e.mist_life>0.0) or (mode=="slam" and e.boss_cast_timer>0.0)
 	if not warm and not active: return
+	if mode=="mist" and active:
+		Venom.fog(v,e,false)
+		return
 	var rim:=PackedVector2Array()
 	for i in range(41):
 		var rad:=TAU*i/40.0
@@ -75,12 +79,7 @@ static func area(v,e:Dictionary)->void:
 	for side in [-1,1]:
 		var edge:=center+Vector2(side*radius,0)
 		v.draw_line(edge,edge+Vector2(0,-10),Color(c,.78),1.7,true)
-	if mode=="mist" and active:
-		for i in range(11):
-			var t:=fposmod(v.clock*.72+i*.618,1.0)
-			var pos:=center+Vector2(-radius+12.0+i*(2.0*radius-24.0)/10.0+sin(t*3+i)*4.0,-12.0-48*t)
-			v.draw_circle(pos,8.0+9.0*t,Color(c,.15*(1.0-t)),true,-1,true)
-	elif mode=="slam" and active:
+	if mode=="slam" and active:
 		for j in [1,-1]:
 			var dist:=radius*clampf(1.0-e.boss_cast_timer/.46,0.,1.)
 			var k:=center+Vector2(dist*j,0)

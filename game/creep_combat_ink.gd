@@ -1,12 +1,11 @@
 extends RefCounted
-## Existing art only. Ground warnings and poison follow the real XY floor
+const Venom=preload("res://game/venom_ink.gd")
+## Ground warnings and poison follow the real XY floor
 ## after the darkness pass, so a cave telegraph does not disappear in shade.
 const Move := preload("res://game/creep_behaviors.gd")
 const DIVE := preload("res://assets/effects/creeps/dive.png")
 const DUST := preload("res://assets/effects/creeps/dust.png")
 const FEATHER := preload("res://assets/effects/creeps/feather.png")
-const SPIT := preload("res://assets/expansion/combat/spit.png")
-const POISON := preload("res://assets/effects/creeps/poison.png")
 const AMBER := Color("#ffc475")
 const EARTH := Color("#ffd299")
 const LIME := Color("#c4ff7d")
@@ -109,6 +108,7 @@ static func _spit_tell(view,a:Dictionary,t:float) -> void:
 	var shift:=Vector2(view.cam,0)
 	var points:PackedVector2Array=preview.points
 	var mouth:=points[0]-shift
+	Venom.glow(view,mouth,34,28,LIME,.35*t)
 	view.draw_circle(mouth,4.0+4.0*t,Color(LIME,.52+.35*t))
 	for i in range(points.size()-1):
 		if i%2==0:
@@ -148,36 +148,16 @@ static func feather(view,bolt:Dictionary) -> void:
 	_oriented(view,FEATHER,at-dir*7.0,dir,Vector2(38.0,15.2),Color.WHITE)
 
 static func spit(view,bolt:Dictionary) -> void:
-	var dir:=Vector2(bolt.vel).normalized()
-	if dir.is_zero_approx(): return
-	var at:=Vector2(bolt.pos)-Vector2(view.cam,0)
-	_oriented(view,SPIT,at-dir*13.0,dir,Vector2(46.0,21.0),Color.WHITE)
+	Venom.spit(view,bolt)
 
 static func pools(view) -> void:
 	for p in view.model.creep_pools:
-		var b:Vector2=p.bounds
-		if b.y<view.cam-10.0 or b.x>view.cam+970.0: continue
-		var spot:Vector2=p.pos
-		var tint:=Color.WHITE
-		tint.a=clampf(float(p.life)*2.8,.0,.90)
-		for i in range(6):
-			var t0:=float(i)/6.0
-			var t1:=float(i+1)/6.0
-			var x0:=lerpf(b.x,b.y,t0)
-			var x1:=lerpf(b.x,b.y,t1)
-			var y0:float=view.model.floor_y_at(x0) if p.terrain else spot.y
-			var y1:float=view.model.floor_y_at(x1) if p.terrain else spot.y
-			view.draw_polygon(PackedVector2Array([Vector2(x0-view.cam,y0-31.0),Vector2(x1-view.cam,y1-31.0),
-				Vector2(x1-view.cam,y1+4.0),Vector2(x0-view.cam,y0+4.0)]),PackedColorArray([tint,tint,tint,tint]),
-				PackedVector2Array([Vector2(t0,0),Vector2(t1,0),Vector2(t1,1),Vector2(t0,1)]),POISON)
+		Venom.pool(view,p)
 
 static func effect(view,fx:Dictionary,origin:Vector2) -> bool:
 	if fx.kind=="creep_spit_splash":
 		var t:=1.0-clampf(float(fx.life)/.30,0.0,1.0)
-		for i in range(5):
-			var angle:=PI+.31+float(i)*(PI-.62)/4.0
-			var at:=origin+Vector2.from_angle(angle)*(4.0+22.0*t)
-			view.draw_circle(at,clampf(4.0*(1.0-t),.4,4.0),Color(LIME,.87*(1.0-t)))
+		Venom.impact(view,origin,t)
 		return true
 	if fx.kind!="creep_dust": return false
 	var t:=1.0-clampf(float(fx.life)/.46,0.0,1.0)
