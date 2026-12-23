@@ -215,7 +215,7 @@ static func fixed_controls(v) -> void:
 		elif not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint or bridge_hint:
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
-			var label:String={"short_bridge_key":"Взять ключ от моста","short_bridge_open":"Открыть мост ключом","merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
+			var label:String={"secret_wall":"Разбить стену","short_bridge_key":"Взять ключ от моста","short_bridge_open":"Открыть мост ключом","merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
 				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓","arena_challenge":"Принять испытание"}.get(action,"Рычаг на ярусе ниже")
 			if action.is_empty() and bridge_hint: label="Ключ на уступе внизу"
 			if action.is_empty() and board_hint: label="Встаньте на площадку"

@@ -1,5 +1,6 @@
 extends RefCounted
 ## Optional run-local scenery. None of these become a standing surface or gate.
+const SecretCache := preload("res://game/secret_cache.gd")
 const CHEST := "chest"
 const CRATE := "crate"
 const BARREL := "barrel"
@@ -146,7 +147,7 @@ func _nearby_chest(r) -> Dictionary:
 	var chosen: Dictionary={}
 	var nearest:=INF
 	for obj in objects:
-		if obj.kind!=CHEST or obj.state!="ready": continue
+		if obj.kind!=CHEST or obj.state!="ready" or SecretCache.hidden(obj): continue
 		if obj.has("key_cache") and not _key_contact(r,obj.foot,OPEN_REACH): continue
 		var delta:Vector2=obj.foot-r.p
 		var sq:=delta.length_squared()
@@ -156,7 +157,7 @@ func _nearby_chest(r) -> Dictionary:
 	return chosen
 
 static func locked(obj:Dictionary) -> bool:
-	return (obj.has("cache") and float(obj.cache.opened_at)<0.0) or (
+	return SecretCache.hidden(obj) or (obj.has("cache") and float(obj.cache.opened_at)<0.0) or (
 		obj.has("key_cache") and float(obj.key_cache.picked_at)<0.0)
 
 func nearby_chest(r) -> Dictionary:
@@ -206,9 +207,15 @@ func key_cache_snapshot(r) -> Dictionary:
 		"near_key":waiting and _key_contact(r,meta.foot,KEY_REACH),
 		"near_chest":not spent and _nearby_chest(r)==obj}
 
+func _nearby_secret(r)->Dictionary:
+	for obj:Dictionary in objects:
+		if SecretCache.nearby(r,obj): return obj
+	return {}
+
 func interaction(r) -> String:
 	if not _nearby_lever(r).is_empty(): return "lever"
 	if not _nearby_key(r).is_empty(): return KEY_PICKUP
+	if not _nearby_secret(r).is_empty(): return SecretCache.ACTION
 	return "chest" if not nearby_chest(r).is_empty() else ""
 
 func interact(r) -> bool:
@@ -222,6 +229,8 @@ func interact(r) -> bool:
 		obj.key_cache.picked_at=r.elapsed
 		r.audio_cue.emit("tap")
 		return true
+	obj=_nearby_secret(r)
+	if not obj.is_empty(): return SecretCache.reveal(r,obj)
 	return open_nearby(r)
 
 func open_nearby(r) -> bool:

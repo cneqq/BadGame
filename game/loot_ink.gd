@@ -1,6 +1,8 @@
 extends RefCounted
 ## One animation per actual loot transition; drawing owns no reward or fuse.
 const Loot := preload("res://game/loot_props.gd")
+const Secret := preload("res://game/secret_cache.gd")
+const RoutePropArt := preload("res://game/route_prop_art.gd")
 const NightKeyInk := preload("res://game/night_key_ink.gd")
 const CHESTS := ["chest","rare","epic"]
 const EMBER := Color("#f57549")
@@ -19,6 +21,10 @@ static func objects(v) -> void:
 	for obj: Dictionary in v.model.loot.objects:
 		if obj.get("indoor",false) and v.model.cabin_reveal()<.5: continue
 		var pos: Vector2=obj.foot-Vector2(v.cam,0)
+		if obj.has("secret"):
+			var hidden:bool=Secret.hidden(obj)
+			if visible(pos.x): RoutePropArt.wall(v,pos,not hidden)
+			if hidden: continue
 		var cache:Dictionary=obj.get("cache",{})
 		var gate_age:float=-1.0
 		if not cache.is_empty():
