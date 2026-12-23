@@ -1335,6 +1335,8 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 	if not e.falling and absf(e.y-floor_y_at(old))<=.08:
 		e.y = floor_y_at(next)
 	e.x = next
+	if e.style=="night_butcher" and not e.falling:
+		e.walk_distance=float(e.get("walk_distance",0.0))+absf(next-old)
 	e.motion_vx = (next-old)/maxf(dt,0.001)
 	return terrain_blocked
 

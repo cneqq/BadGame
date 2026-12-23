@@ -1,5 +1,5 @@
 extends RefCounted
-## Only the playable hero uses this rig. The night campaign boss has its own poses.
+## The hero and night boss share the walk only.
 const WorldInk=preload("res://game/world_ink.gd")
 const IDLE := 0
 const RUN := 1
@@ -18,7 +18,16 @@ const ORIGINAL_SIZE := Vector2(408,368)
 const PIVOT := Vector2(226,448)
 const INK_HEIGHT := 339.0
 const IDLE_SECONDS := 1.76
-const RUN_SECONDS := .70
+# The planted foot moves about 7.7 atlas pixels per frame at half scale.
+const STRIDE_PIXELS := 124.0
+
+static func stride_length(height:float)->float:
+	return STRIDE_PIXELS*2.0*height/INK_HEIGHT
+
+static func walk_pose(cycles:float)->Vector2i:
+	# The authored track moves the planted foot forward. Read it backwards
+	# in local space, then mirror the entire actor exactly once.
+	return Vector2i(RUN,15-posmod(floori(cycles*16.0),16))
 const LAND_SECONDS := .10
 
 static func install(textures:Dictionary)->bool:
@@ -64,7 +73,7 @@ static func player_pose(model,stride:float,landing_remaining:float)->Vector2i:
 	var land_age:=.155-landing_remaining
 	if land_age>=0 and land_age<LAND_SECONDS:
 		return Vector2i(JUMP,10 if land_age<LAND_SECONDS*.52 else 11)
-	if absf(model.v.x)>1.0: return loop_pose(RUN,stride)
+	if absf(model.v.x)>1.0: return walk_pose(stride)
 	return loop_pose(IDLE,model.elapsed/IDLE_SECONDS)
 
 static func facing_for(model,pose:Vector2i)->int:

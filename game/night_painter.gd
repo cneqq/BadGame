@@ -1,4 +1,5 @@
 extends RefCounted
+const Walker=preload("res://game/butcher_player_ink.gd")
 const Venom=preload("res://game/venom_ink.gd")
 const WorldInk = preload("res://game/world_ink.gd")
 const Night = preload("res://game/night_butcher.gd")
@@ -8,7 +9,7 @@ const ANCHOR := Vector2(96,158)
 static func actor(v,e:Dictionary,feet:Vector2,tint:Color)->void:
 	var name_key:="boss_night_butcher_motion"
 	var row:=0
-	var frame:=posmod(floori(v.model.elapsed*(7.5 if absf(e.motion_vx)>1 else 3.8)),8)
+	var frame:=posmod(floori(v.model.elapsed*3.8),8)
 	var face:int=e.facing
 	var flurry:=Night.rapid_age(v.model,e)
 	if e.wind>0.0:
@@ -32,6 +33,11 @@ static func actor(v,e:Dictionary,feet:Vector2,tint:Color)->void:
 		face=e.aim
 		row=2 if e.boss_cast=="chain" else (4 if e.boss_cast=="slam" else 0)
 		frame=clampi(floori(8.0*(1.0-e.boss_cast_timer/.46)),0,7)
+	elif absf(e.motion_vx)>1 and e.rooted<=0 and e.mist_life<=0 and not e.falling and v.tex.has(Walker.KEY):
+		var height:=WorldInk.height(e.h)
+		var cycles:=float(e.get("walk_distance",0.0))/Walker.stride_length(height)
+		Walker.paint(v,feet,height,1 if e.motion_vx>0 else -1,tint,Walker.walk_pose(cycles))
+		return
 	if e.rooted>0.0 and row==0: frame=0
 	if e.boss_mode=="mist" and (e.wind>0 or e.mist_life>0):
 		tint=tint.lerp(Color("#bbdfa9"),.35)

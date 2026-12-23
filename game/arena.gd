@@ -356,7 +356,7 @@ func _physics_process(dt: float) -> void:
 	if model.grounded and not model.climbing:
 		var step_dist := absf(model.p.x-old_x)
 		var old_step := floori(stride_turns*2.0)
-		var cycle_distance:float = float(Run.PLAYER_SPEEDS[model.hero])*ButcherInk.RUN_SECONDS if model.hero==2 else 87.0
+		var cycle_distance:float = ButcherInk.stride_length(WorldInk.height(81)) if model.hero==2 else 87.0
 		var stride := stride_turns+step_dist/cycle_distance
 		if step_dist>dt*185.0 and floori(stride*2.0)!=old_step and boot_dust.size()<7:
 			boot_dust.append({"pos":model.p-Vector2(model.face*11,0),"dir":model.face,"life":.19})
