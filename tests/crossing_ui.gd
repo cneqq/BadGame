@@ -106,25 +106,38 @@ func follow(v,hero:int,seed_id:int) -> void:
 			ck(route.opened>=0.0 and r.p==before and not r.interact_world(),"one action opens bridge, with no snap %s"%[stage_id])
 		else:
 			if stage==2: ck(route.broken<0.0 and route.escape_steps().is_empty() and r.floor_y_at(x+60)==C.FLOOR,"intact ice starts as solid-looking regular floor without exposing the lower path")
-		var stats:=hold_until(v,"right",x+C.SPAN+46,540)
-		ck(r.p.x>=x+C.SPAN+45 and r.grounded and absf(r.p.y-C.FLOOR)<.01,"touch-gated route can reach far bank without purchased items %s (%s)"%[stage_id,r.p])
-		ck(stats.max_visible<540 and stats.min_visible>0,"camera keeps the hero in frame %s (%s)"%[stage_id,stats])
-		if not route.bridge():
-			ck(stats.deepest>C.FLOOR+100.0,"walking falls into basin then uses the stairs %s"%[stage_id])
-			for ledge:Rect2 in route.escape_steps():
-				ck(ledge.size.x>=C.WALL_CLEARANCE+12,"ledge supports stance away from wall")
-				ck(r.combat_solids.has(ledge) and not r.clear_line(ledge.get_center()-Vector2(0,40),ledge.get_center()+Vector2(0,21)),"visible escape ledges also block projectile rays %s"%[stage_id])
-			ck(route.escape_steps().size()==2,"ground and fresh collapse expose exactly two ledges")
-
-			# Wait at right edge, then go down from the right and try to reach
-			# the sealed left wall. The shaft should stop, not teleport or trap.
-			screen(v,v.hud_control_rect("left"),true,5)
-			for _t in range(180): v._physics_process(DT)
-			screen(v,v.hud_control_rect("left"),false,5)
-			ck(r.grounded and absf(r.p.x-x-C.WALL_CLEARANCE)<.1 and r.p.y>C.FLOOR+100.0,"cannot phase through lower left wall %s (%s)"%[stage_id,r.p])
-			retreat(v,x,stage_id)
-			hold_until(v,"right",x+C.SPAN+46,540)
-			ck(r.p.x>=x+C.SPAN+45 and r.grounded,"can exit pit again after returning backwards %s"%[stage_id])
+		if stage==2:
+			var stats:=hold_until(v,"right",x+route.span()-C.WALL_CLEARANCE,540)
+			ck(route.pit() and r.grounded and absf(r.p.y-C.FLOOR-route.depth())<.1,"ice collapses into deep boss arena %s"%[stage_id])
+			ck(stats.max_visible<540 and stats.min_visible>0,"camera follows deep fall %s (%s)"%[stage_id,stats])
+			ck(route.escape_steps().is_empty() and not r.gate_open(),"no escape ledges or open portal before boss")
+			for direction in [-1,1]:
+				screen(v,v.hud_control_rect("left" if direction<0 else "right"),true,5)
+				for k in range(260):
+					if k%55==0: r.jump()
+					v._physics_process(DT)
+				screen(v,v.hud_control_rect("left" if direction<0 else "right"),false,5)
+				ck(r.p.x>=route.left+C.WALL_CLEARANCE-.1 and r.p.x<=route.left+route.span()-C.WALL_CLEARANCE+.1 and r.p.y>C.FLOOR+100,"both walls prevent escape even with repeated jumps")
+		else:
+			var stats:=hold_until(v,"right",x+C.SPAN+46,540)
+			ck(r.p.x>=x+C.SPAN+45 and r.grounded and absf(r.p.y-C.FLOOR)<.01,"touch-gated route can reach far bank without purchased items %s (%s)"%[stage_id,r.p])
+			ck(stats.max_visible<540 and stats.min_visible>0,"camera keeps the hero in frame %s (%s)"%[stage_id,stats])
+			if not route.bridge():
+				ck(stats.deepest>C.FLOOR+100.0,"walking falls into basin then uses the stairs %s"%[stage_id])
+				for ledge:Rect2 in route.escape_steps():
+					ck(ledge.size.x>=C.WALL_CLEARANCE+12,"ledge supports stance away from wall")
+					ck(r.combat_solids.has(ledge) and not r.clear_line(ledge.get_center()-Vector2(0,40),ledge.get_center()+Vector2(0,21)),"visible escape ledges also block projectile rays %s"%[stage_id])
+				ck(route.escape_steps().size()==2,"ground and fresh collapse expose exactly two ledges")
+	
+				# Wait at right edge, then go down from the right and try to reach
+				# the sealed left wall. The shaft should stop, not teleport or trap.
+				screen(v,v.hud_control_rect("left"),true,5)
+				for _t in range(180): v._physics_process(DT)
+				screen(v,v.hud_control_rect("left"),false,5)
+				ck(r.grounded and absf(r.p.x-x-C.WALL_CLEARANCE)<.1 and r.p.y>C.FLOOR+100.0,"cannot phase through lower left wall %s (%s)"%[stage_id,r.p])
+				retreat(v,x,stage_id)
+				hold_until(v,"right",x+C.SPAN+46,540)
+				ck(r.p.x>=x+C.SPAN+45 and r.grounded,"can exit pit again after returning backwards %s"%[stage_id])
 		if stage==1:
 			var before:float=r.hp
 			route.rock_at=-1.0

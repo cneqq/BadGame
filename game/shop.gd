@@ -170,3 +170,14 @@ func _find_row(id: String) -> Dictionary:
 		if row.id == id:
 			return row
 	return {}
+
+
+func grant_potion(id:String)->bool:
+	var row:=_find_row(id)
+	if row.get("kind")!="consumable": return false
+	if _counts.has(id):
+		if _counts[id]>=int(row.max_stack): return false
+	elif _consumables.size()>=CONSUMABLE_SLOTS: return false
+	else: _consumables.append(id)
+	_counts[id]=int(_counts.get(id,0))+1
+	return true

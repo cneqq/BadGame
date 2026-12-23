@@ -31,8 +31,8 @@ func go():
 			v.pointer_up(tap,p)
 		assert(r.gear_dash.active())
 		var x:float=r.p.x
-		for i in 12: r.advance(DT,0,false)
-		assert(absf(r.p.x-x-104)<.05)
+		for i in 15: r.advance(DT,0,false)
+		assert(absf(r.p.x-x-156)<.05)
 		assert(not r.press_gear_dash(-1) and not r.press_gear_dash(-1))
 		r.p=Vector2(130,421)
 		r.jump()

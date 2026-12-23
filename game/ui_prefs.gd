@@ -6,12 +6,14 @@ const LEGACY_MAX_PRESET := 2
 var save_path := PROFILE
 var control_preset := 0
 var muted := false
+var debug_hitboxes := false
 var volume := .70
 
 func load_saved() -> void:
 	var cfg := ConfigFile.new()
 	var stored: Variant = cfg.get_value("controls","appearance",0) if cfg.load(save_path)==OK else 0
 	control_preset = int(stored) if stored is int and stored>=0 and stored<=LEGACY_MAX_PRESET else 0
+	debug_hitboxes = cfg.get_value("graphics","debug_hitboxes",false)==true
 	var mute_flag: Variant = cfg.get_value("audio","muted",false)
 	var gain: Variant = cfg.get_value("audio","volume",.70)
 	muted = mute_flag is bool and mute_flag
@@ -20,6 +22,7 @@ func load_saved() -> void:
 func save() -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("controls","appearance",control_preset)
+	cfg.set_value("graphics","debug_hitboxes",debug_hitboxes)
 	cfg.set_value("audio","muted",muted)
 	cfg.set_value("audio","volume",volume)
 	var temp := save_path+".tmp"

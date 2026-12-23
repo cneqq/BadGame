@@ -8,6 +8,9 @@ func _initialize():
 			r.start(0,456)
 			r.stage=level
 			r.enter_stage()
+			if level==2:
+				r.world.crossing(2).broken=0
+				r._refresh_combat_geometry()
 			var boss:Dictionary=r.foes.filter(func(e): return e.is_boss and not e.mini_boss)[0]
 			r.foes.assign([boss])
 			r.p=Vector2(boss.x-(80 if level==1 else 185),boss.y)

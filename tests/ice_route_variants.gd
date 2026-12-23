@@ -97,7 +97,8 @@ func layouts()->void:
 				var props:Array=w.props(2).filter(func(p:Dictionary):return p.sprite=="prop_"+str(prop[0]) and absf(float(p.x)-x)<.02)
 				ck(props.size()==1 and absf(float(props[0].y)-w.floor_y_at(2,x))<.02,"transparent artwork seats on the actual room floor")
 		ck(present==int(expected_sel),"one independent replacement or none")
-		ck(cave_boss[1]==legacy_x+W.Crossing.LENGTH+430.0 and w.gate_x(2)==legacy_x+W.Crossing.LENGTH+760.0,"unchanged exit, crossing and protected boss court X")
+		var path=w.crossing(2)
+		ck(path.left==legacy_x+60.0 and absf(cave_boss[1]-(path.left+path.span()*.66))<.01 and cave_boss[2]==FLOOR+path.depth() and w.gate_x(2)==path.left+path.span()-92.0,"sealed boss court and exit below collapsing ice")
 	context="seed coverage"
 	ck(cases.size()==4 and seed_modes.size()==8 and counts.min()>55 and counts.max()<120,"both prefabs selected in both generations/orientations")
 	print("New ice rooms: %s of 512, %d base/orientation choices; original bridge/icicle %s."%[counts,seed_modes.size(),event_counts])

@@ -72,6 +72,8 @@ func exercise()->void:
 	m.start(0,27)
 	m.stage=2
 	m.enter_stage()
+	m.world.crossing(2).broken=0
+	m._refresh_combat_geometry()
 	ck(m.stage==2 and m.foes.size()==9 and m.foes[-1].is_boss,"Real ice boss loaded")
 	var boss:Dictionary=m.foes[-1]
 	m.foes.assign([boss])
@@ -83,9 +85,10 @@ func exercise()->void:
 	var right_shots:=0
 	var draw_ticks:=0
 	# Keep the fixture on the unobstructed spawn pad to exercise the real logic.
-	boss.x=173.;boss.home=173.;boss.y=Run.FLOOR;boss.home_y=Run.FLOOR
+	var court:float=m.world.crossing(2).left+300.0
+	boss.x=court;boss.home=court;boss.y=m.floor_y_at(court);boss.home_y=boss.y
 	boss.speed=0.0 # Keep the fixture on the spawn pad while still exercising live AI.
-	m.p=Vector2(60.0,Run.FLOOR)
+	m.p=Vector2(court-113.0,boss.y)
 	m.grounded=true
 	var start_draws:=draws
 	for tick in range(650):
@@ -115,7 +118,7 @@ func exercise()->void:
 			if boss.aim<0: left_shots+=1
 			else: right_shots+=1
 			if aimed_shots>=2 and volleys>=1 and gusts>=1: break
-			m.p.x=58.0 if last_cast%2==0 else 245.0
+			m.p.x=court-115.0 if last_cast%2==0 else court+72.0
 	ck(left_shots>0 and right_shots>0 and aimed_shots>=2 and volleys>=1 and gusts>=1,"Ice boss completed live aimed, gust and volley attacks left and right")
 	ck(draws>=start_draws+6,"Boss windup and wrist release were drawn by the game")
 	a.queue_free()

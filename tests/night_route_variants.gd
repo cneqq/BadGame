@@ -169,8 +169,8 @@ func baseline(w,seed_id:int)->Dictionary:
 			var slope:Dictionary=w.rolling(STAGE).sections[slot-1]
 			ck(slope.start==ceilf((room_end+90)/64)*64,"level approach to slope")
 			origin=maxf(origin,slope.finish+64)
-	final_room["crossing"]=origin+110.0
-	final_room["boss"]=origin+w.Crossing.LENGTH+500.0
+	final_room["crossing"]=origin+60.0
+	final_room["boss"]=origin+60.0+w.Crossing.SPAN+72.0+345.0
 	return final_room
 
 func generation()->Dictionary:
@@ -255,6 +255,9 @@ func scenes(cases:Dictionary)->void:
 			# Earlier battles are outside the geometry test. Process the normal
 			# death, gate, passive choice and shop rather than setting flags.
 			if stage>0:
+				if stage==2:
+					r.world.crossing(2).broken=0
+					r._refresh_combat_geometry()
 				for enemy:Dictionary in r.foes:
 					if enemy.is_boss and not enemy.mini_boss:
 						r.harm(enemy,enemy.hp+12000.0)

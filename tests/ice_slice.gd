@@ -62,9 +62,9 @@ func verify_reference()->void:
 		var fresh:Dictionary=w._stages[2]
 		var old:=saved_ice_layout(w,seed)
 		var old_rooms_end:float=old.gate_x-760.0
-		var final_shift:=offset+World.Crossing.LENGTH
-		ck(fresh.width-old.width==final_shift and fresh.gate_x-old.gate_x==final_shift,"gate, arena length and boss approach account for the added ice crossing")
-		ck(absf(fresh.crossing.left-(old_rooms_end+offset+110))<.01 and fresh.crossing.broken<0.0,"hidden crossing extends instead of replacing existing rooms")
+		var path=fresh.crossing
+		ck(absf(fresh.width-(path.left+path.span()+80.0))<.01 and absf(fresh.gate_x-(path.left+path.span()-92.0))<.01,"gate and map boundary match the sealed court")
+		ck(absf(fresh.crossing.left-(old_rooms_end+offset+60))<.01 and fresh.crossing.broken<0.0,"hidden crossing extends instead of replacing existing rooms")
 		ck(fresh.enemies.size()==old.enemies.size() and fresh.chunks.size()==old.chunks.size(),"not adding spawns or RNG calls")
 		ck(fresh.rocks[0]==old.rocks[0] and fresh.props.slice(0,3)==old.props.slice(0,3),"protected entry arch, rock, crystal and lantern are unchanged")
 		for data in ["rocks","scaffolds","ladders"]:
@@ -79,19 +79,28 @@ func verify_reference()->void:
 			ck(chunk==old.chunks[i],"same selected rooms and mirrors")
 		for i:int in old.enemies.size():
 			var enemy:Array=fresh.enemies[i].duplicate()
-			enemy[1]-=final_shift if old.enemies[i][1]>=old_rooms_end else offset
+			if old.enemies[i][1]>=old_rooms_end:
+				ck(enemy[0]==World.ICE_BOSS_SPECIES and absf(enemy[1]-(path.left+path.span()*.66))<.01 and enemy[2]==Route.FLOOR+path.depth() and enemy[3]==path.left+65 and enemy[4]==path.left+path.span()-65,"boss spawns on deep floor within the two walls")
+				continue
+			enemy[1]-=offset
 			for k in [3,4]:
 				if enemy[k]>0.0: enemy[k]-=offset
 			ck(enemy==old.enemies[i],"stable species, patrol bounds and Drow boss")
 		for i:int in range(3,old.props.size()):
 			var prop:Dictionary=fresh.props[i].duplicate()
-			var fixture_shift:=final_shift if old.props[i].x>=old_rooms_end else offset
+			if old.props[i].x>=old_rooms_end:
+				ck(prop.x>path.left and prop.x<path.left+path.span() and absf(prop.y-Route.FLOOR-path.depth())<.01,"arena decoration seated at bottom")
+				continue
+			var fixture_shift:=offset
 			var x_error:=absf(float(prop.x)-fixture_shift-float(old.props[i].x))
 			prop.x=old.props[i].x
 			ck(x_error<=.001 and prop==old.props[i],"legacy prop art untouched")
 		for i:int in range(2,old.lights.size()):
 			var light:Dictionary=fresh.lights[i].duplicate()
-			light.x-=final_shift if old.lights[i].x>=old_rooms_end else offset
+			if old.lights[i].x>=old_rooms_end:
+				ck(light.x>path.left and light.x<path.left+path.span() and light.y>Route.FLOOR+100,"arena light follows bottom decor")
+				continue
+			light.x-=offset
 			ck(light==old.lights[i],"legacy lights follow their unchanged props")
 		ck(fresh.ladders[old.ladders.size()]==Route.LOOKOUT_LADDER and fresh.scaffolds[old.scaffolds.size()]==Route.LOOKOUT,"fixed lookout deck and rail append, never replace later rooms")
 

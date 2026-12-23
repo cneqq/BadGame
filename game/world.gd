@@ -126,12 +126,12 @@ func generate(seed_value: int) -> void:
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
-	path.configure(index,x)
+	path.configure(index,x,posmod(hash([run_seed,index,"hinge"]),2)==1)
 	s.crossing=path
 	if index==0:
 		for i in 4:
 			s.enemies.append([[2,0,1,2][i],path.left+32+i*58,Crossing.FLOOR+Crossing.DEPTH,0.0,0.0,true])
-	return x+Crossing.LENGTH
+	return path.left+path.span()+72.0 if index!=2 else path.left+path.span()
 
 func crossing(index:int)->RefCounted:
 	return _stages[index].crossing
@@ -184,11 +184,11 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	# The shaft has a clear fighting floor before the guardian's portal.
 	# Keep the plains, previous seeded rooms and ordinary enemies unchanged.
 	if stage==1:
-		var boss_x := x+235.0
+		var boss_x := x+175.0
 		s.enemies.append([CAVE_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
 		_add_prop(s,"crystal",boss_x-124.0,FLOOR)
 		_add_prop(s,"lantern",boss_x+121.0,FLOOR)
-	s.gate_x = x+(464.0 if stage==1 else 34.0)
+	s.gate_x = x+(390.0 if stage==1 else 34.0)
 	s.width = s.gate_x+120.0
 	if stage == 0:
 		_add_prop(s,"crates",x-156.0,FLOOR)
@@ -266,17 +266,18 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 		var room_end:=x+MODULE_WIDTH
 		x += MODULE_WIDTH + rng.randi_range(46,102)
 		x=maxf(x,s.terrain.insert_after(room_end,run_seed,2))
-	# Broad uninterrupted floor across the boss fight: no one can trap the
-	# player by spawning inside a solid, and the bow has an unobstructed lane.
+	# The apparent ice lane breaks under the hero and drops into a sealed court.
 	x=extend_route(s,2,x)
-	var boss_x := x+430.0
-	s.enemies.append([ICE_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
-	_add_prop(s,"ice_formation",x+115.0,FLOOR)
-	_add_prop(s,"ice_arch",boss_x,FLOOR)
-	_add_prop(s,"ice_crystal",boss_x-180.0,FLOOR)
-	_add_prop(s,"ice_crystal",boss_x+198.0,FLOOR)
-	s.gate_x = x+760.0 # Quiet gate beyond the boss clearing.
-	s.width = s.gate_x+120.0
+	var path:Crossing=s.crossing
+	var floor_y:=FLOOR+path.depth()
+	var boss_x:=path.left+path.span()*.66
+	s.enemies.append([ICE_BOSS_SPECIES,boss_x,floor_y,path.left+65,path.left+path.span()-65])
+	_add_prop(s,"ice_formation",path.left+100,floor_y)
+	_add_prop(s,"ice_arch",boss_x,floor_y)
+	_add_prop(s,"ice_crystal",boss_x-180.0,floor_y)
+	_add_prop(s,"ice_crystal",boss_x+115.0,floor_y)
+	s.gate_x=path.left+path.span()-92.0
+	s.width=x+80.0
 	Ice.add_layout(s)
 	_add_prop(s,"lantern",Ice.PILOT_LANTERN.x,Ice.PILOT_LANTERN.y)
 	return s
@@ -312,10 +313,10 @@ func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
 		x += MODULE_WIDTH + rng.randi_range(90,145)
 		if k>0: x=maxf(x,s.terrain.insert_after(room_end,run_seed,3))
 	x=extend_route(s,3,x)
-	var boss_x := x+500.0
+	var boss_x := x+345.0
 	s.enemies.append([NIGHT_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
 	_add_prop(s,"lantern",x+100,FLOOR)
-	_add_prop(s,"night_ruin",boss_x-260,FLOOR)
+	_add_prop(s,"night_ruin",boss_x-145,FLOOR)
 	_add_prop(s,"campfire",boss_x+245,FLOOR)
 	s.gate_x=boss_x+480.0
 	s.width=s.gate_x+120.0

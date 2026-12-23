@@ -4,29 +4,25 @@ const Light=preload("res://game/venom_ink.gd")
 # Draw only supported surfaces, never the decorative beams underneath.
 static func edges(v,bounds:Rect2,lift:Dictionary)->void:
 	var r=v.model
-	var rim:=Color("#b7eaff") if r.stage==2 else Color("#ffdf9f")
 	var left:float=bounds.position.x+v.cam
 	var right:float=bounds.end.x+v.cam
-	var decks:Array=r.scaffolds()+r._escape_steps()
-	if not lift.is_empty() and lift.has("deck"): decks.append(lift.deck)
-	var blocks:Array=r.rocks()
-	for rect:Rect2 in decks+blocks:
+	var rects:Array=r.scaffolds()+r.rocks()+r._escape_steps()+r.ladders()
+	if not lift.is_empty() and lift.has("deck"): rects.append(lift.deck)
+	var rim:=Color("#81efba")
+	for rect:Rect2 in rects:
 		if rect.end.x<left or rect.position.x>right: continue
-		var a:=rect.position-Vector2(v.cam,0)
-		var b:=a+Vector2(rect.size.x,0)
-		var extent:=Vector2(0,rect.size.y if rect in blocks else minf(6,rect.size.y))
-		var outline:=PackedVector2Array([a+extent,a,b,b+extent])
-		v.draw_polyline(outline,Color(.05,.06,.10,.62),3.0,true)
-		v.draw_polyline(outline,Color(rim,.79),1.25,true)
+		rect.position.x-=v.cam
+		v.draw_rect(rect,Color(rim,.12))
+		v.draw_rect(rect,rim,false,1)
 	var line:=PackedVector2Array()
-	for i in range(floori(left/6),ceili(right/6)+1):
-		var x:=float(i*6)
-		var y:float=r.floor_y_at(x)
-		if not line.is_empty() and absf(line[-1].y-y)>8:
-			if line.size()>1: v.draw_polyline(line,Color(rim,.48),1.1,true)
-			line.clear()
-		line.append(Vector2(x-v.cam,y))
-	if line.size()>1: v.draw_polyline(line,Color(rim,.48),1.1,true)
+	for i in range(floori(left/4),ceili(right/4)+1):
+		var x:=float(i*4)
+		line.append(Vector2(x-v.cam,r.floor_y_at(x)))
+	if line.size()>1: v.draw_polyline(line,rim,1.1,true)
+	v.draw_rect(Rect2(r.p-Vector2(v.cam+r.PLAYER_HALF,r.PLAYER_HEIGHT),Vector2(r.PLAYER_HALF*2,r.PLAYER_HEIGHT)),Color("#ffd786"),false,1)
+	for e in r.foes:
+		var center:Vector2=r.foe_center(e)-Vector2(v.cam,0)
+		v.draw_circle(center,14.0,Color("#fa8282"),false,1)
 
 static func stance(m)->Vector2:
 	if m.diving: return Vector2(.92,1.08)

@@ -94,6 +94,8 @@ var guard_scale:=0.0
 var last_supply_effect:=""
 var gear_dash := GearDash.new()
 var dash_contact_frame := false
+var dash_turn:=0
+var dash_attack_queued:=false
 func _init(enable_new_shop: bool=false) -> void:
 	next_shop=enable_new_shop
 	if next_shop: shop=ShopNext.new()
@@ -220,6 +222,7 @@ func press_attack()->void:
 		diving=true
 		v.y=maxf(840,v.y)
 		audio_cue.emit("swing")
+	elif gear_dash.active(): dash_attack_queued=true
 	else: attack()
 
 func dive_damage()->float:
@@ -239,6 +242,11 @@ func finish_dive()->void:
 		var at:=foe_center(e)
 		if at.distance_squared_to(center)<=DIVE_RADIUS*DIVE_RADIUS and clear_line(center,at):
 			harm(e,damage,false,"dive")
+			if e.hp>0:
+				e.stun=maxf(float(e.get("stun",0.0)),.5)
+				e.wind=0.0
+				e.charge_timer=0.0
+				e.erase("rapid_started_at")
 	effects.append({"kind":"dive_wave","pos":p,"life":.32,"amount":0})
 	audio_cue.emit("hit")
 
@@ -426,8 +434,13 @@ func branch_released(_id: String,_branch: String) -> bool: return true
 func gear_dash_active() -> bool: return gear_dash.active() or dash_contact_frame
 
 func press_gear_dash(direction: int) -> bool:
+	if gear_dash.active():
+		if direction!=face: dash_turn=direction
+		return false
 	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
 	if not gear_dash.press(direction,elapsed,allowed): return false
+	dash_turn=0
+	dash_attack_queued=false
 	face=direction
 	return true
 
@@ -436,6 +449,8 @@ func clear_dash_taps() -> void: gear_dash.clear_taps()
 func cancel_dash() -> void:
 	gear_dash.cancel()
 	dash_contact_frame=false
+	dash_turn=0
+	dash_attack_queued=false
 
 func can_upgrade_item(id: String, branch: String=ShopNext.STANDARD) -> bool:
 	if state!="preparing" or has_passive_draft() or not branch_released(id,branch): return false
@@ -581,7 +596,7 @@ func enter_stage() -> void:
 	rupture_left=0.0
 	gust_push=0.0
 	var path=world.crossing(stage)
-	path.configure(stage,path.left-110.0)
+	path.configure(stage,path.origin_x,path.hinge_near)
 	creep_contact.reset()
 	cancel_dash()
 	butcher.reset()
@@ -746,7 +761,7 @@ func interact_world() -> bool:
 	return mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
-	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96
+	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 126.0 and absf(p.y-(FLOOR+world.crossing(stage).depth() if stage==2 else FLOOR))<100.0
 
 func gate_open() -> bool:
 	# Neither the first exit nor normal/optional enemies block onward travel.
@@ -800,6 +815,13 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	if e.hp <= 0.0 or amount <= 0.0 or state != "combat": return
 	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
 	var direct:=_blood_altar.damage_scale(stage,elapsed,shot_kind)
+	var backstab:=false
+	if shot_kind in ["","attack"] and not e.get("peaceful",false):
+		var facing:int=e.aim if float(e.get("wind",0.0))>0.0 else e.facing
+		var incoming:=shot_dir.x if absf(shot_dir.x)>.05 else signf(e.x-p.x)
+		if incoming*facing>.05 and (absf(shot_dir.x)>.05 or absf(e.x-p.x)>10):
+			backstab=true
+			direct*=1.30
 	var dealt: float = EliteCreeps.incoming(e,elapsed,amount * direct * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0))
 	var before: float=e.hp
 	e.hp = maxf(0.0, before-dealt)
@@ -826,6 +848,7 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	if not shot_kind.is_empty():
 		impact["shot_kind"] = shot_kind
 		impact["shot_dir"] = shot_dir
+	impact["backstab"]=backstab
 	effects.append(impact)
 	if shot_kind!="passive_bleed": audio_cue.emit("hit")
 
@@ -911,7 +934,7 @@ func archer_shot(burst: Array[Vector3]) -> void:
 		for a in burst: shoot(a.x,a.y,a.z,art_kind)
 
 func attack() -> void:
-	if diving: return
+	if diving or gear_dash.active(): return
 	if state != "combat" or night_controls_locked() or hit_cd > 0.0 or archer_release > 0.0: return
 	if hero == 2:
 		if not butcher.action.is_empty(): return
@@ -1095,7 +1118,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		if travel < 1.0: delete = true
 		if delete: arrows.remove_at(i)
 	if hero==2: butcher.tick(self,dt)
-	if striking: attack()
+	if striking or (dash_attack_queued and not gear_dash.active()):
+		if not gear_dash.active(): dash_attack_queued=false
+		attack()
 	for i in range(marks.size()-1,-1,-1):
 		var m := marks[i]
 		m.timer -= dt
@@ -1323,7 +1348,15 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			grounded=true
 
 	if dash_contact_frame:
+		# A crossed enemy needs a moment to respond to the flank. Normal
+		# walking and future attacks keep their usual body contact.
+		for e in foes:
+			if e.hp>0 and (e.x-old_x)*(e.x-p.x)<0 and absf(e.y-p.y)<65:
+				e.turn_lock=.33
 		gear_dash.finish_step(dash_dx,p.x-old_x)
+		if not gear_dash.active() and dash_turn!=0:
+			face=dash_turn
+			dash_turn=0
 		if absf(p.x-old_x)>.04:
 			effects.append({"pos":old_p-Vector2(0,39),"to":p-Vector2(0,39),"kind":"gear_dash","life":.19,"amount":0})
 
@@ -1389,6 +1422,8 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 	if basin and basin.inside(next): return true
 	if path.bridge() and not path.ready_to_walk() and path.inside(next): return true
 	if path.pit():
+		if stage==2 and path.inside(old) and e.y>FLOOR:
+			next=clampf(next,path.left+34,path.left+path.span()-34)
 		if old<path.left and next>=path.left: return true
 		if old>=path.left and next<path.left+17 and e.y>path.FLOOR+1:
 			next=maxf(next,minf(old,path.left+17))
@@ -1582,6 +1617,19 @@ func fire_boss_bow(e: Dictionary, origin: Vector2) -> void:
 	e.boss_cast_count += 1
 
 func update_foe(e: Dictionary, dt: float) -> void:
+	if stage==2 and e.style=="archer_boss" and not world.crossing(stage).pit(): return
+	e.turn_lock=maxf(0,float(e.get("turn_lock",0.0))-dt)
+	if float(e.get("stun",0.0))>0.0:
+		e.stun=maxf(0.0,e.stun-dt)
+		e.motion_vx=0.0
+		e.wind=0.0
+		e.charge_timer=0.0
+		if e.has("creep_cast"): CreepActions.cancel(self,e)
+		if e.falling: foe_air(e,e.x,dt,false)
+		return
+	if e.turn_lock>0 and e.wind<=0 and e.charge_timer<=0 and not e.falling:
+		e.motion_vx=0.0
+		return
 	if e.get("peaceful",false):
 		e.alert=false
 		e.aggro_time=0.0
@@ -1655,7 +1703,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			take_hit(e)
 		return
 	if e.wind > 0.0:
-		if difficulty==Challenge.HARD and e.wind>.20:
+		if difficulty==Challenge.HARD and e.wind>.20 and e.turn_lock<=0:
 			e.aim=1 if gap>=0 else -1
 			if e.style in ["bolt","archer_boss"]:
 				e.aim_point=aimed_point(origin,440 if e.boss_mode=="volley" else 510)

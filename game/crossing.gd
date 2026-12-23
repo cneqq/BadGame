@@ -3,7 +3,18 @@ const FLOOR := 421.0
 const WALL_CLEARANCE := 40.0
 const DEPTH := 144.0
 const SPAN := 428.0
-const LENGTH := 720.0
+const LENGTH := 560.0
+const ICE_SPAN := 752.0
+const ICE_DEPTH := 400.0
+var origin_x:=0.0
+var hinge_near:=false
+func span()->float: return ICE_SPAN if stage==2 else SPAN
+func depth()->float: return ICE_DEPTH if stage==2 else DEPTH
+func terrain_cuts()->Array[float]:
+	var result:Array[float]=[left,left+span()]
+	if stage!=2 and pit():
+		for i in 8: result.append(left+252+i*22)
+	return result
 var left:=0.0
 var stage:=0
 var opened:=-1.0
@@ -40,11 +51,11 @@ func bed(c,x:float,y:float,w:float,cam:float)->void:
 	texture_band(c,x,y,w,287,src,Color(.60,.66,.76) if stage==2 else Color(.58,.55,.63),cam+x)
 
 func draw_span(c,x:float,ink)->void:
-	var hinge:=Vector2(x+SPAN,FLOOR)
+	var hinge:=Vector2(x if hinge_near else x+SPAN,FLOOR)
 	var t:=clampf(opened/LOWER_TIME,0,1)
 	var angle:=PI*.5*(1.0-t*t)
-	var along:=Vector2(-cos(angle),-sin(angle))
-	var down:=Vector2(along.y,-along.x)
+	var along:=Vector2(cos(angle) if hinge_near else -cos(angle),-sin(angle))
+	var down:=Vector2(-along.y,along.x) if hinge_near else Vector2(along.y,-along.x)
 	var end:=hinge+along*SPAN
 	ink.play(c,"lever",Vector2(x-56,FLOOR),opened)
 	c.draw_line(hinge+down*10,end+down*10,Color("#171720"),24,true)
@@ -59,7 +70,7 @@ func draw_span(c,x:float,ink)->void:
 		if j%3==0:
 			c.draw_line(a+along*4,a+along*4+down*20,Color("#524953"),7,true)
 			c.draw_circle(a+along*4+down*8,2,Color("#ffda93"))
-	for pin in [hinge,Vector2(x,FLOOR)]:
+	for pin in [Vector2(x,FLOOR),Vector2(x+SPAN,FLOOR)]:
 		c.draw_circle(pin,10,Color("#272537"))
 		c.draw_circle(pin,6,Color("#ac8354"))
 		c.draw_circle(pin-Vector2(1,1),3,Color("#fbd399"))
@@ -68,30 +79,33 @@ func draw_span(c,x:float,ink)->void:
 		for i in 12:
 			c.draw_circle(end+Vector2((i-6)*age*12,-sin(age*PI)*(12+i%4*6)),4+age*6,Color(.87,.75,.56,.52*(1-age)))
 
-func configure(index:int,origin:float)->void:
+func configure(index:int,origin:float,near_hinge:bool=false)->void:
 	stage=index
 	return_fx=0.0
-	left=origin+110
+	origin_x=origin
+	left=origin+110 if index==0 else origin+60
+	hinge_near=near_hinge
 	opened=-1
 	broken=-1
 	rock_at=-1
 	next_rock=4
 
 func bridge()->bool: return stage==1 or stage==3
-func inside(x:float)->bool: return x>=left and x<left+SPAN
+func inside(x:float)->bool: return x>=left and x<left+span()
 func pit()->bool: return stage==0 or (stage==2 and broken>=0)
 
 # Narrow ledges seat into the western wall without flattening the fall or
 # replacing the straight, walkable stairs on the eastern side of the basin.
 # After landing, three ordinary jumps can take any hero back to the west.
 func escape_steps()->Array[Rect2]:
-	if not pit(): return []
+	if not pit() or stage==2: return []
 	return [Rect2(left,FLOOR+48.0,54.0,18.0),Rect2(left,FLOOR+96.0,68.0,18.0)]
 
 func height(x:float)->float:
 	if not inside(x): return FLOOR
 	if bridge(): return FLOOR if ready_to_walk() else FLOOR+550
 	if not pit(): return FLOOR
+	if stage==2: return FLOOR+ICE_DEPTH
 	return FLOOR+DEPTH-18*clampi(floori((x-left-252)/22)+1,0,8)
 
 func lever(r)->bool:
@@ -108,7 +122,7 @@ func step(r,dt:float)->void:
 		opened+=dt
 		if not landed and ready_to_walk(): r.audio_cue.emit("hit")
 	if broken>=0: broken+=dt
-	if stage==2 and broken<0 and r.grounded and r.p.x>left+16 and r.p.x<left+SPAN-22 and absf(r.p.y-FLOOR)<2:
+	if stage==2 and broken<0 and r.grounded and r.p.x>left+16 and r.p.x<left+span()-22 and absf(r.p.y-FLOOR)<2:
 		broken=0
 		r.grounded=false
 		r.audio_cue.emit("hit")
@@ -136,6 +150,11 @@ func step(r,dt:float)->void:
 
 func constrain(r,old:float)->void:
 	if not bridge():
+		if stage==2 and pit() and inside(old):
+			var fixed:=clampf(r.p.x,left+WALL_CLEARANCE,left+span()-WALL_CLEARANCE)
+			if absf(fixed-r.p.x)>.01: r.v.x=0
+			r.p.x=fixed
+			return
 		if pit() and inside(old) and r.p.y>FLOOR:
 			# Round the lip on descent. Keep a full stance clear on both shelves.
 			var inset:=WALL_CLEARANCE
@@ -166,8 +185,14 @@ func paint(c,cam:float,ink)->void:
 			var n:=floori(cam/48)+i
 			var x:=n*48-cam
 			var h:=34.0+absf(sin(n*1.72))*18
-			c.draw_rect(Rect2(x,0,49,h),Color("#121a26"))
-			c.draw_colored_polygon(PackedVector2Array([Vector2(x,h-2),Vector2(x+48,h-2),Vector2(x+16,h+14+12*cos(n))]),Color("#202c39"))
+			var next_h:=34.0+absf(sin((n+1)*1.72))*18
+			var face:=PackedVector2Array([Vector2(x,-220),Vector2(x+48,-220),Vector2(x+48,next_h),Vector2(x+30,h+12+7*cos(n)),Vector2(x,h)])
+			var us:=16+posmod(n,5)*115.0
+			var uv:=PackedVector2Array()
+			for point in face:
+				uv.append(Vector2(us+(point.x-x)*115.0/48.0,644+(point.y+220)*1.8)/1254.0)
+			c.draw_polygon(face,PackedColorArray([Color(.35,.43,.53)]),uv,SURFACE)
+			c.draw_polyline(face.slice(2),Color("#1a2532"),2,true)
 			if n%3==0: ink.sprite(c,"mine",10,Vector2(x+23,h+33),47,.85)
 		if rock_at>=0:
 			var spot:=target-Vector2(cam,0)
@@ -176,45 +201,29 @@ func paint(c,cam:float,ink)->void:
 			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,rock_y(rock_at)),51)
 			if k>0: ink.sprite(c,"mine",5,Vector2(spot.x-10,lerpf(58,spot.y-13,k*k)),24)
 	var x0:=left-cam
-	if x0>1600 or x0+SPAN< -640: return
+	if x0>1600 or x0+span()< -640: return
 	if stage==2 and broken<0: return
-	var rim:=Color("#aeb77e" if stage==0 else "#a5ebff")
-	var wall:=Vector2(644,16) if stage==2 else (Vector2(16,16) if stage==0 and not mine_floor else Vector2(16,644))
-	texture_band(c,x0,FLOOR,SPAN,298,wall,Color(.36,.39,.48) if pit() else Color(.21,.23,.31),0.0,FLOOR+c.camera_lift)
 	if bridge():
-		for j in 18:
-			c.draw_rect(Rect2(x0,FLOOR+j*17,SPAN,17),Color(.02,.035,.07,minf(.96,j*.1)))
 		draw_span(c,x0,ink)
 		return
-	for i in range(9):
-		var a:=0 if i==0 else 252+(i-1)*22
-		var w:=252 if i==0 else 22
-		var corner:=Vector2(x0+a,FLOOR+DEPTH-i*18)
-		bed(c,corner.x,corner.y,w,cam)
-		var tile:Texture2D=c.tex.get("cave_tile" if mine_floor else ("grass" if stage==0 else "ice_floor"))
-		if tile:
-			for j in range(0,w,64):
-				var span:=minf(64,w-j)
-				c.draw_texture_rect_region(tile,Rect2(corner+Vector2(j,0),Vector2(span+.5,32)),Rect2(Vector2.ZERO,Vector2(tile.get_width()*span/64.0,tile.get_height())))
-		c.draw_line(corner,corner+Vector2(w,0),rim,2)
-	for step:Rect2 in escape_steps():
-		step.position.x-=cam
-		var art:Texture2D=c.tex.get("cave_tile" if mine_floor else ("grass" if stage==0 else "ice_floor"))
-		c.draw_rect(step,Color("#463538" if stage==0 else "#30516b"))
-		if art:
-			var crop:=Rect2(Vector2.ZERO,Vector2(art.get_width()*(.25 if stage==2 else 1.0),art.get_height()*(18.0/120 if stage==2 else 18.0/32)))
-			c.draw_texture_rect_region(art,step,crop)
-		c.draw_line(step.position,step.position+Vector2(step.size.x,0),rim,2)
-		c.draw_line(step.end-Vector2(step.size.x,0),step.end,Color("#171620"),2)
 	if broken>=0 and broken<.65:
-		for i in 6:
+		for i in ceili(span()/70.0):
 			ink.sprite(c,"ice",6,Vector2(x0+34+i*70,FLOOR+380*broken*broken),58,1-broken/.65)
 
 # Clip projectiles to the vertical cut and to each riser, in either direction.
 func limit(a:Vector2,b:Vector2)->float:
-	if not pit() or maxf(a.y,b.y)<=FLOOR or maxf(a.x,b.x)<left or minf(a.x,b.x)>left+SPAN: return 1.0
+	if not pit() or maxf(a.y,b.y)<=FLOOR or maxf(a.x,b.x)<left or minf(a.x,b.x)>left+span(): return 1.0
 	var dx:=b.x-a.x
 	var near:=1.0
+	if stage==2:
+		if absf(dx)>.001:
+			for border in [left,left+span()]:
+				var u:float=(border-a.x)/dx
+				if u>0 and u<near and lerpf(a.y,b.y,u)>FLOOR: near=u
+		if b.y>a.y:
+			var u:float=(FLOOR+ICE_DEPTH-a.y)/(b.y-a.y)
+			if u>=0 and u<near and inside(lerpf(a.x,b.x,u)): near=u
+		return near
 	for i in 9:
 		var x:=left if i==0 else left+252+(i-1)*22
 		var top:=FLOOR if i==0 else FLOOR+DEPTH-i*18

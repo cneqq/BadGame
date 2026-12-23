@@ -38,6 +38,9 @@ func duel(hero:int,stage:int,seed_value:int):
 	if path.bridge():
 		pose(r,Vector2(path.left-56.0,FLOOR))
 		ck(r.world_action()=="bridge" and r.interact_world(),"real bridge lever still opens")
+	if stage==2:
+		path.broken=0.0
+		r._refresh_combat_geometry()
 	var owner:=boss_of(r)
 	ck(not owner.is_empty() and owner.hp==owner.max_hp and owner.elite_summons==0,"one ordinary encounter boss, no initialized helpers")
 	r.foes.assign([owner])
@@ -124,7 +127,7 @@ func add_reward_and_exit(hero:int,stage:int,seed_value:int)->void:
 	ck(r.state=="won" if stage==3 else r.gate_open(),"boss kill alone opens the portal or wins immediately")
 	if stage<3:
 		var goal:float=r.gate_x()-50.0
-		pose(r,Vector2(owner.home+12.0,FLOOR))
+		pose(r,Vector2(owner.home+12.0,owner.home_y))
 		for _i in 250:
 			if r.p.x>=goal: break
 			r.advance(DT,1.0,false)
