@@ -1,10 +1,13 @@
 extends SceneTree
 const Run=preload("res://game/run_model.gd")
 func _initialize():
-	for number in 32:
+	var combos:={ }
+	for number in 128:
 		var r=Run.new(true)
 		r.start(number%3,number)
 		var houses:=0
+		var gaps:=0
+		var pair:=Vector2i(-1,-1)
 		for stage in 4:
 			r.stage=stage
 			r.enter_stage()
@@ -34,10 +37,14 @@ func _initialize():
 			var x:float=r.world.cabin(stage)
 			if x>0:
 				houses+=1
+				pair.x=stage
 				assert(r.loot.objects.filter(func(o): return o.kind=="crate" and absf(o.foot.x-x)<150).size()==3)
-			else:
-				var gap=r.world.short_gap(stage)
-				assert(gap!=null)
+			var gap=r.world.short_gap(stage)
+			if gap:
+				gaps+=1
+				pair.y=stage
+				if x>0: assert(absf(x-(gap.left+214))>650)
+				assert(r.loot.objects.any(func(o): return o.kind=="chest" and absf(o.foot.x-gap.left-266)<1))
 				r.foes.clear()
 				r.p=Vector2(gap.left-50,421)
 				r.v=Vector2.ZERO
@@ -46,6 +53,9 @@ func _initialize():
 					r.advance(1.0/60,1,false)
 					if r.p.x>gap.left+450: break
 				assert(r.p.x>gap.left+450 and r.p.y<430)
-		assert(houses==1)
-	print("32 seeds: quiet rooms, retaliation, basin escape and bridge timings OK")
+		assert(houses==1 and gaps==1)
+		combos[pair]=combos.get(pair,0)+1
+	print(combos)
+	assert(combos.size()==4)
+	print("128 seeds: quiet rooms, retaliation, basin escape and bridge timings OK")
 	quit()

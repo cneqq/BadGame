@@ -147,15 +147,19 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	if stage==0: Forest.add_layout(s)
 	var variant:=OptionalRoutes.slot(run_seed,stage)
 	var extra:=ExtraRoutes.choice(run_seed,stage,variant)
-	# Opposite events in the first two biomes. Keep the special middle rooms.
-	var rest_slot:=3*posmod(hash([run_seed,stage,"rest-site"]),2)
-	var cabin:=posmod(hash([run_seed,"rest-kind"]),2)==stage
+	# Each event occurs once per run. Reserve opposite ends when they coincide.
+	var first_slot:=3*posmod(hash([run_seed,stage,"rest-site"]),2)
+	var cabin_slot:=first_slot if posmod(hash([run_seed,"rest-kind"]),2)==stage else -1
+	var gap_slot:=-1
+	if posmod(hash([run_seed,"parkour-biome-v1"]),2)==stage:
+		gap_slot=3-first_slot if cabin_slot>=0 else first_slot
 	for k in range(4):
 		var room: Dictionary = OptionalRoutes.ROOMS[stage] if k==variant else catalog[order[k]]
 		if k==extra.x: room=ExtraRoutes.ROOMS[stage][extra.y]
 		var mirror := rng.randi_range(0,1) != 0
-		if k==rest_slot:
-			s.skipped_spawns=room.foe.size()
+		if k==cabin_slot or k==gap_slot:
+			var cabin:=k==cabin_slot
+			s.skipped_spawns=int(s.get("skipped_spawns",0))+room.foe.size()
 			s.chunks.append({"id":"wood_cabin" if cabin else "short_gap","origin":x,"mirrored":false})
 			if cabin:
 				s.cabin=x+330
