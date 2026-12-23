@@ -8,6 +8,10 @@ var left:=0.0
 var stage:=0
 var opened:=-1.0
 var broken:=-1.0
+const ROCK_DAMAGE:=120.0
+const WARNING:=.73
+const FALL_TIME:=.41
+const ROCK_RADIUS:=17.0
 var rock_at:=-1.0
 var next_rock:=4.0
 var target:=Vector2.ZERO
@@ -93,6 +97,10 @@ func height(x:float)->float:
 func lever(r)->bool:
 	return r.state=="combat" and bridge() and opened<0 and r.grounded and absf(r.p.x-(left-56))<58 and absf(r.p.y-FLOOR)<5
 
+func rock_y(t:float)->float:
+	var k:=clampf((t-WARNING)/FALL_TIME,0,1)
+	return lerpf(74,target.y,k*k)
+
 func step(r,dt:float)->void:
 	return_fx=maxf(0,return_fx-dt)
 	if opened>=0:
@@ -111,10 +119,18 @@ func step(r,dt:float)->void:
 			rock_at=0
 			target=r.p
 		return
+	var previous:=rock_y(rock_at)
 	rock_at+=dt
-	if rock_at>=1.14:
-		if absf(r.p.x-target.x)<36 and absf(r.p.y-target.y)<66: r.take_environment_hit(52.0)
-		r.effects.append({"pos":target,"kind":"dust","life":.31,"amount":0})
+	if rock_at<WARNING: return
+	# Sweep the entire fall between frames, including raised decks and jumps.
+	var current:=rock_y(rock_at)
+	var hit:bool=absf(r.p.x-target.x)<=r.PLAYER_HALF+ROCK_RADIUS and previous-ROCK_RADIUS<=r.p.y and current+ROCK_RADIUS>=r.p.y-r.PLAYER_HEIGHT
+	if hit or rock_at>=WARNING+FALL_TIME:
+		var impact:=target
+		if hit:
+			impact.y=clampf(r.p.y-r.PLAYER_HEIGHT,previous,current)
+			r.take_environment_hit(ROCK_DAMAGE)
+		r.effects.append({"pos":impact,"kind":"dust","life":.31,"amount":0})
 		rock_at=-1
 		next_rock=4.2+fposmod(target.x*.013,2.4)
 
@@ -155,9 +171,9 @@ func paint(c,cam:float,ink)->void:
 			if n%3==0: ink.sprite(c,"mine",10,Vector2(x+23,h+33),47,.85)
 		if rock_at>=0:
 			var spot:=target-Vector2(cam,0)
-			var k:=clampf((rock_at-.73)/.41,0,1)
+			var k:=clampf((rock_at-WARNING)/FALL_TIME,0,1)
 			c.draw_line(spot-Vector2(34,3),spot+Vector2(34,-3),Color.CORAL,3)
-			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,lerpf(74,spot.y,k*k)),51)
+			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,rock_y(rock_at)),51)
 			if k>0: ink.sprite(c,"mine",5,Vector2(spot.x-10,lerpf(58,spot.y-13,k*k)),24)
 	var x0:=left-cam
 	if x0>1600 or x0+SPAN< -640: return
