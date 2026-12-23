@@ -12,6 +12,7 @@ const LootProps := preload("res://game/loot_props.gd")
 const CaravanLoft := preload("res://game/caravan_loft.gd")
 const RoomLandmarks := preload("res://game/room_landmarks.gd")
 const SecretCache := preload("res://game/secret_cache.gd")
+const IceSlide := preload("res://game/ice_slide.gd")
 const NightRoute := preload("res://game/night_route.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
@@ -127,6 +128,7 @@ func generate(seed_value: int) -> void:
 		if stage==3: CaravanLoft.install(self,s)
 		RoomLandmarks.install(self,stage,s)
 		SecretCache.install(self,stage,s)
+		IceSlide.install(self,stage,s)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
@@ -475,6 +477,7 @@ func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
 func rocks(stage: int) -> Array: return _stages[stage].rocks
 func scaffolds(stage: int) -> Array: return _stages[stage].scaffolds
+func ice_slide_layout(stage:int) -> Dictionary: return _stages[stage].get("ice_slide",{}).duplicate()
 func ice_bridge_layout(stage: int) -> Dictionary: return _stages[stage].get("ice_bridge",{}).duplicate()
 func ladders(stage: int) -> Array: return _stages[stage].ladders
 func enemies(stage: int) -> Array: return _stages[stage].enemies

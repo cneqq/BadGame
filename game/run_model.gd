@@ -92,6 +92,7 @@ var _ice_icicle := IceIcicle.new()
 var _mine_lift := MineLift.new()
 var mana_well := ManaWell.new()
 var _ice_bridge := World.IceBridge.new()
+var _ice_slide := World.IceSlide.new()
 var haste_left:=0.0
 var guard_left:=0.0
 var haste_scale:=0.0
@@ -397,6 +398,7 @@ func can_drop() -> bool:
 
 func drop_one_level() -> bool:
 	if not can_drop(): return false
+	_ice_slide.reset()
 	creep_ride.leave(self)
 	ascent_rail=Rect2()
 	climbing=false
@@ -550,6 +552,7 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	_ice_slide.reset()
 	creep_ride.reset()
 	merchant_shop=false
 	gear_dash.reset()
@@ -609,6 +612,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	_ice_slide.reset()
 	creep_ride.reset()
 	reset_dive()
 	chill_left=0.0
@@ -839,6 +843,7 @@ func jump() -> void:
 		ascent_rail = Rect2()
 		climbing = false
 		jumped=true
+		_ice_slide.reset()
 		v.y = -PLAYER_JUMP_SPEED
 		if difficulty==Challenge.HARD: next_jump=elapsed+1.1
 		grounded = false
@@ -1087,6 +1092,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	for i in range(cooldowns.size()): cooldowns[i] = maxf(0.0,cooldowns[i]-dt)
 	var planting := archer_plant > 0.0001
 	archer_plant = maxf(0.0,archer_plant-dt)
+	if planting or diving or night_controls_locked() or path.return_fx>.19: _ice_slide.reset()
 	var before_move:=p
 	var controlled:=not planting and not night_controls_locked()
 	# A touch-triggered ascent moves along its rail with a zero climb axis.
@@ -1307,6 +1313,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	if night_controls_locked(): gear_dash.cancel()
 	if not gear_dash.active() and absf(axis) > 0.05: face = 1 if axis > 0 else -1
 	if ascent_rail.has_area():
+		_ice_slide.reset()
 		# Don't chain two vertically aligned rails from one press.
 		p.x=ascent_rail.get_center().x
 		p.y=move_toward(p.y,ascent_rail.position.y,170.0*dt)
@@ -1320,6 +1327,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	if climb_axis != 0 and not dropping_through and not gear_dash.active():
 		var rung = world.ladder_for(stage,p,climb_axis)
 		if rung != null:
+			_ice_slide.reset()
 			var r: Rect2 = rung
 			p.x = r.get_center().x
 			p.y = clampf(p.y+climb_axis*170.0*dt,r.position.y,r.end.y)
@@ -1328,10 +1336,12 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			grounded = not climbing
 			return
 	if climbing and absf(axis) <= 0.05 and near_ladder():
+		_ice_slide.reset()
 		v = Vector2.ZERO
 		return
 	climbing = false
-	v.x = axis*(.85 if difficulty==Challenge.HARD else 1.0)*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
+	var run_speed:float = (.85 if difficulty==Challenge.HARD else 1.0)*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
+	v.x = _ice_slide.velocity(self,axis*run_speed,run_speed,dt)
 	v.y += 1040.0*dt
 	var old_p:=p
 	var old_x := p.x
@@ -1402,6 +1412,8 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			dash_turn=0
 		if absf(p.x-old_x)>.04:
 			effects.append({"pos":old_p-Vector2(0,39),"to":p-Vector2(0,39),"kind":"gear_dash","life":.19,"amount":0})
+
+	_ice_slide.finish(self,old_x,v.x*dt,dt)
 
 # Flying foes lower their hover when passing underneath a scaffold.
 # Positions for both collision and visuals use this clearance, not a ray launched in wood.
