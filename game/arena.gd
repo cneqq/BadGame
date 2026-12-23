@@ -1,4 +1,5 @@
 extends Node2D
+const Weather=preload("res://game/weather.gd")
 const Venom=preload("res://game/venom_ink.gd")
 
 const CreepCombatInk := preload("res://game/creep_combat_ink.gd")
@@ -1554,6 +1555,7 @@ func draw_world() -> void:
 	var pilot = REGION_INK[model.stage] if model.stage<REGION_INK.size() else null
 	var layout_region := Run.World.region_layout(model.stage)
 	if pilot: pilot.distant(self,cam)
+	Weather.sky(self,bounds)
 	expansion_motion.weather(self,model.stage,cam,model.elapsed)
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
@@ -1643,6 +1645,7 @@ func draw_world() -> void:
 		draw_rect(Rect2(960,0,margin,540),dim)
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
+	Weather.near(self,bounds)
 	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
