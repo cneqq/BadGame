@@ -11,6 +11,7 @@ const ExtraRoutes := preload("res://game/extra_routes.gd")
 const LootProps := preload("res://game/loot_props.gd")
 const CaravanLoft := preload("res://game/caravan_loft.gd")
 const RoomLandmarks := preload("res://game/room_landmarks.gd")
+const PlainsPoi := preload("res://game/plains_poi.gd")
 const SecretCache := preload("res://game/secret_cache.gd")
 const IceSlide := preload("res://game/ice_slide.gd")
 const SwingPlatform := preload("res://game/swing_platform.gd")
@@ -133,6 +134,7 @@ func generate(seed_value: int) -> void:
 		IceSlide.install(self,stage,s)
 		SwingPlatform.install(self,stage,s)
 		CrumbleSlope.install(self,stage,s)
+		PlainsPoi.install(self,stage,s)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()

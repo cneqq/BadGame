@@ -3,6 +3,7 @@ extends RefCounted
 const Loot := preload("res://game/loot_props.gd")
 const Secret := preload("res://game/secret_cache.gd")
 const RoutePropArt := preload("res://game/route_prop_art.gd")
+const PlainsPoiInk := preload("res://game/plains_poi_ink.gd")
 const NightKeyInk := preload("res://game/night_key_ink.gd")
 const CHESTS := ["chest","rare","epic"]
 const EMBER := Color("#f57549")
@@ -21,6 +22,7 @@ static func objects(v) -> void:
 	for obj: Dictionary in v.model.loot.objects:
 		if obj.get("indoor",false) and v.model.cabin_reveal()<.5: continue
 		var pos: Vector2=obj.foot-Vector2(v.cam,0)
+		if PlainsPoiInk.draw(v,obj,v.cam): continue
 		if obj.has("secret"):
 			var hidden:bool=Secret.hidden(obj)
 			if visible(pos.x): RoutePropArt.wall(v,pos,not hidden)
