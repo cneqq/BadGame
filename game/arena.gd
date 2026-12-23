@@ -1580,7 +1580,6 @@ func draw_world() -> void:
 		var bar_clearance:=CreepInk.bar_offset(e.sprite,ink_h,tex.get(str(e.sprite)+"_motion")) if ground_body else ink_h+9.0
 		var bar := Rect2(x-bar_w*.5,toe.y-bar_clearance,bar_w,8 if boss else 7)
 		strip(bar,e.hp,e.max_hp,GOLD if miniature else (FX.ICE_EDGE if boss else RED))
-		if e.max_mana>0 and not boss: strip(Rect2(bar.position+Vector2(0,8),Vector2(bar.size.x,3)),e.mana,e.max_mana,BLUE)
 		FX.status_badge(self,bar.position+Vector2(-11,3.5),mark,false)
 		FX.status_badge(self,bar.position+Vector2(bar_w+11,3.5),frost,true)
 		EliteInk.badge(self,e,bar.position+Vector2(bar_w+29,3.5))
