@@ -151,10 +151,13 @@ static func fixed_controls(v) -> void:
 	else:
 		var action:String=m.world_action()
 		var well_hint:String=m.mana_well.status(m)
-		if not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m):
+		var board_hint:bool=m.mine_lift_boarding_hint()
+		if not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint:
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
-			var label:String={"lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›"}.get(action,"Рычаг на ярусе ниже")
+			var label:String={"lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
+				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓"}.get(action,"Рычаг на ярусе ниже")
+			if action.is_empty() and board_hint: label="Встаньте на площадку"
 			if action.is_empty() and well_hint=="full": label="Мана уже полная"
 			if action.is_empty() and well_hint=="spent": label="Колодец иссяк"
 			v.middle(r,label,18,CYAN if action=="well" else (GOLD if not action.is_empty() else CREAM))

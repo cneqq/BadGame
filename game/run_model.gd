@@ -8,6 +8,7 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
+const MineLift := preload("res://game/mine_lift.gd")
 const ManaWell := preload("res://game/mana_well.gd")
 const GearDash = preload("res://game/gear_dash.gd")
 const Night = preload("res://game/night_butcher.gd")
@@ -79,6 +80,7 @@ var world = World.new()
 var next_shop := false
 var shop = Shop.new()
 var loot = World.LootProps.new()
+var _mine_lift := MineLift.new()
 var mana_well := ManaWell.new()
 var _ice_bridge := World.IceBridge.new()
 var haste_left:=0.0
@@ -202,6 +204,9 @@ func rocks() -> Array: return world.rocks(stage)
 func scaffolds() -> Array:
 	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
 
+func optional_mine_lift() -> Dictionary:
+	return _mine_lift.snapshot() if stage==MineLift.STAGE else {}
+
 func optional_ice_bridge() -> Dictionary:
 	# Rendering reads a fresh value, never owns the phase or collider.
 	return _ice_bridge.snapshot(elapsed) if stage==2 else {}
@@ -249,6 +254,7 @@ func can_drop() -> bool:
 		if _feet_touch_top(rock): return false
 	if climbing and near_ladder(): return true
 	if not grounded: return false
+	if _mine_lift.player_support() and _feet_touch_top(_mine_lift.deck()): return true
 	for deck in scaffolds():
 		if _feet_touch_top(deck): return true
 	return false
@@ -412,6 +418,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	last_supply_effect=""
 	loot.reset()
 	mana_well.reset()
+	_mine_lift.enter(world,-1)
 	_ice_bridge.reset()
 	stage = 0
 	mine_boss_defeated = false
@@ -487,6 +494,7 @@ func enter_stage() -> void:
 	arrows.clear()
 	loot.enter(stage,world.loot_props(stage))
 	mana_well.enter(world,stage)
+	_mine_lift.enter(world,stage)
 	if stage==2: _ice_bridge.enter(world.ice_bridge_layout(stage))
 	_refresh_combat_geometry()
 	for spawn in world.enemies(stage):
@@ -559,10 +567,16 @@ func enter_stage() -> void:
 
 func world_action() -> String:
 	if mana_well.status(self)==ManaWell.READY: return ManaWell.READY
-	return loot.interaction(self)
+	var action:String=loot.interaction(self)
+	if not action.is_empty(): return action
+	var lift:String=_mine_lift.status(self)
+	return "" if lift==MineLift.BOARD_HINT else lift
+
+func mine_lift_boarding_hint() -> bool:
+	return _mine_lift.status(self)==MineLift.BOARD_HINT
 
 func interact_world() -> bool:
-	return mana_well.use(self) or loot.interact(self)
+	return mana_well.use(self) or loot.interact(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 112.0 and p.y > FLOOR-96
@@ -998,6 +1012,7 @@ func _update_ice_bridge() -> void:
 		e.drop_y=NAN
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
+	_mine_lift.step(self,dt)
 	dash_contact_frame=false
 	if night_controls_locked(): gear_dash.cancel()
 	if not gear_dash.active() and absf(axis) > 0.05: face = 1 if axis > 0 else -1
@@ -1046,7 +1061,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	var local_floor := floor_y_at(p.x)
 	# Continuous terrain does not turn a short walk downhill into a fall,
 	# and a leap (or walking off a raised deck) still follows gravity.
-	if grounded and v.y>=0.0 and absf(p.y-floor_y_at(old_x))<.08:
+	if grounded and not _mine_lift.occupied and v.y>=0.0 and absf(p.y-floor_y_at(old_x))<.08:
 		p.y=local_floor
 	var old_y := p.y
 	var fall_speed := v.y
@@ -1057,6 +1072,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	var landing := local_floor
 	if v.y >= 0:
 		var solids := rocks() + scaffolds()
+		if _mine_lift.player_support(): solids.append(_mine_lift.deck())
 		for r in solids:
 			if p.x+PLAYER_HALF > r.position.x+0.02 and p.x-PLAYER_HALF < r.end.x-0.02 and old_y <= r.position.y+0.05 and p.y >= r.position.y:
 				landing = minf(landing,r.position.y)
