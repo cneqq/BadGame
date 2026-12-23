@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Rolling=preload("res://game/rolling_ground.gd")
 const Crossing := preload("res://game/crossing.gd")
 const Forest := preload("res://game/forest_slice.gd")
 const Cave := preload("res://game/cave_slice.gd")
@@ -173,7 +174,9 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 					s.scaffolds.append(Rect2(x+d[0],FLOOR-d[2],d[1],15))
 		else:
 			_emit(s,room,x,mirror,stage)
+		var room_end:=x+MODULE_WIDTH
 		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
+		x=maxf(x,s.terrain.insert_after(room_end,run_seed,stage))
 	# Extra optional encounters stay in seeded rooms. Nothing new can spawn
 	# in the authored arrival/ravine or in the clear shaft guardian court.
 	_add_early_optionals(s,stage)
@@ -234,7 +237,7 @@ func _add_early_optionals(s: Dictionary, stage:int) -> void:
 		s.enemies.append(elite)
 
 func _empty_stage() -> Dictionary:
-	return {"rocks":[], "scaffolds":[], "ladders":[], "enemies":[], "props":[],
+	return {"terrain":Rolling.new(),"rocks":[], "scaffolds":[], "ladders":[], "enemies":[], "props":[],
 			"chunks":[], "lights":_light_list(), "width":0.0, "gate_x":0.0}
 
 func _room_order(count: int, rng: RandomNumberGenerator) -> Array:
@@ -260,7 +263,9 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 		var mirrored := rng.randi_range(0,1) != 0
 		var room:Dictionary=ExtraRoutes.ROOMS[2][extra.y] if k==extra.x else ICE_ROOMS[k]
 		_emit(s,room,x,mirrored,2)
+		var room_end:=x+MODULE_WIDTH
 		x += MODULE_WIDTH + rng.randi_range(46,102)
+		x=maxf(x,s.terrain.insert_after(room_end,run_seed,2))
 	# Broad uninterrupted floor across the boss fight: no one can trap the
 	# player by spawning inside a solid, and the bow has an unobstructed lane.
 	x=extend_route(s,2,x)
@@ -303,7 +308,9 @@ func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
 			var extra:=ExtraRoutes.night_choice(run_seed,room.id)
 			if extra>=0: room=ExtraRoutes.ROOMS[3][extra]
 			_emit(s,room,x,variant,3)
+		var room_end:=x+MODULE_WIDTH
 		x += MODULE_WIDTH + rng.randi_range(90,145)
+		if k>0: x=maxf(x,s.terrain.insert_after(room_end,run_seed,3))
 	x=extend_route(s,3,x)
 	var boss_x := x+500.0
 	s.enemies.append([NIGHT_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
@@ -440,10 +447,14 @@ func short_gap(stage:int):
 func cabin(stage:int)->float:
 	return _stages[stage].get("cabin",-10000.0)
 
+func rolling(stage:int)->Rolling: return _stages[stage].terrain
+
 func floor_y_at(stage: int,x: float) -> float:
 	var gap=short_gap(stage)
 	if gap and gap.inside(x): return gap.height(x)
 	if _stages[stage].crossing.inside(x): return _stages[stage].crossing.height(x)
+	var ground:=rolling(stage)
+	if x>=ground.sections[0].start: return ground.height(x)
 	var region:=region_layout(stage)
 	return region.height(x) if region else FLOOR
 
@@ -452,6 +463,7 @@ func terrain_segment_limit(stage: int, a: Vector2, b: Vector2) -> float:
 	var gap=short_gap(stage)
 	var limit:float=_stages[stage].crossing.limit(a,b)
 	if gap: limit=minf(limit,gap.limit(a,b))
+	limit=minf(limit,rolling(stage).limit(a,b))
 	return minf(limit,region.segment_limit(a,b) if region else 1.0)
 func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x

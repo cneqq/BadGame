@@ -1489,14 +1489,16 @@ func draw_props(lift:Dictionary={}) -> void:
 		draw_texture_rect(art,r,false)
 
 func paint_terrain(scroll:float)->void:
+	var stop:float=model.world.rolling(model.stage).sections[0].start
+	if scroll>=stop: return
 	if model.stage==0:
-		ForestInk.terrain(self,scroll,model.width(),tex.get("grass"),tex.get("underlay_plain"))
+		ForestInk.terrain(self,scroll,stop,tex.get("grass"),tex.get("underlay_plain"))
 	elif model.stage==1:
-		CaveInk.terrain(self,scroll,model.width(),tex.get("cave_tile"),tex.get("underlay_cave"))
+		CaveInk.terrain(self,scroll,stop,tex.get("cave_tile"),tex.get("underlay_cave"))
 	elif model.stage==2:
-		IceInk.terrain(self,scroll,model.width(),tex.get("ice_floor"))
+		IceInk.terrain(self,scroll,stop,tex.get("ice_floor"))
 	elif model.stage==3:
-		NightInk.terrain(self,scroll,tex["night_grass"],tex["underlay_night"])
+		NightInk.terrain(self,scroll,tex["night_grass"],tex["underlay_night"],stop)
 
 func draw_world() -> void:
 	var wood := WoodInk.for_stage(model.stage)
@@ -1547,6 +1549,7 @@ func draw_world() -> void:
 		draw_set_transform(Vector2(shift,_world_draw_y))
 		paint_terrain(cam+shift)
 	draw_set_transform(Vector2(0,_world_draw_y))
+	model.world.rolling(model.stage).paint(self,cam,bounds,model.stage,path)
 	path.paint(self,cam,expansion_motion)
 	var basin=model.world.short_gap(model.stage)
 	if basin: basin.paint(self,cam,expansion_motion)
