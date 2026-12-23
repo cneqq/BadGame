@@ -29,6 +29,7 @@ func _initialize() -> void:
 		var catalog: Array = World.PLAINS if stage==0 else World.CAVES
 		for room in catalog: expected[room.id]=true
 		expected[World.OptionalRoutes.ROOMS[stage].id]=true
+		for room in World.ExtraRoutes.ROOMS[stage]: expected[room.id]=true
 		check(rooms_seen[stage] == expected,"selected authored encounter IDs differ from the catalog")
 		check(orders[stage].size() >= 40,"insufficient different room sequences")
 		check(signatures[stage].size() >= 100,"insufficient different gameplay geometry")
@@ -118,4 +119,4 @@ func validate(stage: int) -> void:
 	for prop in world.props(stage):
 		var inset := World.Cave.LANTERN_INSET if stage==1 and prop.sprite=="prop_lantern" and prop.x>=World.Cave.DOWN_FROM and prop.x<World.Cave.ROOMS_FROM else 0.0
 		check(prop.x >= prop.w/2 and prop.x <= width-prop.w/2 and prop.y >= prop.h and prop.y <= world.floor_y_at(stage,prop.x)+inset+.001,"decor outside world")
-		check(prop.sprite.begins_with("prop_") and World.PROP_SIZE.has(prop.sprite.trim_prefix("prop_")),"unknown prop")
+		check(prop.sprite.begins_with("prop_") and World.prop_size(prop.sprite.trim_prefix("prop_"))!=Vector2.ZERO,"unknown prop")

@@ -1,6 +1,8 @@
 extends RefCounted
 ## The new props are scenery, not fake terrain. Darken them relative to the
 ## bright decking and apply the alpha foot offset to match the real floor.
+const PlainsVariantsInk := preload("res://game/plains_route_variants_ink.gd")
+const MineVariantsInk := preload("res://game/mine_route_variants_ink.gd")
 const ART := {
 	"prop_route_oak":preload("res://assets/expansion/plains/hollow_oak.png"),
 	"prop_route_sign":preload("res://assets/expansion/plains/sign.png"),
@@ -13,6 +15,7 @@ const TINT := {"prop_route_oak":Color(.61,.67,.67),"prop_route_sign":Color(.84,.
 	"prop_route_lift":Color(.64,.69,.78),"prop_route_ore":Color(.83,.88,1.0)}
 
 static func draw(v:CanvasItem,id:String,r:Rect2) -> bool:
+	if PlainsVariantsInk.draw(v,id,r) or MineVariantsInk.draw(v,id,r): return true
 	if not ART.has(id): return false
 	var foot_shift:=r.size.y*float(FOOT_TAIL[id])+1.0
 	v.draw_texture_rect(ART[id],Rect2(r.position+Vector2(0,foot_shift),r.size),false,TINT[id])

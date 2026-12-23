@@ -6,6 +6,7 @@ const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
 const IceBridge := preload("res://game/ice_bridge.gd")
 const OptionalRoutes := preload("res://game/optional_routes.gd")
+const ExtraRoutes := preload("res://game/extra_routes.gd")
 const LootProps := preload("res://game/loot_props.gd")
 const CaravanLoft := preload("res://game/caravan_loft.gd")
 const NightRoute := preload("res://game/night_route.gd")
@@ -145,8 +146,10 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	s.enemies.append([SPECIES[stage][0],370.0,FLOOR,0.0,0.0])
 	if stage==0: Forest.add_layout(s)
 	var variant:=OptionalRoutes.slot(run_seed,stage)
+	var extra:=ExtraRoutes.choice(run_seed,stage,variant)
 	for k in range(4):
 		var room: Dictionary = OptionalRoutes.ROOMS[stage] if k==variant else catalog[order[k]]
+		if k==extra.x: room=ExtraRoutes.ROOMS[stage][extra.y]
 		var mirror := rng.randi_range(0,1) != 0
 		_emit(s,room,x,mirror,stage)
 		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
@@ -387,8 +390,13 @@ func _light_list() -> Array[Dictionary]:
 func _add_light(s: Dictionary, x: float, y: float, radius: float, color: Color) -> void:
 	s.lights.append({"x":x,"y":y,"radius":radius,"color":color})
 
+static func prop_size(kind:String) -> Vector2:
+	if PROP_SIZE.has(kind): return PROP_SIZE[kind]
+	return ExtraRoutes.prop_size(kind)
+
 func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
-	var size: Vector2 = PROP_SIZE[kind]
+	var size: Vector2 = prop_size(kind)
+	assert(size.x>0.0 and size.y>0.0,"Unknown decoration: "+kind)
 	s.props.append({"sprite":"prop_"+kind,"x":x,"y":y,"w":size.x,"h":size.y})
 	match kind:
 		"lantern": _add_light(s,x+1.0,y-16.0,118.0,Color("#ffc78b"))
