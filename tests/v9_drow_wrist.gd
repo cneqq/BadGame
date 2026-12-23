@@ -78,6 +78,7 @@ func exercise()->void:
 	var last_cast:=0
 	var aimed_shots:=0
 	var volleys:=0
+	var gusts:=0
 	var left_shots:=0
 	var right_shots:=0
 	var draw_ticks:=0
@@ -87,7 +88,7 @@ func exercise()->void:
 	m.p=Vector2(60.0,Run.FLOOR)
 	m.grounded=true
 	var start_draws:=draws
-	for tick in range(450):
+	for tick in range(650):
 		a._physics_process(STEP)
 		var pose:=Ink.boss_pose(boss,m.elapsed)
 		if boss.wind>0.0:
@@ -97,21 +98,25 @@ func exercise()->void:
 		if int(boss.boss_cast_count)>last_cast:
 			last_cast=boss.boss_cast_count
 			var volley:bool=boss.boss_cast=="volley"
+			var gust:bool=boss.boss_cast=="gust"
 			ck(pose==Vector2i(Ink.bow_clip(str(boss.boss_cast)),Ink.BOW_RELEASE),"Real boss releases on the corrected wrist frame")
 			var arrow_count:=0
 			for b in m.bolts:
-				if b.kind!="ice_boss" or float(b.life)<1.27: continue
+				if gust:
+					if b.kind!="gust" or float(b.life)<.73: continue
+				elif b.kind!="ice_boss" or float(b.life)<1.27: continue
 				arrow_count+=1
 				ck(int(signf(b.vel.x))==boss.aim,"Each new bolt follows aim, no flipped arm/shot")
 			ck(arrow_count==(3 if volley else 1),"Boss release: expected %d fresh bolts, saw %d on cast %d at x=%s" % [3 if volley else 1,arrow_count,last_cast,boss.x])
 			await draw_once(a)
 			if volley: volleys+=1
+			elif gust: gusts+=1
 			else: aimed_shots+=1
 			if boss.aim<0: left_shots+=1
 			else: right_shots+=1
-			if aimed_shots>=2 and volleys>=1: break
+			if aimed_shots>=2 and volleys>=1 and gusts>=1: break
 			m.p.x=58.0 if last_cast%2==0 else 245.0
-	ck(left_shots>0 and right_shots>0 and aimed_shots>=2 and volleys>=1,"Ice boss completed live aimed and volley attacks left and right")
+	ck(left_shots>0 and right_shots>0 and aimed_shots>=2 and volleys>=1 and gusts>=1,"Ice boss completed live aimed, gust and volley attacks left and right")
 	ck(draws>=start_draws+6,"Boss windup and wrist release were drawn by the game")
 	a.queue_free()
 	await process_frame

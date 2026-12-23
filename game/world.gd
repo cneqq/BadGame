@@ -233,9 +233,11 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 	_add_prop(s,"lantern",95,FLOOR)
 	_add_prop(s,"ice_crystal",323,FLOOR-38.0)
 	var x := Ice.ROOMS_FROM
+	var extra:=ExtraRoutes.ice_choice(run_seed)
 	for k in _room_order(ICE_ROOMS.size(),rng):
 		var mirrored := rng.randi_range(0,1) != 0
-		_emit(s,ICE_ROOMS[k],x,mirrored,2)
+		var room:Dictionary=ExtraRoutes.ROOMS[2][extra.y] if k==extra.x else ICE_ROOMS[k]
+		_emit(s,room,x,mirrored,2)
 		x += MODULE_WIDTH + rng.randi_range(46,102)
 	# Broad uninterrupted floor across the boss fight: no one can trap the
 	# player by spawning inside a solid, and the bow has an unobstructed lane.
@@ -274,7 +276,11 @@ func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
 	for k in range(3):
 		var variant:=rng.randi_range(0,1)!=0
 		if k<2: NightRoute.add_room(s,k,variant)
-		else: _emit(s,NIGHT_ROOMS[order[k]],x,variant,3)
+		else:
+			var room:Dictionary=NIGHT_ROOMS[order[k]]
+			var extra:=ExtraRoutes.night_choice(run_seed,room.id)
+			if extra>=0: room=ExtraRoutes.ROOMS[3][extra]
+			_emit(s,room,x,variant,3)
 		x += MODULE_WIDTH + rng.randi_range(90,145)
 	x=extend_route(s,3,x)
 	var boss_x := x+500.0

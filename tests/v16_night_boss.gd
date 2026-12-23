@@ -31,6 +31,37 @@ func advance_run(r,count:int)->void:
 func positions(w)->String:
 	return var_to_str([w.chunks(3),w.enemies(3),w.rocks(3),w.ladders(3),w.props(3),w.gate_x(3)])
 
+func support_id(w, point:Vector2)->int:
+	if is_equal_approx(point.y,w.floor_y_at(3,point.x)): return 0
+	var decks:Array=w.scaffolds(3)
+	for i in decks.size():
+		var d:Rect2=decks[i]
+		if is_equal_approx(d.position.y,point.y) and point.x>=d.position.x and point.x<=d.end.x:
+			return i+1
+	return -1
+
+func reachable_deck(w, feet:Vector2)->bool:
+	var target:=support_id(w,feet)
+	if target<=0: return false
+	var edges:Dictionary={}
+	for i in range(w.scaffolds(3).size()+1): edges[i]=[]
+	for rail:Rect2 in w.ladders(3):
+		var x:=rail.get_center().x
+		var lo:=support_id(w,Vector2(x,rail.end.y))
+		var hi:=support_id(w,Vector2(x,rail.position.y))
+		if lo>=0 and hi>0 and lo!=hi:
+			edges[lo].append(hi)
+			edges[hi].append(lo)
+	var visited:Dictionary={0:true}
+	var pending:Array=[0]
+	while not pending.is_empty():
+		var id:int=pending.pop_back()
+		for next:int in edges[id]:
+			if visited.has(next): continue
+			visited[next]=true
+			pending.append(next)
+	return visited.has(target)
+
 func maps()->void:
 	var r=night()
 	var variants:={}
@@ -51,10 +82,7 @@ func maps()->void:
 				var body:=Rect2(Vector2(enemy[1]-18.0,enemy[2]-55.0),Vector2(36.0,54.0))
 				check(not body.intersects(rock),"No spawn inside rock")
 			if enemy[2]<Run.FLOOR:
-				var access:=false
-				for ladder in r.world.ladders(3):
-					if ladder.position.y==enemy[2] and ladder.end.y==Run.FLOOR: access=true
-				check(access,"Elevated neutral reachable from the ground")
+				check(reachable_deck(r.world,Vector2(enemy[1],enemy[2])),"Elevated neutral reachable from the ground, including connected multi-tier routes")
 	check(variants.size()>48,"Different seeds yield different night routes")
 
 func duel(hero:int)->void:

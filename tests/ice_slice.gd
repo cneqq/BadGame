@@ -32,9 +32,14 @@ func saved_ice_layout(w,seed:int)->Dictionary:
 	w._add_prop(s,"lantern",95.0,421.0)
 	w._add_prop(s,"ice_crystal",323.0,383.0)
 	var x:=BASELINE_ICE_ORIGIN
+	# The old terrain-reference test follows the separately selected room
+	# variant but still uses the original seed/mirror/gap stream and origin.
+	var replacement:=1+posmod(hash([seed,2,"extra-route-base-v2"]),2) if posmod(hash([seed,2,"extra-route-v2"]),3)==0 else -1
+	var extra_index:=posmod(hash([seed,2,"extra-route-index-v2"]),2)
 	for i in w._room_order(w.ICE_ROOMS.size(),rng):
 		var mirrored:=rng.randi_range(0,1)!=0
-		w._emit(s,w.ICE_ROOMS[i],x,mirrored,2)
+		var room:Dictionary=w.ExtraRoutes.ROOMS[2][extra_index] if i==replacement else w.ICE_ROOMS[i]
+		w._emit(s,room,x,mirrored,2)
 		x+=w.MODULE_WIDTH+rng.randi_range(46,102)
 	var boss_x:=x+430.0
 	s.enemies.append([5,boss_x,421.0,0.0,0.0])

@@ -894,9 +894,13 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	archer_plant = maxf(0.0,archer_plant-dt)
 	var before_move:=p
 	var controlled:=not planting and not night_controls_locked()
-	var on_rail:=climbing or ascent_rail.has_area()
+	# A touch-triggered ascent moves along its rail with a zero climb axis.
+	# Capture it before move() can clear the rail on the last ascent step.
+	var auto_ascent:=ascent_rail.has_area()
+	var on_rail:=climbing or auto_ascent
 	move(dt,0.0 if planting or night_controls_locked() else axis,0.0 if planting or night_controls_locked() else climb_axis)
-	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame),controlled and (on_rail or climbing) and climb_axis!=0)
+	var voluntary_ascent:=controlled and (auto_ascent or ((on_rail or climbing) and climb_axis!=0))
+	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame),voluntary_ascent)
 	_update_ice_bridge()
 	if stage==IceIcicle.STAGE: _ice_icicle.step(self,before_move,dt)
 	if archer_release > 0.0:

@@ -61,8 +61,11 @@ func seeded()->void:
 		for solid:Rect2 in w.rocks(3)+w.scaffolds(3)+w.ladders(3):
 			ck(not solid.intersects(standing),"safe head room at pickup")
 	context="seeded coverage"
-	ck(count>=135 and count<=208 and selected.size()==4 and unselected>=0,"one third and all four third-room variants")
-	print("Night key: %d/512 seeds; four examples %s, no-key seed %d."%[count,selected,unselected])
+	var expected:Dictionary={}
+	for room in World.NIGHT_ROOMS: expected[room.id]=true
+	for room in World.ExtraRoutes.ROOMS[3]: expected[room.id]=true
+	ck(count>=135 and count<=208 and chosen_modes==expected and selected.size()==expected.size() and unselected>=0,"one third and every original/new third-room variant")
+	print("Night key: %d/512 seeds; %d examples %s, no-key seed %d."%[count,selected.size(),selected,unselected])
 
 func touch(a,point:Vector2,pressed:bool,index:int=7)->void:
 	var ev:=InputEventScreenTouch.new()
