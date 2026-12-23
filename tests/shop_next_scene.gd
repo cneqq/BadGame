@@ -55,12 +55,11 @@ func key(a,code:Key,echo:bool=false)->void:
 func boots(a)->void:
 	var r=a.model
 	a.begin(0)
+	transit(a)
 	r.shop.add_gold(170)
 	tap(a,a.PAGE_RIGHT.get_center())
 	tap(a,a.item_rect(0).get_center())
 	ck(r.shop.item_tier("boots")==1,"boots bought from real second-page card")
-	tap(a,a.SHOP_START.get_center())
-	transit(a)
 	tap(a,a.SHOP_START.get_center())
 	transit(a)
 	tap(a,a.PAGE_RIGHT.get_center())
@@ -141,7 +140,8 @@ func _exercise()->void:
 	tap(a,a.home_art.action_rect(0).get_center())
 	tap(a,a.HERO_PICK[0].get_center())
 	var r=a.model
-	ck(a.overlay=="shop" and r.next_shop and r.shop.gold==20,"production shop goes live on enter; purse remains 20")
+	ck(a.overlay=="" and r.state=="combat" and r.next_shop and r.shop.gold==20,"hero enters plains directly")
+	transit(a)
 	ck(a.page_items().size()==4 and a.page_limit()==1,"all four gear choices, two pages")
 	await complete_draw(a)
 	tap(a,a.item_rect(0).get_center())
@@ -156,9 +156,6 @@ func _exercise()->void:
 	ck(a.page_items().size()==5,"five consumables in actual tab")
 	tap(a,a.item_rect(1).get_center())
 	ck(r.shop.consumables==["mana_potion"] and r.shop.gold==0,"potion costs exactly 20 through touch")
-	tap(a,a.SHOP_START.get_center())
-	ck(r.state=="combat","normal Start goes to actual combat")
-	transit(a)
 	tap(a,a.SHOP_START.get_center())
 	ck(r.stage==1 and r.shop.equipment.is_empty(),"quick early start with no equipment stays possible")
 	transit(a)

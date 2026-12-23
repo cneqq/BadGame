@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Crossing := preload("res://game/crossing.gd")
 const Forest := preload("res://game/forest_slice.gd")
 const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
@@ -121,6 +122,18 @@ func generate(seed_value: int) -> void:
 		if stage==2: IceBridge.install(self,s)
 		if stage==3: CaravanLoft.install(self,s)
 
+func extend_route(s:Dictionary,index:int,x:float)->float:
+	var path:=Crossing.new()
+	path.configure(index,x)
+	s.crossing=path
+	if index==0:
+		for i in 4:
+			s.enemies.append([[2,0,1,2][i],path.left+32+i*58,Crossing.FLOOR+Crossing.DEPTH,0.0,0.0,true])
+	return x+Crossing.LENGTH
+
+func crossing(index:int)->RefCounted:
+	return _stages[index].crossing
+
 func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	var s := _empty_stage()
 	var catalog: Array = PLAINS if stage == 0 else CAVES
@@ -140,6 +153,7 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	# Extra optional encounters stay in seeded rooms. Nothing new can spawn
 	# in the authored arrival/ravine or in the clear shaft guardian court.
 	_add_early_optionals(s,stage)
+	x=extend_route(s,stage,x)
 	# The shaft has a clear fighting floor before the guardian's portal.
 	# Keep the plains, previous seeded rooms and ordinary enemies unchanged.
 	if stage==1:
@@ -222,6 +236,7 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 		x += MODULE_WIDTH + rng.randi_range(46,102)
 	# Broad uninterrupted floor across the boss fight: no one can trap the
 	# player by spawning inside a solid, and the bow has an unobstructed lane.
+	x=extend_route(s,2,x)
 	var boss_x := x+430.0
 	s.enemies.append([ICE_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
 	_add_prop(s,"ice_formation",x+115.0,FLOOR)
@@ -258,6 +273,7 @@ func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
 		if k<2: NightRoute.add_room(s,k,variant)
 		else: _emit(s,NIGHT_ROOMS[order[k]],x,variant,3)
 		x += MODULE_WIDTH + rng.randi_range(90,145)
+	x=extend_route(s,3,x)
 	var boss_x := x+500.0
 	s.enemies.append([NIGHT_BOSS_SPECIES,boss_x,FLOOR,0.0,0.0])
 	_add_prop(s,"lantern",x+100,FLOOR)
@@ -383,12 +399,13 @@ static func region_layout(stage: int) -> GDScript:
 	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
 
 func floor_y_at(stage: int,x: float) -> float:
+	if _stages[stage].crossing.inside(x): return _stages[stage].crossing.height(x)
 	var region:=region_layout(stage)
 	return region.height(x) if region else FLOOR
 
 func terrain_segment_limit(stage: int, a: Vector2, b: Vector2) -> float:
 	var region:=region_layout(stage)
-	return region.segment_limit(a,b) if region else 1.0
+	return minf(_stages[stage].crossing.limit(a,b),region.segment_limit(a,b) if region else 1.0)
 func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
 func rocks(stage: int) -> Array: return _stages[stage].rocks

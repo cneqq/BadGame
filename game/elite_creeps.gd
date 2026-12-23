@@ -33,6 +33,9 @@ func assign(r)->void:
 	next_id=0
 	var candidates:Array[Dictionary]=[]
 	for e:Dictionary in r.foes:
+		if e.is_boss and not e.mini_boss:
+			e.elite_next_summon=r.elapsed+3.0
+			e.elite_summons=0
 		next_id=maxi(next_id,int(e.combat_id)+1)
 		# Keep the quiet first encounter and boss corridors untouched.
 		if not e.is_boss and e.combat_id>0 and e.x>=560.0: candidates.append(e)
@@ -142,6 +145,9 @@ func _spawn(r,owner:Dictionary,at:Vector2)->void:
 	var e:=owner.duplicate()
 	for k in e.keys():
 		if str(k).begins_with("creep_") or str(k).begins_with("elite") or k=="slain_by_hero": e.erase(k)
+	e.is_boss=false
+	e.mini_boss=false
+	e.body_scale=.86
 	e.elite_add=true
 	e.elite_owner=owner.combat_id
 	e.elite_expire=float(r.elapsed)+SUMMON_LIFE
@@ -213,11 +219,12 @@ func _summons(r)->void:
 			add_count+=1
 			owners_with_active[id]=true
 			source.elite_summons=int(source.elite_summons)+1
-			source.elite_next_summon=float(r.elapsed)+SUMMON_COOLDOWN
+			source.elite_next_summon=float(r.elapsed)+(8.0 if source.is_boss else SUMMON_COOLDOWN)
 	if add_count+summons.size()>=SUMMON_GLOBAL_LIMIT: return
 	for e:Dictionary in r.foes:
-		if kind(e)!="summon" or not e.alert or e.returning or e.rooted>0.0 or e.hp<=0.0: continue
-		if absf(float(e.x)-r.p.x)>258.0 or absf(float(e.y)-r.p.y)>82.0: continue
+		var boss:bool=e.get("is_boss",false) and not e.get("mini_boss",false)
+		if (not boss and kind(e)!="summon") or not e.alert or e.returning or e.rooted>0.0 or e.hp<=0.0: continue
+		if absf(float(e.x)-r.p.x)>(530.0 if boss else 258.0) or absf(float(e.y)-r.p.y)>82.0: continue
 		if r.elapsed<float(e.elite_next_summon) or e.elite_summons>=SUMMON_CAP: continue
 		if owners_with_active.has(e.combat_id) or summons.has(e.combat_id): continue
 		var at:=_summon_point(r,e)

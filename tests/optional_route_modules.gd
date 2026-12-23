@@ -112,7 +112,7 @@ func verify() -> void:
 					ck(p.x>rooms[i].origin and p.x<rooms[i].origin+W.MODULE_WIDTH and is_equal_approx(p.y,world.floor_y_at(stage,p.x)),"decoration seated on grounds in the correct module")
 			count[stage]+=hits
 			ck(hits==(1 if slot>=0 else 0),"at most one replacement per biome")
-			ck(world.enemies(stage).size()==(12 if stage==0 else 13),"retain ordinary enemies, optional miniboss and main boss")
+			ck(world.enemies(stage).size()==(16 if stage==0 else 13),"retain ordinary enemies, optional miniboss and main boss")
 	ck(cases.size()==8 and count[0]>24 and count[1]>24 and count[0]<65 and count[1]<65,"both room slots and both orientations have useful variety")
 	for test: Array in cases.values(): traverse(test[0],test[1],test[2])
 	for name: String in Ink.ART:

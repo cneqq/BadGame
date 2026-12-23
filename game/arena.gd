@@ -376,7 +376,8 @@ func _physics_process(dt: float) -> void:
 
 func update_camera_lift(foot_y: float, dt: float) -> void:
 	var target := clampf((LIFT_DEAD_Y-foot_y)*0.36,0.0,MAX_CAMERA_LIFT)
-	var speed := 4.5 if target>camera_lift else 3.2
+	if foot_y>480: target=-minf(149.0,(foot_y-480)*1.75)
+	var speed := 9.0 if target<0 or camera_lift<0 else (4.5 if target>camera_lift else 3.2)
 	camera_lift=lerpf(camera_lift,target,1.0-exp(-speed*dt))
 	if absf(camera_lift-target)<0.035: camera_lift=target
 
@@ -421,7 +422,8 @@ func begin(which: int = 0) -> void:
 	use_note_time = 0.0
 	reset_motion()
 	model.prepare_run(which)
-	open_shop()
+	if model.next_shop: model.begin_prepared_stage()
+	else: open_shop()
 
 func replay() -> void:
 	if model.state=="won" and hero_unlocked_notice:
@@ -1459,6 +1461,7 @@ func draw_world() -> void:
 		IceInk.terrain(self,cam,model.width(),tex.get("ice_floor"))
 	elif night:
 		NightInk.terrain(self,cam,tex["night_grass"],tex["underlay_night"])
+	model.world.crossing(model.stage).paint(self,cam,expansion_motion)
 	for r in model.rocks():
 		var rr: Rect2 = r
 		rr.position.x -= cam

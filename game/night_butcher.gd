@@ -7,7 +7,7 @@ const SPEC := {"name":"Ночной мясник","sprite":"boss_night_butcher",
 	"hp":4000.0,"mana":0.0,"damage_min":28.0,"damage_max":35.0,"xp":115,"x":0.0,
 	"speed":88.0,"range":HOOK_CAST_RANGE,"h":116.0,"hover":0.0,"style":"night_butcher","windup":0.78,"recovery":1.20}
 const RADII := {"slam":101.0,"mist":117.0}
-const CAST_TIME := {"chain":0.86,"slam":0.78,"mist":1.00}
+const CAST_TIME := {"chain":0.69,"slam":0.78,"mist":1.00}
 const LABEL := {"chain":"Цепной захват","slam":"Раскол земли","mist":"Мёртвый туман"}
 const COLORS := {"chain":Color("#ffc78f"),"slam":Color("#ff9d71"),"mist":Color("#bbdf7b")}
 const MIST_LIFE := 1.55
@@ -20,7 +20,7 @@ const RAPID_PERIOD := RAPID_LIFE/float(RAPID_STRIKES)
 const RAPID_RANGE := 102.0
 const RAPID_HEIGHT := 58.0
 const STANDOFF := 60.0
-const HOOK_SPEED := 485.0
+const HOOK_SPEED := 595.0
 const RETURN_SPEED := 1100.0
 # Chain socket measured from the exact release/recovery sprites; frame cells
 # are 192×176 and the feet pivot in the painted atlas is (96,158).
@@ -34,6 +34,7 @@ static func hook_hand(r,e:Dictionary,frame:int)->Vector2:
 static func release(r,e:Dictionary)->void:
 	var mode:String=e.boss_mode
 	e.boss_cast=mode
+	if mode=="chain": e.pursue_until=r.elapsed+3.8
 	e.boss_cast_count+=1
 	e.boss_cast_timer=0.46
 	e.cooldown=1.5 if mode=="slam" else (2.12 if mode=="mist" else 1.72)
@@ -108,10 +109,11 @@ static func tick(r,e:Dictionary,dt:float)->void:
 	if absf(dx)>1.0: e.facing=1 if dx>0 else -1
 	var line:bool=r.clear_line(r.foe_center(e),r.p-Vector2(0,30))
 	var mode:=""
+	var pursuing:bool=r.elapsed<float(e.get("pursue_until",0.0))
 	if e.cooldown<=0.0 and absf(r.p.y-e.y)<142.0 and line:
 		if absf(dx)<=115.0:
 			mode=["slam","mist","chain"][int(e.boss_cast_count)%3]
-		elif absf(dx)<=e.range and (int(e.boss_cast_count)%3==0 or absf(dx)>285.0):
+		elif not pursuing and absf(dx)<=e.range and (int(e.boss_cast_count)%3==0 or absf(dx)>285.0):
 			mode="chain"
 	if not mode.is_empty():
 		e.boss_mode=mode
@@ -119,10 +121,11 @@ static func tick(r,e:Dictionary,dt:float)->void:
 		e.wind=e.windup
 		e.aim=e.facing
 		e.aim_point=r.p-Vector2(0,30)
+		if mode=="chain": e.aim_point.x+=clampf(r.v.x*.22,-64,64)
 		return
 	if e.rooted>0.0 or e.boss_cast_timer>0.0: return
 	if absf(r.p.y-e.y)>34.0 and (r.grounded or r.climbing) and r.foe_change_tier(e,r.p.x,r.p.y,dt): return
-	if absf(dx)>69.0: r.foe_walk(e,r.p.x,dt)
+	if absf(dx)>69.0: r.foe_walk(e,r.p.x,dt,2.35 if pursuing else 1.0)
 
 # Only this boss owns this state. Outbound travel is one fixed straight line;
 # a returning hook is visual only, never damages or catches a second time.

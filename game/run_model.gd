@@ -49,8 +49,8 @@ const MAX_SKILL_RANK := 6
 # Skills grow together through rank VI. The original hero XP curve continues beyond that.
 const XP_STEP := [30,50,64,100,140,200,200,210,220,230]
 const STAGE_XP_MULTIPLIERS := [1,1,2,2]
-const FOE_HP_SCALE := [1.23,1.50,1.57,1.62]
-const FOE_DAMAGE_SCALE := [1.35,1.72,1.81,1.84]
+const FOE_HP_SCALE := [1.23,1.80,1.96,2.10]
+const FOE_DAMAGE_SCALE := [1.35,2.15,2.35,2.48]
 const FOE_SPEED_SCALE := [1.14,1.24,1.26,1.27]
 const FOE_RECOVERY_SCALE := [0.87,0.82,0.80,0.80]
 const REGULAR_FOE_HP_BUMP := 1.05
@@ -390,7 +390,7 @@ func start(which: int = 0, explicit_seed: int = -1) -> void:
 	setup_run(which,explicit_seed)
 	enter_stage()
 
-# The actual menu path starts at the preparation shop, before spawning enemies.
+# Prepare a fresh run, preserving its starting wallet.
 func prepare_run(which: int, explicit_seed: int = -1) -> void:
 	setup_run(which,explicit_seed)
 	foes.clear()
@@ -467,6 +467,8 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	var path=world.crossing(stage)
+	path.configure(stage,path.left-110.0)
 	creep_contact.reset()
 	cancel_dash()
 	butcher.reset()
@@ -581,6 +583,7 @@ func enter_stage() -> void:
 	elites.assign(self)
 
 func world_action() -> String:
+	if world.crossing(stage).lever(self): return "bridge"
 	if mana_well.status(self)==ManaWell.READY: return ManaWell.READY
 	var action:String=loot.interaction(self)
 	if not action.is_empty(): return action
@@ -592,6 +595,10 @@ func mine_lift_boarding_hint() -> bool:
 	return _mine_lift.status(self)==MineLift.BOARD_HINT
 
 func interact_world() -> bool:
+	if world.crossing(stage).lever(self):
+		world.crossing(stage).opened=0
+		audio_cue.emit("tap")
+		return true
 	return mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
@@ -852,6 +859,7 @@ func ability(i: int) -> void:
 func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) -> void:
 	if state != "combat": return
 	elapsed += dt
+	world.crossing(stage).step(self,dt)
 	for e in foes:
 		e.marked = maxf(0.0,e.marked-dt)
 		if e.marked <= 0.0: e.mark_bonus = 0.0
@@ -1086,10 +1094,11 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			elif old_x-PLAYER_HALF >= r.end.x-0.05 and p.x-PLAYER_HALF < r.end.x:
 				p.x = r.end.x+PLAYER_HALF
 	p.x = creep_contact.hero_x(self,old_x,p.x,dt)
+	world.crossing(stage).constrain(self,old_x)
 	var local_floor := floor_y_at(p.x)
 	# Continuous terrain does not turn a short walk downhill into a fall,
 	# and a leap (or walking off a raised deck) still follows gravity.
-	if grounded and not _mine_lift.occupied and v.y>=0.0 and absf(p.y-floor_y_at(old_x))<.08:
+	if local_floor-floor_y_at(old_x)<24 and grounded and not _mine_lift.occupied and v.y>=0.0 and absf(p.y-floor_y_at(old_x))<.08:
 		p.y=local_floor
 	var old_y := p.y
 	var fall_speed := v.y
@@ -1181,6 +1190,9 @@ func foe_support(e: Dictionary):
 func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 	var old: float = e.x
 	var next := clampf(old+dx,maxf(17.0,e.home-FOE_LEASH),minf(width()-17.0,e.home+FOE_LEASH))
+	var path=world.crossing(stage)
+	if path.bridge() and path.opened<0 and path.inside(next): return true
+	if path.pit() and (old<path.left)!=(next<path.left): return true
 	var feet: float = e.y-foe_hover(e)
 	var left_right_gap := 17.0
 	for r in rocks():
@@ -1461,9 +1473,14 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			e.wind = e.windup
 			e.aim = e.facing
 			e.aim_point = target
-		elif e.style=="archer_boss" and not rooted and absf(gap)<88.0 and e.cooldown>0.22:
+			if e.style=="archer_boss" and e.boss_mode=="aim":
+				e.aim_point.x+=clampf(v.x*.21,-55,55)
+		elif e.style=="archer_boss" and not rooted and absf(gap)<140.0 and e.cooldown>0.22:
 			# Recover a short bit of firing space, but slower than the hunter.
-			foe_walk(e,e.x-e.facing*32.0,dt,0.63,false)
+			foe_walk(e,e.x-e.facing*32.0,dt,0.85,false)
+		return
+	if e.style=="seeker_boss" and not rooted and e.alert and absf(dist)>155 and line:
+		foe_walk(e,dest,dt,1.52 if Mine.enraged(e) else 1.28)
 		return
 	if not rooted and absf(dist) > (16.0 if e.alert else 3.0):
 		foe_walk(e,dest,dt)

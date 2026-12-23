@@ -64,7 +64,7 @@ func validate(stage: int) -> void:
 	var gate: float = world.gate_x(stage)
 	check(width > (3400 if stage == 0 else 2650) and gate < width-75,"playable extent")
 	check(support(stage,130,World.FLOOR) == 0 and support(stage,gate,World.FLOOR) == 0,"entry or gate obstructed")
-	check(foes.size()==12+stage,"eleven regular encounters, an optional miniboss, and the shaft boss")
+	check(foes.size()==(16 if stage==0 else 13),"includes the four ravine guards or mine boss")
 	var names := []
 	for room in world.chunks(stage):
 		check(not names.has(room.id),"duplicate encounter in one run")
@@ -107,6 +107,7 @@ func validate(stage: int) -> void:
 		var at := support(stage,f[1],f[2])
 		var expected:Array=World.SPECIES[stage]+World.EARLY_EXTRA_SPECIES[stage]+[World.EARLY_MINIBOSSES[stage]]
 		if stage==1: expected.append(World.CAVE_BOSS_SPECIES)
+		else: expected.append_array([2,0,1,2])
 		var species:int = expected[i]
 		check(f[0] == species and reached.has(at),"unreachable or unbalanced encounter")
 		check(f[1] > 315 and f[1] < gate-60,"neutral inside protected pad")

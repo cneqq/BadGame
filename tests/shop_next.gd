@@ -111,11 +111,10 @@ func _exercise() -> void:
 	tap(a,a.home_art.action_rect(0).get_center())
 	tap(a,a.HERO_PICK[0].get_center())
 	var r=a.model
-	ck(a.overlay=="shop" and r.state=="preparing" and r.shop.gold==20,"actual prep begins with 20, unchanged")
+	ck(a.overlay=="" and r.state=="combat" and r.shop.gold==20,"start directly with 20")
 	var n:=Next.new()
 	n.add_gold(r.shop.gold)
 	ck(not n.can_buy("edge") and n.can_buy("mana_potion") and not n.can_buy("health_potion"),"only mana potion affordable before first level")
-	tap(a,a.SHOP_START.get_center())
 	ck(r.state=="combat" and r.stage==0 and r.gate_open(),"actual first portal is optional")
 	for i in range(2):
 		var e: Dictionary=r.foes[0]
