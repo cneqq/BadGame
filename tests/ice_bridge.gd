@@ -107,9 +107,8 @@ func enter_ice_through_ui(a,hero:int,seed:int)->void:
 	tap(a,a.home_art.action_rect(0).get_center())
 	tap(a,a.HERO_PICK[hero].get_center())
 	var m=a.model
-	ck(m.state=="preparing" and m.hero==hero,"Play and avatar lead to the normal starting shop")
-	m.world.generate(seed)
-	tap(a,a.SHOP_START.get_center())
+	ck(m.state=="combat" and m.stage==0 and m.hero==hero and a.overlay=="","Play and avatar go straight to the plains")
+	m.prepare_run(hero,seed);m.begin_prepared_stage()
 	for stage in 2:
 		# Use production progression conditions; fast-forward the previous
 		# combat and warp near the portal so movement below stays a real test.

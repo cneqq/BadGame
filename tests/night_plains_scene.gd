@@ -98,8 +98,8 @@ func exercise() -> void:
 	v.draw.connect(func(): draws += 1)
 	tap(v,v.home_art.action_rect(0))
 	tap(v,v.HERO_PICK[0])
-	tap(v,v.SHOP_START)
 	var r = v.model
+	ck(r.stage==0 and r.state=="combat" and v.overlay=="","intro omits the starting shop")
 	for st in range(3):
 		ck(r.stage == st and r.state == "combat","normal game started stage "+str(st))
 		if st > 0:
@@ -115,6 +115,8 @@ func exercise() -> void:
 		ck(Draft.on_arena(v),"portal opens the real passive screen")
 		tap(v,v.SHOP_START)
 	ck(r.stage == 3 and r.state == "combat" and v.overlay == "","night entered via third shop")
+	var crossing=r.world.crossing(3)
+	var opened_via_touch:=false
 	var foes: Array[Dictionary] = r.foes.duplicate()
 	var boss: Dictionary = {}
 	for e in foes:
@@ -131,10 +133,13 @@ func exercise() -> void:
 		var max_ground := -INF
 		var left_entry := false
 		var past_rooms := false
-		finger(v,v.layout.rect_for(key),true,0)
+		finger(v,v.hud_control_rect(key),true,0)
 		for frame in range(2500):
 			var old_x: float = r.p.x
 			v._physics_process(DT)
+			if not opened_via_touch and r.world_action()=="bridge":
+				tap(v,v.hud_action_rect("loot"))
+				opened_via_touch=crossing.opened>=0.0
 			var ground: float = r.floor_y_at(r.p.x)
 			min_ground = minf(min_ground,ground)
 			max_ground = maxf(max_ground,ground)
@@ -143,11 +148,12 @@ func exercise() -> void:
 			if frame % 45 == 0: await inspect_frame(v)
 			if (r.p.x-goal)*dir >= -3.0: break
 			if absf(r.p.x-old_x) < .02 and r.grounded:
-				tap(v,v.layout.rect_for("jump"))
+				tap(v,v.hud_control_rect("jump"))
 				night_taps += 1
-		finger(v,v.layout.rect_for(key),false,0)
+		finger(v,v.hud_control_rect(key),false,0)
 		ck(absf(start-r.p.x)>1600.0 and (r.p.x-goal)*dir >= -3.0,"night traversable in direction "+str(dir))
 		ck(left_entry and past_rooms and max_ground-min_ground>=15.0,"playable ravine, not painted-on ground")
+	ck(opened_via_touch,"real touch opens the required fourth crossing on the outward journey")
 	for key in ASSETS: ck(loaded.has(key),"playable scene must load "+key+".webp")
 	if not boss.is_empty():
 		r.foes.assign(foes)

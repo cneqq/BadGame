@@ -82,7 +82,13 @@ func duel(hero:int)->void:
 	while e.wind>0.22: r.advance(STEP,0,false)
 	r.jump();advance_run(r,22)
 	check(r.hp==r.max_hp and e.boss_cast=="slam" and e.cooldown>1.0,"Jump clears the ground slam and there is a recovery window")
-	r=night(hero);e=r.foes[-1];put(r,e,60.0);e.boss_cast_count=1;r.advance(STEP,0,false)
+	r=night(hero);e=r.foes[-1]
+	# The live route opens this bridge before reaching the boss. Never
+	# mistake the closed-bridge fall penalty for damage from a dodged mist.
+	var bridge=r.world.crossing(3)
+	r.p=Vector2(bridge.left-56.0,Run.FLOOR)
+	check(r.interact_world() and bridge.opened==0.0,"Normal route opens the retreat bridge before the mist test")
+	put(r,e,60.0);e.boss_cast_count=1;r.advance(STEP,0,false)
 	check(e.boss_mode=="mist" and e.wind>=.9,"Cloud has a distinct warning")
 	for i in range(175): r.advance(STEP,-1,false)
 	check(r.hp==r.max_hp and e.boss_cast_count==2,"Walking out of the cloud during the warning avoids it")

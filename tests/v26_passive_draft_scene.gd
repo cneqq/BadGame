@@ -77,8 +77,7 @@ func exercise() -> void:
 	a.hero_unlocks.load_saved()
 	var r=a.model
 	a.begin(0)
-	ck(a.overlay=="shop" and not r.has_passive_draft(),"Initial preparation is still the ordinary shop")
-	tap(a.SHOP_START.get_center())
+	ck(a.overlay=="" and not r.has_passive_draft(),"Initial selection opens combat rather than a shop or passive draft")
 	ck(r.state=="combat" and r.stage==0 and active(r).is_empty(),"First stage starts with no free passive")
 	r.p=Vector2(130,Run.FLOOR)
 	key(KEY_F)

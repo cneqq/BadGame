@@ -39,9 +39,7 @@ func enter(view,hero:int) -> void:
 	click(view,view.home_art.action_rect(0))
 	click(view,view.HERO_PICK[hero])
 	var run=view.model
-	ck(run.state=="preparing","normal store opens before the level")
-	click(view,view.SHOP_START)
-	ck(run.state=="combat" and run.stage==0 and run.hero==hero and run.p==Vector2(130,421),"menu/hero/shop opens actual plains")
+	ck(view.overlay=="" and run.state=="combat" and run.stage==0 and run.hero==hero and run.p==Vector2(130,421),"menu and hero go straight to the plains, without a starting shop")
 	run.immunity=300.0
 
 func travel(view,x:float,direction:int,mode:String) -> void:

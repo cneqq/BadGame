@@ -5,6 +5,7 @@ const Loot:=preload("res://game/loot_props.gd")
 const Ink:=preload("res://game/loot_ink.gd")
 const Motion:=preload("res://game/expansion_motion.gd")
 const Gallery:=preload("res://game/motion_gallery.gd")
+const Draft:=preload("res://tests/fixtures/passive_draft_fixture.gd")
 const ShopTree:=preload("res://game/shop_tree_ink.gd")
 const DT:=1.0/60.0
 var checks:=0
@@ -59,6 +60,10 @@ func exercise() -> void:
 	area.expansion_motion=ink
 	tap(area,area.home_art.action_rect(0));tap(area,area.HERO_PICK[0])
 	if area.model.next_shop:
+		check(area.model.state=="combat" and area.overlay=="","fresh next-shop run starts on plains")
+		area.model.p=Vector2(area.model.gate_x(),area.model.floor_y_at(area.model.gate_x()))
+		tap(area,area.GATE)
+		check(Draft.on_arena(area),"first real portal and passive open shop")
 		var starting:int=area.model.shop.gold
 		tap(area,area.item_rect(0))
 		check(area.model.shop.gold==starting and area.purchase_age>=1.0,"declined purchase paints no success")

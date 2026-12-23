@@ -422,7 +422,9 @@ func begin(which: int = 0) -> void:
 	use_note_time = 0.0
 	reset_motion()
 	model.prepare_run(which)
-	if model.next_shop: model.begin_prepared_stage()
+	if model.next_shop:
+		model.begin_prepared_stage()
+		update_home_visibility()
 	else: open_shop()
 
 func replay() -> void:

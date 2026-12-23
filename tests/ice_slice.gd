@@ -54,7 +54,10 @@ func verify_reference()->void:
 		w.generate(seed)
 		var fresh:Dictionary=w._stages[2]
 		var old:=saved_ice_layout(w,seed)
-		ck(fresh.width-old.width==offset and fresh.gate_x-old.gate_x==offset,"gate, arena length and boss approach shift together")
+		var old_rooms_end:float=old.gate_x-760.0
+		var final_shift:=offset+World.Crossing.LENGTH
+		ck(fresh.width-old.width==final_shift and fresh.gate_x-old.gate_x==final_shift,"gate, arena length and boss approach account for the added ice crossing")
+		ck(absf(fresh.crossing.left-(old_rooms_end+offset+110))<.01 and fresh.crossing.broken<0.0,"hidden crossing extends instead of replacing existing rooms")
 		ck(fresh.enemies.size()==old.enemies.size() and fresh.chunks.size()==old.chunks.size(),"not adding spawns or RNG calls")
 		ck(fresh.rocks[0]==old.rocks[0] and fresh.props.slice(0,3)==old.props.slice(0,3),"protected entry arch, rock, crystal and lantern are unchanged")
 		for data in ["rocks","scaffolds","ladders"]:
@@ -69,18 +72,19 @@ func verify_reference()->void:
 			ck(chunk==old.chunks[i],"same selected rooms and mirrors")
 		for i:int in old.enemies.size():
 			var enemy:Array=fresh.enemies[i].duplicate()
-			enemy[1]-=offset
+			enemy[1]-=final_shift if old.enemies[i][1]>=old_rooms_end else offset
 			for k in [3,4]:
 				if enemy[k]>0.0: enemy[k]-=offset
 			ck(enemy==old.enemies[i],"stable species, patrol bounds and Drow boss")
 		for i:int in range(3,old.props.size()):
 			var prop:Dictionary=fresh.props[i].duplicate()
-			var x_error:=absf(float(prop.x)-offset-float(old.props[i].x))
+			var fixture_shift:=final_shift if old.props[i].x>=old_rooms_end else offset
+			var x_error:=absf(float(prop.x)-fixture_shift-float(old.props[i].x))
 			prop.x=old.props[i].x
 			ck(x_error<=.001 and prop==old.props[i],"legacy prop art untouched")
 		for i:int in range(2,old.lights.size()):
 			var light:Dictionary=fresh.lights[i].duplicate()
-			light.x-=offset
+			light.x-=final_shift if old.lights[i].x>=old_rooms_end else offset
 			ck(light==old.lights[i],"legacy lights follow their unchanged props")
 		ck(fresh.ladders[old.ladders.size()]==Route.LOOKOUT_LADDER and fresh.scaffolds[old.scaffolds.size()]==Route.LOOKOUT,"fixed lookout deck and rail append, never replace later rooms")
 
@@ -166,12 +170,8 @@ func reach_ice_as_player(a,hero:int,boots:bool)->void:
 	tap(a,a.home_art.action_rect(0).get_center())
 	ck(a.overlay=="heroes","touch Play opens actual hero picker")
 	tap(a,a.HERO_PICK[hero].get_center())
-	ck(a.model.state=="preparing","touch Hero opens actual pre-level shop")
-	a.model.world.generate(731)
-	if boots:
-		purchase_boots(a)
-		ck(a.model.shop.bonus("speed")>0,"purchase fixture uses real speed boots")
-	tap(a,a.SHOP_START.get_center())
+	ck(a.model.state=="combat" and a.model.stage==0 and a.overlay=="","touch Hero starts gameplay without a shop")
+	a.model.prepare_run(hero,731);a.model.begin_prepared_stage()
 	# Save the combat time in earlier two zones; trigger both real gate
 	# touch events and shop transitions. No direct begin_stage for the ice.
 	for stage in 2:
@@ -185,6 +185,9 @@ func reach_ice_as_player(a,hero:int,boots:bool)->void:
 		tap(a,a.hud_action_rect("gate").get_center())
 		ck(PassiveFixture.on_arena(a),"Choose real passive before preparation")
 		ck(m.state=="preparing" and m.pending_stage==stage+1,"gate starts ordinary next-stage preparation")
+		if boots and stage==0:
+			purchase_boots(a)
+			ck(m.shop.bonus("speed")>0,"real boots purchase is available at the first inter-level shop")
 		tap(a,a.SHOP_START.get_center())
 		ck(m.state=="combat" and m.stage==stage+1,"keep playable campaign transition")
 	ck(a.model.foes.size()==9 and a.model.foes[-1].style=="archer_boss","normal Ice Cave still spawns Drow and eight roamers")

@@ -87,14 +87,26 @@ func exercise() -> void:
 		r.p=Vector2(boss.x-92.0,Run.FLOOR)
 		var hp0: float = boss.hp
 		var seen_arrow := false
-		for i in range(2200):
-			r.face=1 if boss.x>=r.p.x else -1
+		var jumps:=0
+		for i in range(3300):
+			var distance:float=float(boss.x)-r.p.x
+			r.face=1 if distance>=0.0 else -1
+			# The strengthened boss punishes standing still and soaking every
+			# volley. Enter melee range, and jump during the visible wind-up
+			# after the arrow direction has locked to the previous footing.
+			if r.grounded and boss.wind>0.0 and boss.wind<.24:
+				r.jump()
+				jumps+=1
+			if absf(distance)>94.0: view.held[99]="right" if distance>0.0 else "left"
+			else: view.held.erase(99)
 			r.ability(0)
 			r.ability(1)
 			r.attack()
 			view._physics_process(1.0/60)
 			seen_arrow=seen_arrow or not r.bolts.is_empty()
 			if r.state!="combat" or r.boss_defeated: break
+		view.held.erase(99)
+		check(jumps>0,"Fight uses normal jump to avoid locked arrow shots")
 		check(seen_arrow,"Drow boss telegraphs and fires real hostile projectiles")
 		check(r.state=="combat" and r.boss_defeated and r.gate_open() and boss.hp<hp0,"Actual damaging combat defeats boss and completes level")
 	check(unlocks.archer_unlocked,"Victory unlocks Archer in current session")

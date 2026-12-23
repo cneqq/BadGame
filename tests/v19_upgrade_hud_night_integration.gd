@@ -76,7 +76,7 @@ func _exercise() -> void:
 	tap(a,Rect2(Vector2(888,65)+a.hud_right_offset(),Vector2(54,44)))
 	ck(r.skill_ranks==[6,6] and a.overlay=="","Both abilities earn VI from XP; former HUD location does not pause the game")
 	var boss: Dictionary = r.foes[-1]
-	ck(boss.style=="night_butcher" and boss.max_hp==6480.0,"Strong boss loads in the normal stage")
+	ck(boss.style=="night_butcher" and boss.max_hp==8400.0,"High-tier night boss loads in the normal stage")
 	r.foes.assign([boss])
 	r.p=Vector2(float(boss.x)-264.0,boss.y)
 	r.grounded=true

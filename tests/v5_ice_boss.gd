@@ -34,7 +34,7 @@ func _initialize():
 	var cash1:int=r.shop.gold
 	check(not r.upgrade_item("heart") and r.shop.gold==cash1,"Repeat II purchase doesn't debit twice")
 	check(r.upgrade_item("edge") and r.shop.bonus("damage")==21 and r.begin_prepared_stage() and r.stage==2,"Upgrade damage and enter actual third stage")
-	check(r.foes.size()==9 and r.foes[-1].is_boss and r.foes[-1].style=="archer_boss" and r.foes[-1].sprite=="archer" and r.foes[-1].hp==1649,"Ice world contains eight neutrals and one full boss at the end")
+	check(r.foes.size()==9 and r.foes[-1].is_boss and r.foes[-1].style=="archer_boss" and r.foes[-1].sprite=="archer" and r.foes[-1].hp==2058,"Ice world contains eight neutrals and one full boss at the end")
 	var boss:Dictionary=r.foes[-1]
 	check(boss.x>r.width()-1100.0 and not r.near_gate() and not r.boss_defeated,"Boss far at the end; no shortcut or unlock")
 	r.foes.clear()

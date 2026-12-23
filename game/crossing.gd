@@ -22,6 +22,14 @@ func configure(index:int,origin:float)->void:
 func bridge()->bool: return stage==1 or stage==3
 func inside(x:float)->bool: return x>=left and x<left+SPAN
 func pit()->bool: return stage==0 or (stage==2 and broken>=0)
+
+# Narrow ledges seat into the western wall without flattening the fall or
+# replacing the straight, walkable stairs on the eastern side of the basin.
+# After landing, three ordinary jumps can take any hero back to the west.
+func escape_steps()->Array[Rect2]:
+	if not pit(): return []
+	return [Rect2(left,FLOOR+48.0,28.0,12.0),Rect2(left,FLOOR+96.0,39.0,12.0)]
+
 func height(x:float)->float:
 	if not inside(x): return FLOOR
 	if bridge(): return FLOOR+550 if opened<0 else FLOOR
@@ -113,6 +121,11 @@ func paint(c,cam:float,ink)->void:
 		c.draw_line(corner,corner+Vector2(w,0),Color("#aeb77e" if stage==0 else "#a5ebff"),5)
 		for j in range(0,w,22):
 			c.draw_line(corner+Vector2(j+3,7),corner+Vector2(j+16,10),Color("#465d69"),3)
+	for step:Rect2 in escape_steps():
+		step.position.x-=cam
+		c.draw_rect(step,Color("#31434f" if stage==0 else "#30516b"))
+		c.draw_line(step.position,step.position+Vector2(step.size.x,0),Color("#aeb77e" if stage==0 else "#a5ebff"),3)
+		c.draw_line(step.position+Vector2(7,5),step.end-Vector2(4,3),Color("#546777"),2)
 	if broken>=0 and broken<.65:
 		for i in 6:
 			ink.sprite(c,"ice",6,Vector2(x0+34+i*70,FLOOR+380*broken*broken),58,1-broken/.65)

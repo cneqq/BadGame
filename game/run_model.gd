@@ -208,6 +208,9 @@ func rocks() -> Array: return world.rocks(stage)
 func scaffolds() -> Array:
 	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
 
+func _escape_steps() -> Array[Rect2]:
+	return world.crossing(stage).escape_steps()
+
 func optional_blood_altar() -> Dictionary:
 	return _blood_altar.snapshot(self)
 
@@ -265,7 +268,7 @@ func can_drop() -> bool:
 	if climbing and near_ladder(): return true
 	if not grounded: return false
 	if _mine_lift.player_support() and _feet_touch_top(_mine_lift.deck()): return true
-	for deck in scaffolds():
+	for deck in scaffolds()+_escape_steps():
 		if _feet_touch_top(deck): return true
 	return false
 
@@ -859,7 +862,10 @@ func ability(i: int) -> void:
 func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) -> void:
 	if state != "combat": return
 	elapsed += dt
-	world.crossing(stage).step(self,dt)
+	var path=world.crossing(stage)
+	var intact_ice:bool=stage==2 and not path.pit()
+	path.step(self,dt)
+	if intact_ice and path.pit(): _refresh_combat_geometry()
 	for e in foes:
 		e.marked = maxf(0.0,e.marked-dt)
 		if e.marked <= 0.0: e.mark_bonus = 0.0
@@ -1023,7 +1029,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		butcher.reset()
 
 func _refresh_combat_geometry() -> void:
-	combat_solids = rocks() + scaffolds()
+	combat_solids = rocks() + scaffolds() + _escape_steps()
 	route_edges = build_foe_routes()
 
 func _update_ice_bridge() -> void:
@@ -1108,7 +1114,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	grounded = false
 	var landing := local_floor
 	if v.y >= 0:
-		var solids := rocks() + scaffolds()
+		var solids := rocks() + scaffolds() + _escape_steps()
 		if _mine_lift.player_support(): solids.append(_mine_lift.deck())
 		for r in solids:
 			if p.x+PLAYER_HALF > r.position.x+0.02 and p.x-PLAYER_HALF < r.end.x-0.02 and old_y <= r.position.y+0.05 and p.y >= r.position.y:

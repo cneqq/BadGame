@@ -120,9 +120,7 @@ func probe() -> void:
 	key(a,KEY_ESCAPE);key(a,KEY_TAB,true);key(a,KEY_SPACE)
 	ck(a.overlay=="heroes" and not h.visible,"Shift-Tab and Space activate Play")
 	touch(a,0,a.HERO_PICK[0].get_center(),true);touch(a,0,a.HERO_PICK[0].get_center(),false)
-	ck(a.model.state=="preparing" and not h.visible,"Hero selection goes to real shop")
-	touch(a,0,a.GUIDEBACK.get_center(),true);touch(a,0,a.GUIDEBACK.get_center(),false)
-	ck(a.model.state=="combat" and not h.visible,"Original run starts; no menu art or ambient loop")
+	ck(a.model.state=="combat" and a.overlay=="" and not h.visible,"Hero selection starts plains directly; no menu art or ambient loop")
 	ck(paints>0,"CanvasItem draw callback ran")
 	a.menu()
 	await process_frame; await process_frame

@@ -79,7 +79,7 @@ func exercise() -> void:
 		view.queue_redraw()
 		await process_frame
 		view.begin(h)
-		check(r.state=="preparing" and r.skill_ranks==[1,1] and r.level==1 and r.xp==0,"New run resets both ranks and earned XP")
+		check(r.state=="combat" and r.skill_ranks==[1,1] and r.level==1 and r.xp==0,"New run resets both ranks and earned XP")
 	view.queue_free()
 	await process_frame
 	print("Automatic combat ranks: %d checks, %d failures." %[checks,errs.size()])

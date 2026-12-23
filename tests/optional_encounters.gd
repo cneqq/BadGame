@@ -19,7 +19,11 @@ func layouts()->void:
 		w.generate(seed_value)
 		for st in range(4):
 			var foes:Array=w.enemies(st)
-			ck(foes.size()==[12,13,9,7][st],"Exactly two ordinary extras and one optional miniboss in the early regions")
+			ck(foes.size()==[16,13,9,7][st],"Existing early optional encounters and the four new plains ambushers")
+			if st==0:
+				var pit=w.crossing(st)
+				for foe:Array in foes.slice(12):
+					ck(pit.inside(foe[1]) and foe[2]==pit.height(foe[1]) and foe[5],"New optional ambushers are grounded inside the plains pit")
 			if st>1: continue
 			for i in range(9): ck(foes[i][0]==Run.World.SPECIES[st][i],"Baseline nine species/order unchanged")
 			for i in range(9,12):

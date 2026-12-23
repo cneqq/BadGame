@@ -224,9 +224,7 @@ func exercise()->void:
 	a.layout_view(vp,vp.grow_individual(-108,-11,-13,-10))
 	tap(a,a.home_art.action_rect(0).get_center())
 	tap(a,a.HERO_PICK[0].get_center())
-	ck(a.model.state=="preparing","touch opens real pre-match shop")
-	tap(a,a.SHOP_START.get_center())
-	ck(a.model.state=="combat" and record(a.model).size()==1,"real first stage renders with seeded elite rules")
+	ck(a.model.state=="combat" and a.overlay=="" and record(a.model).size()==1,"real first stage starts directly with seeded elite rules")
 	var victim:=setup(a.model,"blast")
 	victim.hp=35.0
 	a.cam=0.0

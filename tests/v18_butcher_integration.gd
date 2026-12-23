@@ -64,9 +64,7 @@ func probe() -> void:
 	tap(a,a.home_art.action_rect(0).get_center())
 	await capture("hero-picker")
 	tap(a,card)
-	check(a.model.hero==2 and a.model.state=="preparing","Unlocked card enters actual pre-level shop")
-	tap(a,a.GUIDEBACK.get_center())
-	check(a.model.hero==2 and a.model.state=="combat" and a.model.stage==0,"Shop starts a fresh Butcher run")
+	check(a.model.hero==2 and a.model.state=="combat" and a.model.stage==0 and a.overlay=="","Unlocked card starts a fresh Butcher run directly")
 	await capture("hero-game")
 	check(a.model.max_hp>=700.0 and a.model.max_hp<a.model.FOE_HP_SCALE[3]*1600.0,"Hero HP independent of the boss")
 	await process_frame

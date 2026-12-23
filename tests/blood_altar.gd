@@ -213,10 +213,13 @@ func probe()->void:
 	if mirrors.min()<0: quit(1);return
 	var a=Arena.instantiate();root.add_child(a)
 	a.set_physics_process(false);a.set_process(false)
+	a.soundscape.set_muted(true) # Audio playback is tested separately; avoid pending dummy mixer voices.
 	var absent=in_night(a,0,absent_seed)
 	ck(absent.optional_blood_altar().is_empty(),"different room has no event")
 	for mirror in 2:
 		for hero in 3: live(a,hero,mirror)
-	a.free()
+	a.queue_free()
+	await process_frame
+	await process_frame
 	print("Optional altar: %d checks, %d failures."%[checks,failures])
 	quit(1 if failures else 0)

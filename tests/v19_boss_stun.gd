@@ -39,7 +39,7 @@ func fight(hero:int,hz:int,reverse:bool,escape:bool)->void:
 	var r=setup(hero,-264.0 if reverse else 264.0)
 	var dt:=1.0/hz
 	var e:Dictionary=r.foes[0]
-	ck(e.hp==6480 and r.max_hp==[620,520,780][hero],"only final NPC HP was raised")
+	ck(e.hp==8400 and r.max_hp==[620,520,780][hero],"night boss receives current stage multiplier; hero health stays unchanged")
 	ck(step_to(r,"reel",dt),"a live boss hook caught the hero")
 	ck(arrive(r,dt),"successful arrival leaves a full second on the stun")
 	ck(not r.night_hook_latched and r.bolts.is_empty() and e.hook_phase=="" and N.rapid_age(r,e)==0.0,"hook returned, flurry starts at the same instant")

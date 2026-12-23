@@ -8,7 +8,7 @@ var climbs := 0
 
 func _initialize() -> void:
 	var model = Model.new()
-	for hero in [0,1]:
+	for hero in [0,1,2]:
 		for seed_value in range(SAMPLES):
 			model.start(hero, seed_value)
 			for stage in range(Model.World.NAMES.size()):
@@ -44,14 +44,18 @@ func _initialize() -> void:
 		for issue in failures.slice(0,10): push_error(issue)
 		quit(1)
 		return
-	print("Actual model movement at 60 ticks/s: 2 heroes × %s seeds × %s locations × 2 directions, %s ladder ascents/descents. No combat or device rendering simulated." % [SAMPLES,Model.World.NAMES.size(),climbs])
+	print("Actual model movement at 60 ticks/s: 3 heroes × %s seeds × %s locations × 2 directions, %s ladder ascents/descents. No combat or device rendering simulated." % [SAMPLES,Model.World.NAMES.size(),climbs])
 	quit(0)
 
 func cross(model, target: float, direction: int) -> bool:
 	for _i in range(2200):
 		if (model.p.x-target)*direction >= -3: return true
+		if model.world_action()=="bridge": model.interact_world()
 		var prev_x: float = model.p.x
 		model.move(STEP,direction,0)
-		if model.grounded and absf(model.p.x-prev_x) < 0.02:
+		# Include the hidden ice trigger but not AI or ambient cave damage in
+		# this geometry-only sweep; the real UI scenario covers those ticks.
+		if model.stage==2: model.world.crossing(2).step(model,STEP)
+		if model.grounded and absf(model.p.x-prev_x)<.02:
 			model.jump()
 	return false

@@ -17,6 +17,11 @@ func encounter(gap:float):
 	r.start(2,73)
 	r.stage=3
 	r.enter_stage()
+	# The boss is on the far side of the new bridge. Its normal approach
+	# uses the lever before either a challenge or a retreat reaches it.
+	var route=r.world.crossing(3)
+	r.p=Vector2(route.left-56.0,Run.FLOOR)
+	ck(r.interact_world() and route.opened==0.0,"Boss court fixture opens the normal bridge")
 	var boss:Dictionary=r.foes[-1]
 	r.foes.assign([boss])
 	r.p=Vector2(float(boss.x)-gap,boss.y)
@@ -32,7 +37,7 @@ func until(r,phase:String,frames:int=172)->bool:
 func locomotion()->void:
 	var r=encounter(460.0)
 	var boss:Dictionary=r.foes[0]
-	ck(boss.hp==6480.0 and boss.max_hp==6480.0 and r.max_hp==780.0,"Boss has +25% maximum HP, not the playable Butcher")
+	ck(boss.hp==8400.0 and boss.max_hp==8400.0 and r.max_hp==780.0,"Only the boss receives the stronger night-stage HP multiplier")
 	boss.cooldown=3.0
 	var origin:float=boss.x
 	for _i in range(60): r.advance(DT,0.0,false)
@@ -48,7 +53,7 @@ func horizontal_range()->void:
 		r.advance(DT,0.0,false)
 		ck(boss.boss_mode=="chain" and boss.wind>0.0 and boss.x==boss.home,"Extended-range cast starts from rest before pursuit")
 		ck(until(r,"out"),"Extended-range cast launches")
-		ck(is_equal_approx(r.bolts[0].vel.length(),485.0),"Longer hook does not speed up the projectile")
+		ck(is_equal_approx(r.bolts[0].vel.length(),595.0),"Changed cast still matches the new projectile speed")
 		ck(until(r,"reel"),"Hook really catches the hero beyond the former 365-pixel casting limit")
 		var seconds:float=r.bolts[0].reel_time
 		ck(seconds>=Night.REEL_TIME and is_equal_approx(r.night_stun_left,seconds+1.0),"Contact activates the stun immediately")

@@ -35,7 +35,7 @@ func catch_and_reel(hero:int,dt:float)->void:
 	var r=setup(hero)
 	var e:Dictionary=r.foes[-1]
 	var start:Vector2=r.p
-	check(e.hp==6480.0 and e.max_hp==6480.0,"night boss 4000 base × 1.62")
+	check(e.hp==8400.0 and e.max_hp==8400.0,"night boss 4000 base × 2.10")
 	check(step_to(r,"reel",dt),"stationary hero can be caught")
 	check(r.night_hook_latched and e.hook_phase=="reel" and e.hook_frame==3,"hand, hook and hero agree")
 	check(is_equal_approx(r.night_stun_left,1.30),"stun starts at the latch")
