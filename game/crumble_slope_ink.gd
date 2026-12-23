@@ -49,8 +49,14 @@ static func fragments(c:CanvasItem,state:Dictionary,cam:float)->void:
 		var size:=Vector2(13.0-i%2*4.0,9.0-i%3)
 		c.draw_texture_rect(ROCK,Rect2(p-Vector2(size.x*.5,0),size),false,Color(1,1,1,1.0-t))
 
-static func surface(c:CanvasItem,state:Dictionary,cam:float,width:float)->void:
-	if state.is_empty() or maxf(state.a.x,state.b.x)<cam-35 or minf(state.a.x,state.b.x)>cam+width+35: return
+# Gutter bounds are local to the same arena canvas as point(). They may
+# extend left and/or right of the logical 960px board on wide displays.
+static func on_screen(state:Dictionary,cam:float,bounds:Rect2)->bool:
+	if state.is_empty(): return false
+	return maxf(state.a.x,state.b.x)>=cam+bounds.position.x-35.0 and minf(state.a.x,state.b.x)<=cam+bounds.end.x+35.0
+
+static func surface(c:CanvasItem,state:Dictionary,cam:float,bounds:Rect2)->void:
+	if not on_screen(state,cam,bounds): return
 	if state.phase=="broken":
 		fragments(c,state,cam)
 		return

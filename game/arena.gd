@@ -1723,7 +1723,7 @@ func draw_world() -> void:
 	IceSlideInk.draw(self,model.world.ice_slide_layout(model.stage),cam)
 	mine_lift_ink.surface(self,lift,cam,BOARD.x)
 	swing_ink.surface(self,model.optional_swing(),cam,BOARD.x)
-	CrumbleSlopeInk.surface(self,model.optional_crumble(),cam,BOARD.x)
+	CrumbleSlopeInk.surface(self,model.optional_crumble(),cam,bounds)
 	ice_bridge_ink.surface(self,bridge,cam,BOARD.x)
 	arena_challenge_ink.surface(self,challenge)
 	LootInk.objects(self)
