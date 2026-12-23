@@ -10,6 +10,7 @@ const CreepInk = preload("res://game/creep_ink.gd")
 const EliteInk = preload("res://game/elite_ink.gd")
 const OptionalRoutesInk := preload("res://game/optional_routes_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
+const IceBridgeInk := preload("res://game/ice_bridge_ink.gd")
 const NightInk := preload("res://game/night_route_ink.gd")
 const NightPainter = preload("res://game/night_painter.gd")
 const WoodInk = preload("res://game/regional_wood.gd")
@@ -95,6 +96,7 @@ var model = Run.new(true)
 var GUIDEBACK:Rect2:
 	get: return SHOP_START if model.state=="preparing" else OVERLAY_BACK
 var ambient_lighting = AmbientLighting.new()
+var ice_bridge_ink := IceBridgeInk.new()
 var prop_contact = PropContact.new()
 var soundscape = null
 var tex: Dictionary = {}
@@ -1413,6 +1415,7 @@ func draw_props() -> void:
 func draw_world() -> void:
 	var wood := WoodInk.for_stage(model.stage)
 	var ice: bool = model.stage==2
+	var bridge:Dictionary=model.optional_ice_bridge() if ice and model.has_method("optional_ice_bridge") else {}
 	var night:bool=model.stage==3
 	var bg := "night_plain" if night else ("ice_bg" if ice else ("plain" if model.stage==0 else "cave"))
 	if night: NightInk.background(self,cam,model.width())
@@ -1471,6 +1474,7 @@ func draw_world() -> void:
 			for i in range(ceili(rr.size.y/15.0)): draw_line(rr.position+Vector2(6,i*15),rr.position+Vector2(rr.size.x-6,i*15),Color("#b89262"),3)
 	if pilot: pilot.decks(self,cam)
 	for r in model.scaffolds():
+		if not bridge.is_empty() and r==bridge.rect: continue
 		if model.stage==0 and r==Run.World.Forest.DECK: continue
 		if model.stage in [1,2,3] and layout_region.is_deck(r): continue
 		var rr: Rect2 = r
@@ -1485,6 +1489,7 @@ func draw_world() -> void:
 		elif tex.has(deck):
 			for i in range(sections): draw_texture_rect(tex[deck],Rect2(rr.position+Vector2(stepx*i,0),Vector2(stepx,24.0 if deck=="ice_scaffold" else (16.0 if deck=="scaffold_deck" else 62.0))),false)
 		else: panel(rr,Color("#805c3d"),Color("#cba776"))
+	ice_bridge_ink.surface(self,bridge,cam,BOARD.x)
 	LootInk.objects(self)
 	if model.mana_well.present:
 		var well:Vector2=model.mana_well.foot-Vector2(cam,0)
@@ -1496,6 +1501,7 @@ func draw_world() -> void:
 	draw_set_transform(Vector2.ZERO)
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
+	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
 	LootInk.warnings(self)
 	for m in model.marks:
 		var center := Vector2(m.x-cam,m.y-6)
