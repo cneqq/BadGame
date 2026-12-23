@@ -50,10 +50,10 @@ static func region(pose:Vector2i)->Rect2:
 static func destination(height:float)->Rect2:
 	return Rect2((CROP-PIVOT)*height/INK_HEIGHT,ORIGINAL_SIZE*height/INK_HEIGHT)
 
-static func paint(v,feet:Vector2,height:float,face:int,tint:Color,pose:Vector2i)->void:
+static func paint(v,feet:Vector2,height:float,face:int,tint:Color,pose:Vector2i,stance:=Vector2.ONE)->void:
 	var art:Texture2D=v.tex.get(KEY)
 	if art==null: return
-	v.actor_transform(feet,0.0,Vector2(face,1))
+	v.actor_transform(feet,0.0,Vector2(face,1)*stance)
 	v.draw_texture_rect_region(art,destination(height),region(pose),tint,false,true)
 	v.actor_transform(Vector2.ZERO)
 

@@ -179,7 +179,7 @@ func movement(a,hero:int,seed_value:int,index:int,id:String)->void:
 	m.start(hero,seed_value)
 	m.stage=2
 	m.enter_stage()
-	ck(m.foes.size()==9 and m.kills==0 and not m.has_gear_dash(),"ordinary setup before isolated movement")
+	ck(m.foes.size()==9 and m.kills==0 and not m.gear_dash_active(),"ordinary setup before isolated movement")
 	var room:Dictionary=m.world.chunks(2)[index]
 	var origin:float=room.origin
 	var initial_pair:Array=m.foes.slice(2*index,2*index+2)

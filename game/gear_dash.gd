@@ -1,7 +1,7 @@
 extends RefCounted
 ## Horizontal-only dash state. The caller owns input edges, world collision, gravity, damage
 ## and rendering. World coordinates are never changed here.
-const DISTANCE := 140.0
+const DISTANCE := 104.0
 const COOLDOWN := 4.0
 const DOUBLE_TAP_WINDOW := 0.26
 const DURATION := 0.17
@@ -16,7 +16,7 @@ var _dir := 0
 var _remaining := 0.0
 
 ## Call once per fresh direction press, never on a held key/touch, key echo or axis poll.
-## now is monotonic GAME time, in seconds; pauses don't recharge the boots.
+## now is monotonic GAME time, in seconds; pauses don't recharge the dash.
 ## The first press doesn't consume gameplay input: walk normally on the same tick.
 func press(direction: int, now: float, allowed: bool) -> bool:
 	if not allowed or direction not in [-1, 1] or not is_finite(now) or now < 0.0 or active() or now < _ready_at:
@@ -71,7 +71,7 @@ func cancel() -> void:
 	_dir = 0
 	_remaining = 0.0
 
-## Only a new run should immediately refresh spent boots.
+## Only a new run should immediately refresh a spent dash.
 func reset() -> void:
 	cancel()
 	_ready_at = 0.0

@@ -21,12 +21,10 @@ const GEAR := {
 		"alternate_name":"Каменное сердце","alternate":{"incoming_reduction":0.20}},
 	"well":{"name":"Осколок","values":[{"max_mana":60,"mana_regen_bonus":0.25},{"max_mana":110,"mana_regen_bonus":0.50},{"max_mana":170,"mana_regen_bonus":1.00}],
 		"alternate_name":"Осколок поглощения","alternate":{"ability_damage_to_mana":0.20}},
-	"boots":{"name":"Сапоги","values":[{"speed":35},{"speed":60},{"speed":90}],
-		"alternate_name":"Сапоги рывка","alternate":{"dash":1}},
 }
-const GEAR_ORDER := ["edge","heart","well","boots"]
-const GEAR_ICON := {"edge":"fang","heart":"heart","well":"shard","boots":"boots"}
-const ALTERNATE_ICON := {"edge":"fang_vampire","heart":"heart_stone","well":"shard_absorb","boots":"boots_dash"}
+const GEAR_ORDER := ["edge","heart","well"]
+const GEAR_ICON := {"edge":"fang","heart":"heart","well":"shard"}
+const ALTERNATE_ICON := {"edge":"fang_vampire","heart":"heart_stone","well":"shard_absorb"}
 const DRINKS := {
 	"health_potion":{"name":"Зелье лечения","price":25,"hp":200,"mana":0},
 	"mana_potion":{"name":"Зелье маны","price":20,"hp":0,"mana":115},
@@ -176,7 +174,6 @@ static func describe(data: Dictionary) -> String:
 			"lifesteal": out.append("%d%% нанесённого урона лечит героя"%roundi(100.0*value))
 			"incoming_reduction": out.append("−%d%% получаемого урона"%roundi(100.0*value))
 			"ability_damage_to_mana": out.append("%d%% урона способностей возвращает ману"%roundi(100.0*value))
-			"dash": out.append("Два нажатия направления: рывок на 140. Откат 4 с")
 	return "; ".join(out)
 
 func stack_count(index: int) -> int:

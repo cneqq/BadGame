@@ -53,7 +53,7 @@ func exercise()->void:
 		m.face=face
 		var draw_count:=draws
 		var prior_y:=-1
-		tap(a,a.layout.rect_for("attack"),1)
+		tap(a,a.hud_control_rect("attack"),1)
 		for tick in range(7):
 			var pose:Vector2i=a.painted_player_pose()
 			ck(pose.x==Ink.ATTACK and (pose.y>=prior_y and pose.y-prior_y<=2),"Attack draw progresses smoothly through atlas indices")

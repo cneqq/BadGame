@@ -40,7 +40,9 @@ func saved_ice_layout(w,seed:int)->Dictionary:
 		var mirrored:=rng.randi_range(0,1)!=0
 		var room:Dictionary=w.ExtraRoutes.ROOMS[2][extra_index] if i==replacement else w.ICE_ROOMS[i]
 		w._emit(s,room,x,mirrored,2)
-		x+=w.MODULE_WIDTH+rng.randi_range(46,102)
+		var shift:=Route.ROOMS_FROM-BASELINE_ICE_ORIGIN
+		var end:float=x+w.MODULE_WIDTH
+		x=maxf(end+rng.randi_range(46,102),s.terrain.insert_after(end+shift,seed,2)-shift)
 	var boss_x:=x+430.0
 	s.enemies.append([5,boss_x,421.0,0.0,0.0])
 	w._add_prop(s,"ice_formation",x+115.0,421.0)
@@ -158,17 +160,17 @@ func jump(a)->void:
 func pulse(a,sec:float,dt:float)->void:
 	for i in ceili(sec/dt): a._physics_process(dt)
 
-func purchase_boots(a)->void:
-	a.model.shop.add_gold(34)
+func purchase_blade(a)->void:
+	a.model.shop.add_gold(35)
 	for p in a.page_limit()+1:
 		var items:Array=a.page_items()
 		for i in mini(3,items.size()-a.shop_page*3):
-			if items[a.shop_page*3+i].id=="boots":
+			if items[a.shop_page*3+i].id=="edge":
 				tap(a,a.item_rect(i).get_center())
 				return
 		tap(a,a.PAGE_RIGHT.get_center())
 
-func reach_ice_as_player(a,hero:int,boots:bool)->void:
+func reach_ice_as_player(a,hero:int,blade:bool)->void:
 	a.menu()
 	a.hero_unlocks.archer_unlocked=true
 	a.hero_unlocks.butcher_unlocked=true
@@ -190,9 +192,9 @@ func reach_ice_as_player(a,hero:int,boots:bool)->void:
 		tap(a,a.hud_action_rect("gate").get_center())
 		ck(PassiveFixture.on_arena(a),"Choose real passive before preparation")
 		ck(m.state=="preparing" and m.pending_stage==stage+1,"gate starts ordinary next-stage preparation")
-		if boots and stage==0:
-			purchase_boots(a)
-			ck(m.shop.bonus("speed")>0,"real boots purchase is available at the first inter-level shop")
+		if blade and stage==0:
+			purchase_blade(a)
+			ck(m.shop.bonus("damage")>0,"real blade purchase is available at the first inter-level shop")
 		tap(a,a.SHOP_START.get_center())
 		ck(m.state=="combat" and m.stage==stage+1,"keep playable campaign transition")
 	ck(a.model.foes.size()==9 and a.model.foes[-1].style=="archer_boss","normal Ice Cave still spawns Drow and eight roamers")

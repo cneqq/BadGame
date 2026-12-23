@@ -1,4 +1,5 @@
 extends Node2D
+const ActionInk=preload("res://game/action_ink.gd")
 const Weather=preload("res://game/weather.gd")
 const Venom=preload("res://game/venom_ink.gd")
 
@@ -159,7 +160,7 @@ func _ready() -> void:
 	setup_audio()
 	layout.setup(CONTROLS)
 	layout.set_forbidden([Rect2(0,0,960,128)])
-	for filename in ["hunter","hunter_run","archer","archer_run","plain","grass","rock","cave","cave_tile","scaffold","ladder","ladder_top","ladder_middle","ladder_bottom","ladder_single","coin","shop","gate","prop_ruin","prop_tower","prop_camp","prop_crystal","prop_cave_arch","prop_crates","prop_lantern","prop_rope","item_edge","item_heart","item_well","item_boots","item_ward","item_hunter_badge","item_health_potion","item_mana_potion","item_field_tonic","creature_moth","creature_ram","creature_mole","creature_bird","creature_toad"]:
+	for filename in ["hunter","hunter_run","archer","archer_run","plain","grass","rock","cave","cave_tile","scaffold","ladder","ladder_top","ladder_middle","ladder_bottom","ladder_single","coin","shop","gate","prop_ruin","prop_tower","prop_camp","prop_crystal","prop_cave_arch","prop_crates","prop_lantern","prop_rope","item_edge","item_heart","item_well","item_ward","item_hunter_badge","item_health_potion","item_mana_potion","item_field_tonic","creature_moth","creature_ram","creature_mole","creature_bird","creature_toad"]:
 		var path := "res://assets/%s.svg" % filename
 		if ResourceLoader.exists(path):
 			var loaded = load(path)
@@ -320,13 +321,13 @@ func _input(event: InputEvent) -> void:
 			KEY_UP, KEY_W:
 				if model.near_gate() and not model.near_ladder(): try_gate()
 				else: model.jump_or_climb()
-			KEY_DOWN, KEY_S: model.drop_one_level()
+			KEY_DOWN, KEY_S: model.press_down()
 			KEY_F:
 				if model.near_gate(): try_gate()
 				else: use_world_action()
 			KEY_Q, KEY_L: model.ability(0)
 			KEY_E, KEY_K: model.ability(1)
-			KEY_J: model.attack()
+			KEY_J: model.press_attack()
 			KEY_1, KEY_2: use_slot(event.keycode-KEY_1)
 
 func movement_axis(left: bool, right: bool) -> float:
@@ -411,7 +412,7 @@ func update_home_visibility() -> void:
 	var on:=in_illustrated_home()
 	if is_instance_valid(home_art) and home_art.visible!=on: home_art.show_home(on)
 	if is_instance_valid(gutter):
-		gutter.visible=not on and model.state!="combat"
+		gutter.visible=not on and model.state!="combat" and overlay!="layout"
 		gutter.appearance(model.stage,model.state in ["combat","lost","won"])
 		gutter.shade(outcome.shade_amount())
 
@@ -648,7 +649,7 @@ func at(point: Vector2) -> String:
 	for i in range(Shop.CONSUMABLE_SLOTS):
 		if slot_rect(i).has_point(point): return "slot_%d" % i
 	var name: String = layout.hit_test(hud_design_point(point))
-	if name=="drop" and not model.can_drop(): return ""
+	if name=="drop" and not model.can_drop() and not model.can_prime_dive(): return ""
 	return name
 
 func pointer_drag(id: int, point: Vector2) -> void:
@@ -703,20 +704,36 @@ func hud_safe() -> Rect2:
 	var bounded:Rect2=home_art.safe.intersection(Rect2(Vector2.ZERO,BOARD))
 	return bounded if bounded.has_area() else Rect2(Vector2.ZERO,BOARD)
 
-func hud_left_offset() -> Vector2: return hud_safe().position
+func control_area()->Rect2:
+	var safe:Rect2=home_art.safe.intersection(gutter.area)
+	return safe if safe.has_area() else Rect2(Vector2.ZERO,BOARD)
+
+func hud_left_offset() -> Vector2: return control_area().position
 
 func hud_right_offset() -> Vector2:
-	var safe:=hud_safe()
+	var safe:=control_area()
 	return Vector2(safe.end.x-BOARD.x,safe.position.y)
 
+# Distribute extra width across the empty middle, keeping thumb clusters
+# at their chosen sizes. Invert this mapping for touch and layout edits.
+func control_x(x:float,width:float,inverse:bool)->float:
+	if width<=BOARD.x: return x*(BOARD.x/width if inverse else width/BOARD.x)
+	var extra:=width-BOARD.x
+	var src:=195.0+(extra if inverse else 0.0)
+	var dst:=195.0+(0.0 if inverse else extra)
+	return x+(dst-src)*clampf((x-375.0)/src,0,1)
+
 func hud_design_point(point:Vector2) -> Vector2:
-	var safe:=hud_safe()
-	return (point-safe.position)*BOARD/safe.size
+	var safe:=control_area()
+	var local:=point-safe.position
+	return Vector2(control_x(local.x,safe.size.x,true),local.y*BOARD.y/safe.size.y)
 
 func hud_control_rect(key:String) -> Rect2:
-	var safe:=hud_safe()
-	var r:Rect2=layout.rect_for(key)
-	return Rect2(safe.position+r.position*safe.size/BOARD,r.size*safe.size/BOARD)
+	var safe:=control_area()
+	var r:=layout.rect_for(key)
+	var x:=control_x(r.position.x,safe.size.x,false)
+	return Rect2(safe.position+Vector2(x,r.position.y*safe.size.y/BOARD.y),
+		Vector2(control_x(r.end.x,safe.size.x,false)-x,r.size.y*safe.size.y/BOARD.y))
 
 func hud_action_rect(key:String) -> Rect2:
 	var r:Rect2=HUD_ACTIONS[key]
@@ -757,7 +774,6 @@ func slot_name(id: String) -> String:
 		"field_tonic": return "Тоник"
 		"heart": return "HP"
 		"well": return "Мана"
-		"boots": return "Бег"
 		"edge": return "Клык"
 		"ward": return "Обер."
 		"hunter_badge": return "Знак"
@@ -854,7 +870,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		outcome.track(model.state)
 		outcome.start_touch(id,hud_safe(),point)
 		return
-	if not in_illustrated_home() and not Rect2(Vector2.ZERO,BOARD).has_point(point):
+	if not in_illustrated_home() and not gutter.area.has_point(point):
 		return
 	if model.state=="preparing":
 		if passive_draft.shop_lock<=0.0: preparation_input(point)
@@ -927,8 +943,8 @@ func pointer_down(id: int, point: Vector2) -> void:
 		elif action=="right": model.press_gear_dash(1)
 	match action:
 		"jump": model.jump_or_climb()
-		"drop": model.drop_one_level()
-		"attack": model.attack()
+		"drop": model.press_down()
+		"attack": model.press_attack()
 		"fury": model.ability(0)
 		"mark": model.ability(1)
 		"pause": open_overlay("pause")
@@ -1266,9 +1282,10 @@ func boss_telegraph(e: Dictionary) -> void:
 
 func foe_ink_feet(e:Dictionary)->Vector2:
 	var frost:=FX.root_part(e,Run.FROST_ROOT)
-	var bob:=sin(clock*6+float(e.home)*.11)*2.8 if e.hover>0 and frost<=0.0 else 0.0
+	var bob:=(sin(clock*5+float(e.home)*.11)*2.6+sin(clock*2.7+float(e.home))*.9) if e.hover>0 and frost<=0.0 else 0.0
 	if e.style=="bolt" and e.wind>0 and frost<=0.0: bob-=10.0*sin(PI*clampf(float(e.wind/e.windup),0.0,1.0))
-	return Vector2(e.x,e.y-model.foe_hover(e)+bob)
+	var recoil:=sin(clampf(float(e.flash)/.17,0,1)*PI)*(-2.2*float(e.facing))
+	return Vector2(e.x+recoil,e.y-model.foe_hover(e)+bob)
 
 func player_pose_deform()->Vector2:
 	return Vector2.ONE if model.hero==2 else Motion.landing_scale(landing_compress)*player_ink_scale()
@@ -1382,6 +1399,7 @@ func _draw() -> void:
 			"settings": draw_settings()
 			"audio": draw_audio_settings()
 			"layout":
+				draw_rect(gutter.area,Color("#0c1522"))
 				ui_backdrop(0,true)
 				ui_face(Rect2(12,6,936,120),Color("#152438"),Color("#607e98"),17)
 				for mode in [Layout.NORMAL,Layout.CLASSIC]:
@@ -1491,9 +1509,6 @@ func ui_item_icon(id: String, p: Vector2, width: float=26.0) -> void:
 		"well":
 			draw_colored_polygon(PackedVector2Array([Vector2(0,-11),Vector2(7,-3),Vector2(5,7),Vector2(0,10),Vector2(-6,6),Vector2(-8,-3)]),Color("#83b7e5"))
 			draw_colored_polygon(PackedVector2Array([Vector2(0,-11),Vector2(2,-2),Vector2(0,10),Vector2(-5,2)]),Color("#c7e4f6"))
-		"boots":
-			draw_colored_polygon(PackedVector2Array([Vector2(-6,-8),Vector2(3,-8),Vector2(2,1),Vector2(9,4),Vector2(9,8),Vector2(-7,8),Vector2(-8,4)]),Color("#d4a778"))
-			draw_line(Vector2(-7,5),Vector2(8,5),Color("#f5dfb2"),1.3,true)
 		"ward":
 			draw_colored_polygon(PackedVector2Array([Vector2(0,-10),Vector2(9,-7),Vector2(8,3),Vector2(0,10),Vector2(-8,3),Vector2(-9,-7)]),Color("#b28a68"))
 			draw_line(Vector2(0,-7),Vector2(0,6),Color("#fae2ad"),2.0,true)
@@ -1670,6 +1685,7 @@ func draw_world() -> void:
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
 	Weather.near(self,bounds)
+	ActionInk.edges(self,bounds,lift)
 	ice_bridge_ink.warning(self,bridge,cam,BOARD.x)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
@@ -1780,6 +1796,7 @@ func draw_world() -> void:
 			var q: Vector2 = puff.pos-Vector2(cam+puff.dir*t*(7.0+5.0*i),2.8+t*4.0+i)
 			draw_circle(q,1.25+i*.42+t*.48,c,true,-1,true)
 	var pos: Vector2 = model.p-Vector2(cam,0)
+	ActionInk.motion(self,pos,hero_accent(model.hero))
 	var dir: int = model.face
 	if model.fury>0.0:
 		actor_transform(pos,0.0,Vector2.ONE*WorldInk.SCALE*player_ink_scale())
@@ -1807,13 +1824,13 @@ func draw_world() -> void:
 	var ink_pose:=painted_player_pose()
 	var ink_dir:=ButcherInk.facing_for(model,ink_pose) if model.hero==2 else HeroInk.facing_for(model,ink_pose)
 	if model.hero==2:
-		ButcherInk.paint(self,pos,WorldInk.height(81),ink_dir,tint,ink_pose)
+		ButcherInk.paint(self,pos,WorldInk.height(81),ink_dir,tint,ink_pose,ActionInk.stance(model))
 		ButcherInk.chain(self)
 	else:
 		var ink_scale := player_ink_scale()
 		if ink_scale != 1.0:
 			tint *= FURY_INK_TINT # Retain the hit-flash alpha and the painted shading.
-		hero_actor(model.hero_data().sprite,pos,WorldInk.height(81)*ink_scale,dir,tint,frames,ink_dir,Motion.landing_scale(landing_compress),ink_pose)
+		hero_actor(model.hero_data().sprite,pos,WorldInk.height(81)*ink_scale,dir,tint,frames,ink_dir,Motion.landing_scale(landing_compress)*ActionInk.stance(model),ink_pose)
 	for enemy in model.foes:
 		if enemy.get("mist_life",0.0)>0: Venom.fog(self,enemy,true)
 	for bolt in model.bolts:
@@ -1829,6 +1846,9 @@ func draw_world() -> void:
 		if fx.kind=="hurt": expansion_motion.play(self,"hit",origin+Vector2(0,58),.46-float(fx.life))
 		if fx.kind=="loot_gold": expansion_motion.reward(self,origin+Vector2(0,12),.76-float(fx.life))
 		if CreepCombatInk.effect(self,fx,origin): continue
+		if fx.kind=="dive_wave":
+			ActionInk.wave(self,origin,fx.life,hero_accent(model.hero))
+			continue
 		if fx.kind=="gear_dash":
 			var to: Vector2=fx.to-Vector2(cam,0)
 			var strength:=clampf(float(fx.life)/.19,0.0,1.0)

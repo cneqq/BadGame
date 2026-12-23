@@ -78,7 +78,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 	elif a.phase=="move":
 		match a.kind:
 			"mole":
-				if view.model.difficulty!=view.model.Challenge.HARD: _warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,.92)
+				_warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,.92)
 				_sprite(view,DUST,toe-Vector2(0,5),Vector2(52.0,26.0),Color(EARTH,.58))
 			"ram": view.expansion_motion.cast(view,a,toe,view.cam)
 			"moth":

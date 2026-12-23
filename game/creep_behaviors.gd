@@ -101,6 +101,7 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 		spot=_spot(r,e,e.x+aim*reach)
 	var dive:Dictionary={}
 	if kind=="moth":
+		if r.difficulty==r.Challenge.HARD: spot=_spot(r,e,r.aimed_point(r.foe_center(e),340).x)
 		# Directly underneath a moth shouldn't quietly turn its attack into
 		# a vertical drop. Select a side once, with enough space to telegraph.
 		if absf(spot.x-e.x)<MOTH_MIN_RUN:
@@ -183,6 +184,25 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 	var t:=_ratio(a)
 	if a.phase=="tell":
 		e.wind=maxf(0.0,float(a.duration)-a.age)
+		if r.difficulty==r.Challenge.HARD and e.wind>.20:
+			if kind=="ram":
+				var dir:int=1 if r.p.x>=e.x else -1
+				if dir!=e.aim and absf(r.p.x-e.x)>12:
+					e.aim=dir
+					e.facing=dir
+					a.spot=_spot(r,e,e.x+dir*(430 if r.stage==0 else 470)*MOVE.ram)
+			elif kind=="mole":
+				var plan:=_mole_plan(r,e)
+				if not plan.is_empty(): a.spot=plan.spot
+			elif kind=="bird":
+				a.aim=r.aimed_point(r.foe_center(e),390)
+			elif kind=="toad":
+				var x:float=r.aimed_point(a.origin,380).x
+				var y:float=r.floor_y_at(x)
+				for deck:Rect2 in r.combat_solids:
+					if absf(deck.position.y-r.p.y)<2 and x>=deck.position.x and x<=deck.end.x: y=deck.position.y
+				a.target=Vector2(x,y+.4)
+				a.preview=SpitPath.trace(r,a.origin,a.target,0,1)
 		if kind=="moth":
 			var origin:Vector2=a.start
 			var wave:=sin(t*TAU)*(13.0+5.0*sin(t*PI))

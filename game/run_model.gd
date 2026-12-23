@@ -130,7 +130,7 @@ func attack_clock(dt:float)->float:
 	return dt*1.2 if difficulty==Challenge.HARD else dt
 
 func hide_guide(e:Dictionary)->bool:
-	return e.wind>0 and (difficulty==Challenge.HARD or (difficulty==Challenge.NORMAL and e.wind>e.windup*.75))
+	return e.wind>0 and difficulty==Challenge.NORMAL and e.wind>e.windup*.75
 
 func hazard_damage(amount:float)->float:
 	return amount*.4 if difficulty==Challenge.EASY else amount
@@ -193,11 +193,69 @@ func tick_rupture(dt:float, from:Vector2, walking:bool, ascending:bool)->void:
 		hp=maxf(0.0,hp-distance*fraction*.18*(1.1 if difficulty==Challenge.HARD else 1.0))
 
 var night_stun_left := 0.0
+const DIVE_RADIUS:=108.0
+var jumped:=false
+var diving:=false
+var dive_stun:=0.0
+var down_until:=-1.0
+
+func reset_dive()->void:
+	jumped=false
+	diving=false
+	down_until=-1
+	dive_stun=0
+
+func can_prime_dive()->bool:
+	return state=="combat" and jumped and not grounded and not climbing and not diving and not night_controls_locked()
+
+func press_down()->void:
+	if can_prime_dive():
+		down_until=elapsed+.55
+	else: drop_one_level()
+
+func press_attack()->void:
+	if can_prime_dive() and elapsed<=down_until and archer_release<=0 and butcher.action.is_empty():
+		cancel_dash()
+		down_until=-1
+		diving=true
+		v.y=maxf(840,v.y)
+		audio_cue.emit("swing")
+	else: attack()
+
+func dive_damage()->float:
+	var interval:float=[.30 if fury>0 else .56,.57,.66][hero]
+	if hero==0: interval*=passives.hunter_swing_recovery(hp,max_hp)
+	var base:float=(stats().damage_min+stats().damage_max)*.5+shop.bonus("damage")
+	if hero==0 and fury>0: base*=fury_damage_multiplier(skill_ranks[0])
+	# One hit divided by attacks per second, as in the 10 / 1.1 example.
+	return base*interval/basic_attack_rate()
+
+func finish_dive()->void:
+	diving=false
+	dive_stun=.30
+	var damage:=dive_damage()
+	var center:=p-Vector2(0,22)
+	for e in foes:
+		var at:=foe_center(e)
+		if at.distance_squared_to(center)<=DIVE_RADIUS*DIVE_RADIUS and clear_line(center,at):
+			harm(e,damage,false,"dive")
+	effects.append({"kind":"dive_wave","pos":p,"life":.32,"amount":0})
+	audio_cue.emit("hit")
+
+func aimed_point(origin:Vector2,speed:float)->Vector2:
+	var target:=p-Vector2(0,30)
+	var lead:=clampf(origin.distance_to(target)/speed+.13,.16,.43)
+	target.x=clampf(target.x+clampf(v.x*lead,-97,97),0,width())
+	if not grounded: target.y+=clampf(v.y*lead+520*lead*lead,-45,45)
+	target.y=minf(target.y,floor_y_at(target.x)-12)
+	return target
+
 
 func night_controls_locked() -> bool:
-	return night_hook_latched or night_stun_left>0.0
+	return night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
 
 func begin_night_reel(duration: float) -> void:
+	reset_dive()
 	cancel_dash()
 	night_hook_latched=true
 	night_stun_left=duration+Night.STUN_TIME
@@ -363,13 +421,12 @@ func basic_attack_rate() -> float: return (1.0+(haste_scale if haste_left>0.0 el
 
 func branch_released(_id: String,_branch: String) -> bool: return true
 
-func has_gear_dash() -> bool: return gear_modifier("dash")>0.0
 
 ## Body contact only. No flags that grant protection from damage or scenery.
 func gear_dash_active() -> bool: return gear_dash.active() or dash_contact_frame
 
 func press_gear_dash(direction: int) -> bool:
-	var allowed:=has_gear_dash() and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
+	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
 	if not gear_dash.press(direction,elapsed,allowed): return false
 	face=direction
 	return true
@@ -518,6 +575,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	reset_dive()
 	chill_left=0.0
 	merchant_shop=false
 	rupture_left=0.0
@@ -731,6 +789,7 @@ func jump() -> void:
 		archer_plant = 0.0
 		ascent_rail = Rect2()
 		climbing = false
+		jumped=true
 		v.y = -PLAYER_JUMP_SPEED
 		if difficulty==Challenge.HARD: next_jump=elapsed+1.1
 		grounded = false
@@ -852,6 +911,7 @@ func archer_shot(burst: Array[Vector3]) -> void:
 		for a in burst: shoot(a.x,a.y,a.z,art_kind)
 
 func attack() -> void:
+	if diving: return
 	if state != "combat" or night_controls_locked() or hit_cd > 0.0 or archer_release > 0.0: return
 	if hero == 2:
 		if not butcher.action.is_empty(): return
@@ -916,7 +976,7 @@ func home_frost_arrow(arrow: Dictionary, dt: float) -> void:
 	arrow.vel = Vector2.from_angle(heading)*current.length()
 
 func ability(i: int) -> void:
-	if state != "combat" or night_controls_locked() or i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0 or archer_release > 0.0: return
+	if diving or state != "combat" or night_controls_locked() or i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0 or archer_release > 0.0: return
 	if hero==2 and not butcher.action.is_empty(): return
 	if mana < mana_cost(i):
 		mana_flash = 0.55
@@ -952,6 +1012,7 @@ func ability(i: int) -> void:
 func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) -> void:
 	if state != "combat": return
 	elapsed += dt
+	dive_stun=maxf(0,dive_stun-dt)
 	var path=world.crossing(stage)
 	var intact_ice:bool=stage==2 and not path.pit()
 	path.step(self,dt)
@@ -973,7 +1034,13 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	# Capture it before move() can clear the rail on the last ascent step.
 	var auto_ascent:=ascent_rail.has_area()
 	var on_rail:=climbing or auto_ascent
-	move(dt,0.0 if planting or night_controls_locked() or path.return_fx>.19 else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	move(dt,0.0 if diving or planting or night_controls_locked() or path.return_fx>.19 else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	if path.return_fx>.40 or night_hook_latched:
+		reset_dive()
+	elif grounded or climbing:
+		jumped=false
+		down_until=-1
+		if diving: finish_dive()
 	var voluntary_ascent:=controlled and (auto_ascent or ((on_rail or climbing) and climb_axis!=0))
 	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame),voluntary_ascent)
 	_update_ice_bridge()
@@ -1270,7 +1337,7 @@ func foe_hover(e: Dictionary) -> float:
 	var lift: float = e.hover
 	if lift>0.0 and e.has("creep_cast"): lift=maxf(0.0,lift+CreepActions.hover_bonus(e))
 	for r in combat_solids:
-		if e.x >= r.position.x-1.0 and e.x <= r.end.x+1.0 and r.end.y <= e.y:
+		if e.x >= r.position.x-17.0 and e.x <= r.end.x+17.0 and r.end.y <= e.y:
 			lift = minf(lift,maxf(0.0,e.y-r.end.y-43.0))
 	return lift
 
@@ -1309,7 +1376,8 @@ func clear_line(a: Vector2,b: Vector2) -> bool:
 
 func foe_support(e: Dictionary):
 	for r in combat_solids:
-		if absf(e.y-r.position.y) <= 0.06 and e.x >= r.position.x-0.01 and e.x <= r.end.x+0.01:
+		var pad:=16.9 if r in rocks() else .01
+		if absf(e.y-r.position.y) <= 0.06 and e.x >= r.position.x-pad and e.x <= r.end.x+pad:
 			return r
 	return null
 
@@ -1320,22 +1388,30 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 	var basin=world.short_gap(stage)
 	if basin and basin.inside(next): return true
 	if path.bridge() and not path.ready_to_walk() and path.inside(next): return true
-	if path.pit() and (old<path.left)!=(next<path.left): return true
-	var feet: float = e.y-foe_hover(e)
+	if path.pit():
+		if old<path.left and next>=path.left: return true
+		if old>=path.left and next<path.left+17 and e.y>path.FLOOR+1:
+			next=maxf(next,minf(old,path.left+17))
+		elif old>=path.left and next<path.left: return true
+	var feet: float = e.y-foe_hover(e) if e.hover>0 else e.y
 	var left_right_gap := 17.0
 	for r in rocks():
 		if feet <= r.position.y+0.06 or feet-45.0 >= r.end.y-0.06: continue
-		if old+left_right_gap <= r.position.x+0.06 and next+left_right_gap > r.position.x:
-			next = r.position.x-left_right_gap
-		elif old-left_right_gap >= r.end.x-0.06 and next-left_right_gap < r.end.x:
-			next = r.end.x+left_right_gap
+		if next>old and old<=r.position.x and next+left_right_gap>r.position.x:
+			next = maxf(old,r.position.x-left_right_gap)
+		elif next<old and old>=r.end.x and next-left_right_gap<r.end.x:
+			next = minf(old,r.end.x+left_right_gap)
 	# A hero is not a rock: don't start a rock-hop or cancel a cast on body contact.
 	var terrain_blocked:=absf(next-old)+0.04 < absf(dx)*0.82
 	next=creep_contact.foe_x(self,e,old,next)
 	if not e.falling and absf(e.y-floor_y_at(old))<=.08:
+		var rise:=floor_y_at(old)-floor_y_at(next)
+		if rise>20:
+			next=old
+			terrain_blocked=true
 		e.y = floor_y_at(next)
 	e.x = next
-	if e.style=="night_butcher" and not e.falling:
+	if not e.falling:
 		e.walk_distance=float(e.get("walk_distance",0.0))+absf(next-old)
 	e.motion_vx = (next-old)/maxf(dt,0.001)
 	return terrain_blocked
@@ -1365,11 +1441,18 @@ func foe_air(e: Dictionary, target_x: float, dt: float, steer:bool=true) -> void
 	var old_y: float = e.y
 	e.motion_vy += 1040.0*dt
 	e.y += e.motion_vy*dt
-	if e.motion_vy < 0.0: return
+	if e.motion_vy < 0.0:
+		for rock:Rect2 in rocks():
+			if e.x+16.9<=rock.position.x or e.x-16.9>=rock.end.x: continue
+			if old_y-45>=rock.end.y and e.y-45<rock.end.y:
+				e.y=rock.end.y+45
+				e.motion_vy=0
+		return
 	var landing := floor_y_at(e.x)
 	for r in combat_solids:
 		if not is_nan(e.drop_y) and absf(r.position.y-e.drop_y)<0.06: continue
-		if e.x >= r.position.x and e.x <= r.end.x and old_y <= r.position.y+0.06 and e.y >= r.position.y:
+		var pad:=16.9 if r in rocks() else 0.0
+		if e.x >= r.position.x-pad and e.x <= r.end.x+pad and old_y <= r.position.y+0.06 and e.y >= r.position.y:
 			landing = minf(landing,r.position.y)
 	if e.y >= landing:
 		e.y = landing
@@ -1572,6 +1655,10 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			take_hit(e)
 		return
 	if e.wind > 0.0:
+		if difficulty==Challenge.HARD and e.wind>.20:
+			e.aim=1 if gap>=0 else -1
+			if e.style in ["bolt","archer_boss"]:
+				e.aim_point=aimed_point(origin,440 if e.boss_mode=="volley" else 510)
 		e.wind = maxf(0.0,e.wind-attack_clock(dt))
 		if e.wind <= 0.0:
 			match e.style:

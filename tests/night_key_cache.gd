@@ -96,7 +96,7 @@ func setup(a,hero:int,seed_value:int)->void:
 	# Keep the real geometry and touch path. Isolate this route from
 	# combat, which is covered by the separate Night Plains encounters.
 	a.model.foes.clear()
-	ck(a.model.p==Vector2(130,World.FLOOR) and not a.model.has_gear_dash(),"standard start without travel gear")
+	ck(a.model.p==Vector2(130,World.FLOOR) and not a.model.gear_dash_active(),"standard start without travel gear")
 
 func walk(a,to:float,dt:float)->bool:
 	var m=a.model
