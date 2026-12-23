@@ -1298,6 +1298,7 @@ func _draw() -> void:
 	draw_world()
 	_world_draw_y=0.0
 	draw_set_transform(Vector2.ZERO)
+	if model.state=="combat": draw_low_health()
 	draw_hud()
 	if model.state!="combat":
 		outcome.draw(self)
@@ -1737,6 +1738,34 @@ func draw_gate(floor_y: float) -> void:
 	draw_rect(Rect2(x-43,floor_y-66,86,66),Color("#142228") if model.gate_open() else Color("#2c333b"))
 	for dx in [-34,-17,0,17,34]:
 		if not model.gate_open(): draw_line(Vector2(x+dx,floor_y-64),Vector2(x+dx,floor_y),edge,3)
+
+var blood_edges: ImageTexture
+
+static func blood_strength(hp:float, maximum:float, clock:float)->float:
+	if maximum<=0.0 or hp<=0.0: return 0.0
+	var ratio:=hp/maximum
+	var intensity:=smoothstep(0.0,.30,.30-ratio)
+	var pulse:=smoothstep(0.0,.15,.15-ratio)*sin(clock*TAU*1.12)
+	return intensity*(.60+.08*pulse)
+
+static func blood_mask()->Image:
+	# Two soft lobes, strongest at the corners. The middle stays transparent.
+	var mask:=Image.create(256,96,false,Image.FORMAT_RGBA8)
+	for y in 96:
+		var corner:=pow(absf(y/95.0*2.0-1.0),2.0)
+		for x in 64:
+			var depth:=x/(255.0*(.155+.075*corner))
+			var alpha:=pow(maxf(0.0,1.0-depth),2.3)*(.83+.17*corner)
+			var color:=Color(.76,.015,.065,alpha)
+			mask.set_pixel(x,y,color)
+			mask.set_pixel(255-x,y,color)
+	return mask
+
+func draw_low_health() -> void:
+	var strength:=blood_strength(model.hp,model.max_hp,model.elapsed)
+	if strength<=0.0: return
+	if blood_edges==null: blood_edges=ImageTexture.create_from_image(blood_mask())
+	draw_texture_rect(blood_edges,Rect2(Vector2.ZERO,BOARD),false,Color(1,1,1,strength))
 
 func draw_hud() -> void:
 	HudInk.vitals(self)
