@@ -1590,12 +1590,9 @@ func draw_world() -> void:
 			elif e.wind>0.0 and e.style=="seeker_boss": danger = "Яростный удар" if Run.Mine.enraged(e) else "Замах"
 			elif e.wind>0.0 and miniature: danger = "Рывок" if e.style=="charge" else "Удар когтями"
 			elif e.wind>0.0: danger = "Шквал" if e.boss_mode=="volley" else "Прицел"
-			var name_color:Color=GOLD if miniature else (Run.Mine.TELL if e.style=="seeker_boss" else FX.ICE_CORE)
-			middle(Rect2(x-85,bar.position.y-25,170,23),e.name if danger=="" else danger,16,name_color)
-		elif EliteInk.shown(e):
-			middle(Rect2(x-92,bar.position.y-24,184,21),EliteInk.label(e),13,EliteInk.tone(e))
-		elif absf(e.x-model.p.x)<=235:
-			middle(Rect2(x-85,bar.position.y-24,170,21),"%s  %d" % [e.name,ceili(e.hp)],12)
+			if not danger.is_empty():
+				var warning_color:Color=GOLD if miniature else (Run.Mine.TELL if e.style=="seeker_boss" else FX.ICE_CORE)
+				middle(Rect2(x-85,bar.position.y-25,170,23),danger,16,warning_color)
 	for bolt in model.bolts:
 		var b: Vector2 = bolt.pos-Vector2(cam,0)
 		var vel: Vector2 = bolt.vel.normalized()
