@@ -1696,6 +1696,7 @@ func draw_world() -> void:
 			for i in range(ceili(rr.size.y/15.0)): draw_line(rr.position+Vector2(6,i*15),rr.position+Vector2(rr.size.x-6,i*15),Color("#b89262"),3)
 	if pilot: pilot.decks(self,cam)
 	for r in model.scaffolds():
+		if basin and r==basin.deck(): continue
 		if not bridge.is_empty() and r==bridge.rect: continue
 		if not lift.is_empty() and r==lift.deck: continue
 		if model.stage==0 and r==Run.World.Forest.DECK: continue

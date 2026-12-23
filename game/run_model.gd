@@ -313,6 +313,8 @@ func width() -> float: return world.width(stage)
 func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
 func rocks() -> Array: return world.rocks(stage)
 func scaffolds() -> Array:
+	var gap=world.short_gap(stage)
+	if gap and gap.solid_deck(): return world.scaffolds(stage)+[gap.deck()]
 	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
 
 func _escape_steps() -> Array[Rect2]:
@@ -747,6 +749,10 @@ func close_merchant()->void:
 func world_action() -> String:
 	if near_trader(): return "merchant"
 	if world.crossing(stage).lever(self): return "bridge"
+	var gap=world.short_gap(stage)
+	if gap:
+		var interaction:String=gap.action(self)
+		if not interaction.is_empty(): return interaction
 	if mana_well.status(self)==ManaWell.READY: return ManaWell.READY
 	var action:String=loot.interaction(self)
 	if not action.is_empty(): return action
@@ -768,6 +774,8 @@ func interact_world() -> bool:
 		world.crossing(stage).opened=0
 		audio_cue.emit("tap")
 		return true
+	var gap=world.short_gap(stage)
+	if gap and gap.use(self): return true
 	return mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _arena_challenge.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
@@ -1049,6 +1057,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	var path=world.crossing(stage)
 	var intact_ice:bool=stage==2 and not path.pit()
 	path.step(self,dt)
+	var gap=world.short_gap(stage)
+	if gap and gap.advance_deck(dt): _refresh_combat_geometry()
 	if intact_ice and path.pit(): _refresh_combat_geometry()
 	for e in foes:
 		e.marked = maxf(0.0,e.marked-dt)

@@ -166,10 +166,11 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 				s.cabin=x+330
 				_add_light(s,x+330,FLOOR-80,136,Color("#ffc272"))
 			else:
-				var gap:=Crossing.new()
+				var gap:=preload("res://game/short_keyed_gap.gd").new()
 				gap.configure(0,x)
 				gap.mine_floor=stage==1
 				s.short_gap=gap
+				s.scaffolds.append(gap.approach())
 				for d in [[174,84,38],[337,78,66],[489,74,28]]:
 					s.scaffolds.append(Rect2(x+d[0],FLOOR-d[2],d[1],15))
 		else:

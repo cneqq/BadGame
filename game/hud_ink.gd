@@ -203,6 +203,8 @@ static func fixed_controls(v) -> void:
 		var action:String=m.world_action()
 		var well_hint:String=m.mana_well.status(m)
 		var board_hint:bool=m.mine_lift_boarding_hint()
+		var gap=m.world.short_gap(m.stage)
+		var bridge_hint:bool=gap!=null and gap.needs_key(m)
 		var prompt:=altar_prompt(altar,action)
 		var key_prompt:=NightKeyInk.prompt(night_key,action)
 		if not key_prompt.is_empty():
@@ -210,11 +212,12 @@ static func fixed_controls(v) -> void:
 			panel(v,r)
 			v.middle(r,key_prompt,18,CREAM if action.is_empty() else GOLD)
 		elif not prompt.is_empty(): altar_plate(v,v.hud_action_rect("loot"),prompt)
-		elif not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint:
+		elif not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint or bridge_hint:
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
-			var label:String={"merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
+			var label:String={"short_bridge_key":"Взять ключ от моста","short_bridge_open":"Открыть мост ключом","merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
 				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓","arena_challenge":"Принять испытание"}.get(action,"Рычаг на ярусе ниже")
+			if action.is_empty() and bridge_hint: label="Ключ на уступе внизу"
 			if action.is_empty() and board_hint: label="Встаньте на площадку"
 			if action.is_empty() and well_hint=="full": label="Мана уже полная"
 			if action.is_empty() and well_hint=="spent": label="Колодец иссяк"
