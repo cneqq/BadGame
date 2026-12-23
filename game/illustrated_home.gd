@@ -22,6 +22,22 @@ const MATTE := Color("#101d2b")
 const WarpShader = preload("res://game/menu_idle.gdshader")
 const EdgeShader = preload("res://game/menu_edge_fill.gdshader")
 const Geometry = preload("res://game/home_layer_geometry.gd")
+static func version_label() -> String:
+	var version := ""
+	if FileAccess.file_exists("res://build_version.txt"):
+		version = FileAccess.get_file_as_string("res://build_version.txt").strip_edges()
+	elif OS.has_feature("editor"):
+		var presets := ConfigFile.new()
+		if presets.load("res://export_presets.cfg")==OK:
+			for section in presets.get_sections():
+				if presets.get_value(section,"name","")=="Android":
+					version = str(presets.get_value(section+".options","version/name",""))
+					break
+	if version.is_empty(): version = str(ProjectSettings.get_setting("application/config/version",""))
+	if version.ends_with("-alpha"): return "Альфа "+version.trim_suffix("-alpha")
+	return version if not version.is_empty() else "BadGame"
+
+var release_label := version_label()
 var area := Rect2(Vector2.ZERO,SCREEN)
 var safe := area
 var painting := fitted()
@@ -184,8 +200,7 @@ func paint_foreground(canvas: Node2D,font: Font) -> void:
 	# Keep the tiny release label clear of Android cutouts and corner clipping;
 	# unlike the painting it is rendered text and can move a few pixels.
 	var size:=clampi(roundi(12*k/(SCREEN.x/SOURCE.x)),10,15)
-	const LABEL := "Альфа 0.1.1"
-	var extent:=font.get_string_size(LABEL,HORIZONTAL_ALIGNMENT_LEFT,-1,size)
+	var extent:=font.get_string_size(release_label,HORIZONTAL_ALIGNMENT_LEFT,-1,size)
 	origin_badge.x=clampf(origin_badge.x,safe.position.x+9,maxf(safe.position.x+9,safe.end.x-extent.x-9))
 	origin_badge.y=clampf(origin_badge.y,safe.position.y+extent.y+8,maxf(safe.position.y+extent.y+8,safe.end.y-8))
-	canvas.draw_string(font,origin_badge,LABEL,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color("#aaa5af"))
+	canvas.draw_string(font,origin_badge,release_label,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color("#aaa5af"))

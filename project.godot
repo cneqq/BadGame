@@ -27,3 +27,6 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
 environment/defaults/default_clear_color=Color(0.031,0.049,0.091,1)
 textures/vram_compression/import_etc2_astc=true
+
+[editor_plugins]
+enabled=PackedStringArray("res://addons/build_version/plugin.cfg")
