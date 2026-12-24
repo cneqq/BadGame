@@ -1,5 +1,6 @@
 extends RefCounted
 
+const PathFork := preload("res://game/path_fork.gd")
 const Rolling=preload("res://game/rolling_ground.gd")
 const Crossing := preload("res://game/crossing.gd")
 const Forest := preload("res://game/forest_slice.gd")
@@ -135,6 +136,7 @@ func generate(seed_value: int) -> void:
 		SwingPlatform.install(self,stage,s)
 		CrumbleSlope.install(self,stage,s)
 		PlainsPoi.install(self,stage,s)
+		PathFork.install(self,stage,s)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
@@ -454,6 +456,8 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 
 static func region_layout(stage: int) -> GDScript:
 	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
+
+func fork_layout(stage:int)->Dictionary: return _stages[stage].get("fork",{})
 
 func crumble_layout(stage:int)->Dictionary: return _stages[stage].get("crumble",{}).duplicate()
 

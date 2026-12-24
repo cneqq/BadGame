@@ -18,6 +18,7 @@ const ArenaChallengeInk := preload("res://game/arena_challenge_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
 const MineLiftInk := preload("res://game/mine_lift_ink.gd")
 const IceIcicleInk := preload("res://game/ice_icicle_ink.gd")
+const PathForkInk := preload("res://game/path_fork_ink.gd")
 const IceBridgeInk := preload("res://game/ice_bridge_ink.gd")
 const SwingPlatformInk := preload("res://game/swing_platform_ink.gd")
 const CrumbleSlopeInk := preload("res://game/crumble_slope_ink.gd")
@@ -1636,6 +1637,8 @@ func draw_world() -> void:
 	var wood := WoodInk.for_stage(model.stage)
 	var ice: bool = model.stage==2
 	var icicle:Dictionary=model.optional_ice_icicle() if ice and model.has_method("optional_ice_icicle") else {}
+	var fork:Dictionary=model.world.fork_layout(model.stage)
+	var fork_ice:Array=model.fork_ice_states()
 	var bridge:Dictionary=model.optional_ice_bridge() if ice and model.has_method("optional_ice_bridge") else {}
 	var lift:Dictionary=model.optional_mine_lift() if model.stage==1 and model.has_method("optional_mine_lift") else {}
 	var night:bool=model.stage==3
@@ -1664,6 +1667,7 @@ func draw_world() -> void:
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
 	TerrainInk.paint_rear(self,bounds)
+	PathForkInk.backdrop(self,fork,ice,cam,bounds)
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props(lift)
@@ -1703,6 +1707,7 @@ func draw_world() -> void:
 			for i in range(ceili(rr.size.y/15.0)): draw_line(rr.position+Vector2(6,i*15),rr.position+Vector2(rr.size.x-6,i*15),Color("#b89262"),3)
 	if pilot: pilot.decks(self,cam)
 	for r in model.scaffolds():
+		if not fork.is_empty() and r in fork.decks: continue
 		if basin and r==basin.deck(): continue
 		if not bridge.is_empty() and r==bridge.rect: continue
 		if not lift.is_empty() and r==lift.deck: continue
@@ -1722,6 +1727,8 @@ func draw_world() -> void:
 		else: panel(rr,Color("#805c3d"),Color("#cba776"))
 	IceSlideInk.draw(self,model.world.ice_slide_layout(model.stage),cam,bounds)
 	mine_lift_ink.surface(self,lift,cam,BOARD.x)
+	if model.stage==1: PathForkInk.mine(self,fork,cam,bounds,swing_ink)
+	for tile:Dictionary in fork_ice: ice_bridge_ink.surface(self,tile,cam,bounds)
 	swing_ink.surface(self,model.optional_swing(),cam,bounds)
 	CrumbleSlopeInk.surface(self,model.optional_crumble(),cam,bounds)
 	ice_bridge_ink.surface(self,bridge,cam,bounds)
@@ -1745,6 +1752,7 @@ func draw_world() -> void:
 	Weather.near(self,bounds)
 	if appearance.debug_hitboxes: ActionInk.edges(self,bounds,lift)
 	ice_bridge_ink.warning(self,bridge,cam,bounds)
+	for tile:Dictionary in fork_ice: ice_bridge_ink.warning(self,tile,cam,bounds)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
 	arena_challenge_ink.signals(self,challenge)

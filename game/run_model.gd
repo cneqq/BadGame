@@ -93,6 +93,8 @@ var _mine_lift := MineLift.new()
 var _swing := World.SwingPlatform.new()
 var _crumble := World.CrumbleSlope.new()
 var mana_well := ManaWell.new()
+var _fork:Dictionary={}
+var _fork_ice := [World.IceBridge.new(),World.IceBridge.new()]
 var _ice_bridge := World.IceBridge.new()
 var _ice_slide := World.IceSlide.new()
 var haste_left:=0.0
@@ -324,7 +326,13 @@ func rocks() -> Array: return world.rocks(stage)
 func scaffolds() -> Array:
 	var gap=world.short_gap(stage)
 	if gap and gap.solid_deck(): return world.scaffolds(stage)+[gap.deck()]
-	return world.scaffolds(stage)+[_ice_bridge.deck()] if stage==2 and _ice_bridge.solid() else world.scaffolds(stage)
+	if stage!=2: return world.scaffolds(stage)
+	if _fork.is_empty() and not _ice_bridge.solid(): return world.scaffolds(stage)
+	var decks:=world.scaffolds(stage).duplicate()
+	if _ice_bridge.solid(): decks.append(_ice_bridge.deck())
+	for tile in _fork_ice:
+		if tile.solid(): decks.append(tile.deck())
+	return decks
 
 func _escape_steps() -> Array[Rect2]:
 	var steps:Array[Rect2]=world.crossing(stage).escape_steps()
@@ -347,6 +355,12 @@ func optional_swing()->Dictionary: return _swing.snapshot()
 
 func optional_mine_lift() -> Dictionary:
 	return _mine_lift.snapshot() if stage==MineLift.STAGE else {}
+
+func fork_ice_states()->Array:
+	var snapshots:=[]
+	if stage==2 and not _fork.is_empty():
+		for tile in _fork_ice: snapshots.append(tile.snapshot(elapsed))
+	return snapshots
 
 func optional_ice_bridge() -> Dictionary:
 	# Rendering reads a fresh value, never owns the phase or collider.
@@ -587,6 +601,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	mana_well.reset()
 	_mine_lift.enter(world,-1)
 	_ice_bridge.reset()
+	for tile in _fork_ice: tile.reset()
 	_ice_icicle.reset()
 	_blood_altar.reset()
 	_arena_challenge.reset()
@@ -676,8 +691,11 @@ func enter_stage() -> void:
 	loot.enter(stage,world.loot_props(stage))
 	mana_well.enter(world,stage)
 	_mine_lift.enter(world,stage)
+	_fork=world.fork_layout(stage)
 	if stage==2:
 		_ice_bridge.enter(world.ice_bridge_layout(stage))
+		for i in _fork_ice.size():
+			_fork_ice[i].enter({"rect":_fork.decks[i]} if not _fork.is_empty() else {})
 		_ice_icicle.enter(world)
 	if stage==BloodAltar.STAGE: _blood_altar.enter(world)
 	_refresh_combat_geometry()
@@ -1313,11 +1331,31 @@ func _refresh_combat_geometry() -> void:
 	route_edges = build_foe_routes()
 
 func _update_ice_bridge() -> void:
-	if stage!=2 or not _ice_bridge.step(p,grounded and not climbing,elapsed): return
+	if stage!=2: return
+	_step_panel(_ice_bridge)
+	if _fork.is_empty(): return
+	var reset_geometry:=false
+	for tile in _fork_ice:
+		_step_panel(tile)
+		# Let the upper route be tried again after returning to either bank.
+		# Never restore a panel under an actor still crossing the fork.
+		if not tile.solid() and grounded and (p.x<_fork.left-PLAYER_HALF or p.x>_fork.right+PLAYER_HALF):
+			var deck:Rect2=tile.deck()
+			var occupied:=false
+			for e:Dictionary in foes:
+				if e.hp>0 and deck.grow(55).has_point(Vector2(e.x,e.y)): occupied=true;break
+			if not occupied:
+				tile.reset()
+				tile.enter({"rect":deck})
+				reset_geometry=true
+	if reset_geometry: _refresh_combat_geometry()
+
+func _step_panel(tile)->void:
+	if not tile.step(p,grounded and not climbing,elapsed): return
 	# Refresh every consumer on the fracture tick: movement, drops, ranged
 	# collision, and foe support/return routes must all agree on the gap.
 	_refresh_combat_geometry()
-	var deck := _ice_bridge.deck()
+	var deck:Rect2 = tile.deck()
 	if grounded and _feet_touch_top(deck):
 		var other_support := false
 		for r:Rect2 in combat_solids:
@@ -1371,6 +1409,8 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	climbing = false
 	var run_speed:float = (.85 if difficulty==Challenge.HARD else 1.0)*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
 	v.x = _ice_slide.velocity(self,axis*run_speed,run_speed,dt)
+	if not _fork.is_empty() and grounded and p.x>=_fork.left-24.0 and p.x<=_fork.right+24.0 and not gear_dash.active() and dt>0.0 and absf(p.y-floor_y_at(p.x))<.08:
+		v.x=World.PathFork.surface_dx(_fork,p.x,v.x*dt)/dt
 	v.y += 1040.0*dt
 	var old_p:=p
 	var old_x := p.x
