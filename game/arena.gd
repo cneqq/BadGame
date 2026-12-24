@@ -1,5 +1,6 @@
 extends Node2D
 const TerrainInk=preload("res://game/terrain_ink.gd")
+const DebugHitboxInk=preload("res://game/debug_hitbox_ink.gd")
 const ActionInk=preload("res://game/action_ink.gd")
 const Weather=preload("res://game/weather.gd")
 const Venom=preload("res://game/venom_ink.gd")
@@ -1489,6 +1490,8 @@ func _draw() -> void:
 	_world_draw_y=0.0
 	draw_set_transform(Vector2.ZERO)
 	if model.state=="combat": draw_low_health()
+	# Final world pass: nothing in the scene can obscure collision ink; HUD stays on top.
+	if appearance.debug_hitboxes: DebugHitboxInk.draw(self)
 	draw_hud()
 	if model.state!="combat":
 		outcome.draw(self)
@@ -1667,6 +1670,7 @@ func draw_world() -> void:
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
 	TerrainInk.paint_rear(self,bounds)
+	Run.World.Waysides.draw(self,model.stage,model.world.waysides(model.stage),cam,bounds)
 	PathForkInk.backdrop(self,fork,ice,cam,bounds)
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
@@ -1750,7 +1754,6 @@ func draw_world() -> void:
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
 	Weather.near(self,bounds)
-	if appearance.debug_hitboxes: ActionInk.edges(self,bounds,lift)
 	ice_bridge_ink.warning(self,bridge,cam,bounds)
 	for tile:Dictionary in fork_ice: ice_bridge_ink.warning(self,tile,cam,bounds)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)

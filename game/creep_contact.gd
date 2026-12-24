@@ -23,12 +23,18 @@ static func solid(e: Dictionary) -> bool:
 	var cast: Dictionary=e.get("creep_cast",{})
 	return not (cast.get("kind")=="mole" and cast.get("phase")=="move")
 
+static func half_width(e:Dictionary)->float:
+	return clampf(float(e.h)*0.22,9.0,19.0)
+
+static func body_height(e:Dictionary)->float:
+	return clampf(float(e.h)*0.62,18.0,48.0)
+
 static func clearance(e: Dictionary) -> float:
 	# Gameplay core, not the transparent margins of the illustrated frame.
-	return 13.0+clampf(float(e.h)*0.22,9.0,19.0)
+	return 13.0+half_width(e)
 
 static func same_height(feet: float, e: Dictionary, hero_height: float) -> bool:
-	var height:=clampf(float(e.h)*0.62,18.0,48.0)
+	var height:=body_height(e)
 	return feet>float(e.y)-height+EPS and feet-hero_height<float(e.y)-EPS
 
 # One-way decks split walking lanes. A head can peek through the artwork

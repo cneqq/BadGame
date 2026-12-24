@@ -1,40 +1,92 @@
 extends "res://game/crossing.gd"
-## An optional upper route OVER the existing parkour basin. The base class
-## still owns its unmodified floor, recovery ledges and eastern stairs.
+## Short lockable crossing. The top has exactly two banks until the bridge
+## extends; the basin is a recovery lane leading BACK to the approach.
 const KEY_ACTION := "short_bridge_key"
 const OPEN_ACTION := "short_bridge_open"
 const KEY_ART := preload("res://game/night_key_ink.gd")
 const RoutePropArt := preload("res://game/route_prop_art.gd")
 const DECK_ART := preload("res://assets/scaffold_deck.svg")
 const DEPLOY_SECONDS := 0.60
-const LEVEL := 66.0
-const WIDTH := 256.0
+const WIDTH := 248.0
+const BANK_OFFSET := 202.0
+const INTERACT_REACH := 41.0
+const INTERACT_LEVEL := 5.0
 var carrying_key := false
 var lowering := -1.0
 
+func configure(index:int,origin:float,near_hinge:bool=false)->void:
+	super.configure(index,origin,near_hinge)
+	left=origin+BANK_OFFSET
+	carrying_key=false
+	lowering=-1.0
+
+func span()->float: return WIDTH
+
+func terrain_cuts()->Array[float]:
+	return [left,left+WIDTH]
+
+func height(x:float)->float:
+	return FLOOR+DEPTH if inside(x) else FLOOR
+
 func landing() -> Vector2:
-	# Western edge of the original middle chest platform.
-	return Vector2(origin_x+337.0,FLOOR-LEVEL)
+	return Vector2(left+WIDTH,FLOOR)
 
 func deck() -> Rect2:
-	return Rect2(landing()-Vector2(WIDTH,0),Vector2(WIDTH,15))
+	return Rect2(left,FLOOR,WIDTH,15.0)
 
 func approach() -> Rect2:
-	return Rect2(deck().position-Vector2(88.0,0),Vector2(88,15))
+	# The walkable launch bank is now ordinary flat terrain, not a floating
+	# one-way scaffold that can catch the player and shorten the real gap.
+	return Rect2(left-170.0,FLOOR,170.0,15.0)
+
+func reward_foot()->Vector2:
+	return landing()+Vector2(70.0,0.0)
+
+func escape_steps()->Array[Rect2]:
+	# Narrow emergency ledges seated into the WESTERN wall only. A fallen
+	# hero may jump back without dash/gear, even with Hard jump cooldown.
+	return [Rect2(left,FLOOR+48.0,38.0,18.0),Rect2(left,FLOOR+96.0,52.0,18.0)]
+
+func constrain(r,old:float)->void:
+	# Both walls share the ground's actual rim. Do not let the generic
+	# terrain snap pull feet through the east wall from the bottom. Near the
+	# rim, release contact so a correctly timed aerial crossing stays valid.
+	if not inside(old) or r.p.y<=FLOOR+.05: return
+	var inset:float=r.PLAYER_HALF*clampf((r.p.y-FLOOR)/18.0,.03,1.0)
+	var bound_left:=left+inset
+	var bound_right:=left+WIDTH-inset
+	if r.p.x<bound_left:
+		r.p.x=bound_left
+		r.v.x=maxf(0.0,r.v.x)
+	if r.p.x>bound_right:
+		r.p.x=bound_right
+		r.v.x=minf(0.0,r.v.x)
+
+# Reject projectiles crossing either subsurface wall or the actual bottom.
+# The shared combat solids handle recovery ledges/the deployed deck itself.
+func limit(a:Vector2,b:Vector2)->float:
+	if maxf(a.y,b.y)<=FLOOR or maxf(a.x,b.x)<left or minf(a.x,b.x)>left+WIDTH: return 1.0
+	var near:=1.0
+	if absf(b.x-a.x)>.001:
+		for edge:float in [left,left+WIDTH]:
+			var u:float=(edge-a.x)/(b.x-a.x)
+			if u>0 and u<near and lerpf(a.y,b.y,u)>FLOOR+.05: near=u
+	if b.y>a.y:
+		var u:float=(FLOOR+DEPTH-a.y)/(b.y-a.y)
+		if u>=0 and u<near and inside(lerpf(a.x,b.x,u)): near=u
+	return near
 
 func key_foot() -> Vector2:
-	# Within the first one-way escape step. Can be picked up and left
-	# using walking and jumping even on Hard and without a single item.
-	return Vector2(left+39.0,FLOOR+48.0)
+	return Vector2(left-126.0,FLOOR)
 
 func lock_foot() -> Vector2:
-	return deck().position-Vector2(28,0)
+	return Vector2(left-32.0,FLOOR)
 
 func solid_deck() -> bool:
 	return lowering>=DEPLOY_SECONDS
 
 func _near(r,foot:Vector2) -> bool:
-	return r.state=="combat" and r.grounded and not r.climbing and not r.night_controls_locked() and absf(r.p.x-foot.x)<41.0 and absf(r.p.y-foot.y)<5.0
+	return r.state=="combat" and r.grounded and not r.climbing and not r.night_controls_locked() and absf(r.p.x-foot.x)<INTERACT_REACH and absf(r.p.y-foot.y)<INTERACT_LEVEL
 
 func action(r) -> String:
 	if lowering>=0.0: return ""
@@ -64,16 +116,30 @@ func paint(c,cam:float,ink) -> void:
 	super.paint(c,cam,ink)
 	var start:=deck().position-Vector2(cam,0)
 	if start.x>1500 or start.x+WIDTH < -510: return
-	# The launch platform is already drawn by the normal scaffold renderer.
-	# Show its footing on the bank, rather than a floating start platform.
-	for offset:float in [-76.0,-11.0]:
-		var post:=start+Vector2(offset,8.0)
-		c.draw_line(post,Vector2(post.x,FLOOR+1.0),Color("#493831"),6,true)
+	# Show a rooted latch housing on each bank. The retracted span remains
+	# visibly empty in between; nothing resembles an invisible foothold.
+	for edge:Vector2 in [start,start+Vector2(WIDTH,0)]:
+		var side:=1.0 if edge.x>start.x else -1.0
+		var footing:=edge+Vector2(side*6.0,0.0)
+		var pin:=footing-Vector2(0,20.0)
+		c.draw_line(footing,pin,Color("#372c2d"),10,true)
+		c.draw_line(footing-Vector2(2,0),pin-Vector2(2,0),Color("#a27a48"),2,true)
+		c.draw_circle(pin,5.0,Color("#554751"),true,-1,true)
+		c.draw_circle(pin,2.0,Color("#e4c185"))
 	var lock:=lock_foot()-Vector2(cam,0)
 	if lowering<0:
-		KEY_ART._padlock(c,lock-Vector2(0,12))
+		# Attach the lock icon to a small planted sign, and visibly distinguish
+		# the key lying on the safe arrival bank from the chest on the far bank.
+		c.draw_line(lock,lock-Vector2(0,25),Color("#7b6244"),4,true)
+		KEY_ART._padlock(c,lock-Vector2(0,26))
 		if not carrying_key:
-			KEY_ART.icon(c,key_foot()-Vector2(cam,0),24)
+			var key:=key_foot()-Vector2(cam,0)
+			c.draw_circle(key-Vector2(0,14),18,Color(Color("#f4d293"),.19),true,-1,true)
+			KEY_ART.icon(c,key,24)
+		else:
+			var tag:=lock-Vector2(0,26)
+			c.draw_circle(tag,11.0,Color(Color("#c2e6a1"),.32),true,-1,true)
+			c.draw_circle(tag,10.5,Color("#bde19d"),false,1.5,true)
 	# Retractable deck is inaccessible during its short extension. Once it
 	# latches, one rect is shared by hero, AI and projectile geometry.
 	if lowering<0: return

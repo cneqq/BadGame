@@ -18,6 +18,7 @@ static func install(world,stage:int,s:Dictionary)->void:
 	if stage!=STAGE or posmod(hash([world.run_seed,"secret-cache-v1"]),2)!=0: return
 	var target:Dictionary={}
 	for obj:Dictionary in s.loot:
+		if obj.get("bridge_prize",false): continue
 		# Never stack a secret on the original lower lever/cache lock. The
 		# separate parkour chest sits on a platform, not the sampled floor.
 		if obj.has("cache") or obj.has("key_cache"): return

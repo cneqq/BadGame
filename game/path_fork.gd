@@ -14,7 +14,7 @@ static func install(w,stage:int,s:Dictionary)->void:
 	var target:Dictionary={}
 	for kind in ["chest","crate"]:
 		for obj:Dictionary in s.loot:
-			if obj.kind!=kind or obj.get("indoor",false) or obj.has("cache") or obj.has("secret") or obj.has("key_cache"): continue
+			if obj.get("bridge_prize",false) or obj.kind!=kind or obj.get("indoor",false) or obj.has("cache") or obj.has("secret") or obj.has("key_cache"): continue
 			if absf(obj.foot.y-w.floor_y_at(stage,obj.foot.x))>.05: continue
 			target=obj
 			break

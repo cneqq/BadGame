@@ -1176,7 +1176,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				var target := foe_center(e)
 				var around := Geometry2D.get_closest_point_to_segment(target,start,point)
 				var t := start.distance_to(around)/maxf(0.001,start.distance_to(point))
-				if t <= hit_progress and target.distance_to(around) <= 25.0*float(e.get("body_scale",1.0)) and clear_line(start,target):
+				if t <= hit_progress and target.distance_to(around) <= arrow_target_radius(e) and clear_line(start,target):
 					hit_progress = t
 					hit_index = enemy_index
 			if loot.arrow(self,start,point,hit_progress+(.000001 if hit_index<0 and travel>=1.0 else 0.0)):
@@ -1505,6 +1505,9 @@ func foe_hover(e: Dictionary) -> float:
 		if e.x >= r.position.x-17.0 and e.x <= r.end.x+17.0 and r.end.y <= e.y:
 			lift = minf(lift,maxf(0.0,e.y-r.end.y-43.0))
 	return lift
+
+static func arrow_target_radius(e:Dictionary)->float:
+	return 25.0*float(e.get("body_scale",1.0))
 
 func foe_center(e: Dictionary) -> Vector2:
 	return Vector2(e.x,e.y-foe_hover(e)-35.0*float(e.get("body_scale",1.0)))

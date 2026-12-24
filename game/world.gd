@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Waysides := preload("res://game/wayside_scenes.gd")
 const PathFork := preload("res://game/path_fork.gd")
 const Rolling=preload("res://game/rolling_ground.gd")
 const Crossing := preload("res://game/crossing.gd")
@@ -137,6 +138,7 @@ func generate(seed_value: int) -> void:
 		CrumbleSlope.install(self,stage,s)
 		PlainsPoi.install(self,stage,s)
 		PathFork.install(self,stage,s)
+		s.waysides=Waysides.plan(self,stage,s)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
@@ -184,9 +186,6 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 				gap.configure(0,x)
 				gap.mine_floor=stage==1
 				s.short_gap=gap
-				s.scaffolds.append(gap.approach())
-				for d in [[174,84,38],[337,78,66],[489,74,28]]:
-					s.scaffolds.append(Rect2(x+d[0],FLOOR-d[2],d[1],15))
 		else:
 			_emit(s,room,x,mirror,stage)
 		var room_end:=x+MODULE_WIDTH
@@ -457,6 +456,8 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 static func region_layout(stage: int) -> GDScript:
 	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
 
+func waysides(stage:int)->Array: return _stages[stage].waysides
+
 func fork_layout(stage:int)->Dictionary: return _stages[stage].get("fork",{})
 
 func crumble_layout(stage:int)->Dictionary: return _stages[stage].get("crumble",{}).duplicate()
@@ -500,10 +501,14 @@ func props(stage: int) -> Array: return _stages[stage].props
 func chunks(stage: int) -> Array: return _stages[stage].chunks
 func lights(stage: int) -> Array[Dictionary]: return _stages[stage].lights
 
+const LADDER_SIDE := 27.0
+const LADDER_ABOVE := 5.0
+const LADDER_BELOW := 8.0
+
 func ladder_for(stage: int, pos: Vector2, axis: float = 0.0):
 	for r in ladders(stage):
 		var center: float = r.get_center().x
-		if absf(pos.x-center) <= 27.0 and pos.y >= r.position.y-5.0 and pos.y <= r.end.y+8.0:
+		if absf(pos.x-center) <= LADDER_SIDE and pos.y >= r.position.y-LADDER_ABOVE and pos.y <= r.end.y+LADDER_BELOW:
 			if axis < 0 and pos.y <= r.position.y+0.02: continue
 			if axis > 0 and pos.y >= r.end.y-0.02: continue
 			return r

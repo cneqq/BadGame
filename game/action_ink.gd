@@ -1,29 +1,6 @@
 extends RefCounted
 const Light=preload("res://game/venom_ink.gd")
 
-# Draw only supported surfaces, never the decorative beams underneath.
-static func edges(v,bounds:Rect2,lift:Dictionary)->void:
-	var r=v.model
-	var left:float=bounds.position.x+v.cam
-	var right:float=bounds.end.x+v.cam
-	var rects:Array=r.scaffolds()+r.rocks()+r._escape_steps()+r.ladders()
-	if lift.get("player_support",false): rects.append(lift.deck)
-	var rim:=Color("#81efba")
-	for rect:Rect2 in rects:
-		if rect.end.x<left or rect.position.x>right: continue
-		rect.position.x-=v.cam
-		v.draw_rect(rect,Color(rim,.12))
-		v.draw_rect(rect,rim,false,1)
-	var line:=PackedVector2Array()
-	for i in range(floori(left/4),ceili(right/4)+1):
-		var x:=float(i*4)
-		line.append(Vector2(x-v.cam,r.floor_y_at(x)))
-	if line.size()>1: v.draw_polyline(line,rim,1.1,true)
-	v.draw_rect(Rect2(r.p-Vector2(v.cam+r.PLAYER_HALF,r.PLAYER_HEIGHT),Vector2(r.PLAYER_HALF*2,r.PLAYER_HEIGHT)),Color("#ffd786"),false,1)
-	for e in r.foes:
-		var center:Vector2=r.foe_center(e)-Vector2(v.cam,0)
-		v.draw_circle(center,14.0,Color("#fa8282"),false,1)
-
 static func stance(m)->Vector2:
 	if m.diving: return Vector2(.92,1.08)
 	if m.dive_stun>0:

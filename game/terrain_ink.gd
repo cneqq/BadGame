@@ -42,15 +42,8 @@ static func paint_rear(c,bounds:Rect2)->void:
 	var gap=m.world.short_gap(m.stage)
 	if gap: rear(c,gap,art,left,right)
 
-static func paint(c,bounds:Rect2)->void:
-	var m=c.model
-	var art:Texture2D=MATERIALS[m.stage]
-	var w:=float(art.get_width())
-	var left:float=bounds.position.x+c.cam
-	var right:float=bounds.end.x+c.cam
-	var paths:Array=[m.world.crossing(m.stage)]
-	var gap=m.world.short_gap(m.stage)
-	if gap: paths.append(gap)
+# Shared mesh/debug breakpoints: both sample the real floor on each side of a step.
+static func surface_cuts(m,left:float,right:float,paths:Array)->Array[float]:
 	var cuts:Array[float]=[left,right]
 	for i in range(floori(left/64)+1,ceili(right/64)):
 		cuts.append(i*64.0)
@@ -60,12 +53,24 @@ static func paint(c,bounds:Rect2)->void:
 	for path in paths:
 		for x in path.terrain_cuts():
 			if x>left and x<right: cuts.append(x)
-	# sample at 16 units, adding every shelf edge exactly by the route's height.
+	# Include every rolling-ground interpolation knot.
 	for s in m.world.rolling(m.stage).sections:
 		for i in s.samples.size():
 			var x:float=s.start+i*32
 			if x>left and x<right: cuts.append(x)
 	cuts.sort()
+	return cuts
+
+static func paint(c,bounds:Rect2)->void:
+	var m=c.model
+	var art:Texture2D=MATERIALS[m.stage]
+	var w:=float(art.get_width())
+	var left:float=bounds.position.x+c.cam
+	var right:float=bounds.end.x+c.cam
+	var paths:Array=[m.world.crossing(m.stage)]
+	var gap=m.world.short_gap(m.stage)
+	if gap: paths.append(gap)
+	var cuts:=surface_cuts(m,left,right,paths)
 	for i in range(cuts.size()-1):
 		var x0:=cuts[i]
 		var x1:=cuts[i+1]

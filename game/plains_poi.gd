@@ -23,7 +23,7 @@ static func bounds(poi:Dictionary)->Rect2:
 	return destination(poi,SPECS[poi.kind].crop)
 
 static func _ordinary(world,s:Dictionary,obj:Dictionary,kind:String)->bool:
-	if obj.state!="ready" or obj.get("indoor",false) or obj.has("cache") or obj.has("key_cache") or obj.has("secret") or obj.has("site"): return false
+	if obj.get("bridge_prize",false) or obj.state!="ready" or obj.get("indoor",false) or obj.has("cache") or obj.has("key_cache") or obj.has("secret") or obj.has("site"): return false
 	if obj.kind not in ["chest","crate"]: return false
 	if kind=="ruined_camp" and obj.kind!="crate": return false
 	if kind=="hidden_cache" and obj.kind!="chest": return false

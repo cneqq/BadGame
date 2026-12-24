@@ -65,7 +65,11 @@ static func plan(world,stage: int,s: Dictionary) -> Array[Dictionary]:
 		for dx in [-130,78,129]:
 			_add(result,CRATE,s.cabin+dx,world.FLOOR,3,0)
 			result.back().indoor=true
-	if s.has("short_gap"): _add(result,CHEST,s.short_gap.left+266,world.FLOOR-66,12,0)
+	if s.has("short_gap"):
+		var foot:Vector2=s.short_gap.reward_foot()
+		_add(result,CHEST,foot.x,foot.y,12,0)
+		# This prize belongs to the bridge, not later ordinary-loot dressing.
+		result.back().bridge_prize=true
 	if stage==1: _attach_mine_cache(world,s,result)
 	if stage==KEY_STAGE: _attach_night_key(world,s,result)
 	for obj in result:
@@ -81,7 +85,7 @@ static func _attach_mine_cache(world,s:Dictionary,result:Array[Dictionary]) -> v
 	for room:Dictionary in s.chunks:
 		if room.id!=world.OptionalRoutes.MINE.id: continue
 		for obj in result:
-			if obj.kind!=CHEST: continue
+			if obj.kind!=CHEST or obj.get("bridge_prize",false): continue
 			obj.foot=_room_foot(world,room,world.OptionalRoutes.MINE_CACHE)
 			obj.cache={"lever":_room_foot(world,room,world.OptionalRoutes.MINE_LEVER),"opened_at":-1.0}
 			return
@@ -269,6 +273,11 @@ func melee(r,origin:Vector2,facing:int,behind:float,reach:float,height:float) ->
 		var forward:=delta.x*facing
 		if forward>=-behind and forward<=reach and absf(delta.y)<=height and r.clear_line(origin,center): _hit(r,obj)
 
+static func projectile_target(obj:Dictionary)->Rect2:
+	var size:Vector2=SIZES[obj.kind]
+	var foot:Vector2=obj.foot
+	return Rect2(foot-Vector2(size.x*.5,size.y),size).grow(2.0)
+
 func arrow(r,a:Vector2,b:Vector2,limit:float) -> bool:
 	var selected: Dictionary={}
 	var first:=limit
@@ -276,10 +285,7 @@ func arrow(r,a:Vector2,b:Vector2,limit:float) -> bool:
 	for obj in objects:
 		if obj.state!="ready" or obj.kind==CHEST: continue
 		if obj.get("indoor",false) and r.cabin_reveal()<.5: continue
-		var size:Vector2=SIZES[obj.kind]
-		var foot:Vector2=obj.foot
-		var rect:=Rect2(foot-Vector2(size.x*.5,size.y),size).grow(2.0)
-		var t:=_segment_rect(a,run,rect)
+		var t:=_segment_rect(a,run,projectile_target(obj))
 		if t>=first or not r.clear_line(a,a+run*t): continue
 		selected=obj; first=t
 	if selected.is_empty(): return false
