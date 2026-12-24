@@ -151,6 +151,12 @@ var landing_compress := 0.0
 var frost_trails: Array[Dictionary] = []
 var boot_dust: Array[Dictionary] = []
 var held: Dictionary = {}
+# A tap between the last airborne physics tick and contact must not be lost.
+# Remember only a falling press, never the held state (no auto-repeat).
+const LANDING_TAP_WINDOW := 0.10
+var landing_tap_until := -1.0
+var landing_tap_owner := -2
+
 var overlay := ""
 var outcome := OutcomeInk.new()
 var passive_draft := DraftInk.new()
@@ -233,7 +239,7 @@ func _notification(what: int) -> void:
 		if home_art: home_art.cancel_press()
 		if outcome: outcome.cancel()
 		if passive_draft: passive_draft.cancel()
-		held.clear()
+		clear_control_input()
 		layout.cancel_drag()
 		save_audio_drag()
 		if model != null and model.state == "combat" and overlay == "": overlay = "pause"
@@ -259,7 +265,7 @@ func layout_view(view: Rect2, safe: Rect2) -> void:
 	home_art.set_view(local,local_safe if local_safe.has_area() else local)
 	gutter.set_area(local)
 	# A touch started before a resize must never become a different action.
-	held.clear()
+	clear_control_input()
 	outcome.cancel()
 	passive_draft.cancel()
 	layout.cancel_drag()
@@ -272,6 +278,10 @@ func local_pointer(p: Vector2) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.canceled:
+			if landing_tap_owner==event.index: landing_tap_until=-1.0
+			if model.state=="combat" and overlay=="":
+				held.erase(event.index)
+				return
 			if passive_draft_active():
 				if passive_draft.press_id==event.index: passive_draft.cancel()
 				return
@@ -282,7 +292,10 @@ func _input(event: InputEvent) -> void:
 				if home_art.press_id==event.index: home_art.cancel_press()
 				return
 		if event.pressed: pointer_down(event.index,local_pointer(event.position))
-		else: pointer_up(event.index,local_pointer(event.position))
+		else:
+			# A completed tap survives release; Android may reuse its pointer ID.
+			if landing_tap_owner==event.index: landing_tap_owner=-2
+			pointer_up(event.index,local_pointer(event.position))
 	elif event is InputEventScreenDrag:
 		pointer_drag(event.index,local_pointer(event.position))
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -331,10 +344,10 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_A, KEY_LEFT: model.press_gear_dash(-1)
 			KEY_D, KEY_RIGHT: model.press_gear_dash(1)
-			KEY_SPACE: model.jump_or_climb()
+			KEY_SPACE: press_jump(-2)
 			KEY_UP, KEY_W:
 				if model.near_gate() and not model.near_ladder(): try_gate()
-				else: model.jump_or_climb()
+				else: press_jump(-2)
 			KEY_DOWN, KEY_S: model.press_down()
 			KEY_F:
 				if model.near_gate(): try_gate()
@@ -343,6 +356,32 @@ func _input(event: InputEvent) -> void:
 			KEY_E, KEY_K: model.ability(1)
 			KEY_J: model.press_attack()
 			KEY_1, KEY_2: use_slot(event.keycode-KEY_1)
+
+func clear_control_input() -> void:
+	held.clear()
+	landing_tap_until=-1.0
+
+func press_jump(owner:int) -> void:
+	landing_tap_until=-1.0
+	if not model.grounded and not model.climbing and model.v.y>0.0:
+		if model.state=="combat" and not model.night_controls_locked() and not model.diving and not model.dropping_through and model.elapsed>=model.next_jump:
+			landing_tap_until=model.elapsed+LANDING_TAP_WINDOW
+			landing_tap_owner=owner
+		return
+	model.jump_or_climb()
+
+func consume_landing_tap() -> void:
+	if landing_tap_until<0.0: return
+	if model.elapsed>landing_tap_until+0.000001 or model.state!="combat" or model.night_controls_locked() or model.diving or model.dropping_through or model.climbing:
+		landing_tap_until=-1.0
+		return
+	if not model.grounded: return
+	landing_tap_until=-1.0
+	# Falling into a pit returns the hero to a bank, not a jumpable landing.
+	var gap=model.world.short_gap(model.stage)
+	if model.world.crossing(model.stage).return_fx>0.0 or (gap and gap.return_fx>0.0): return
+	# The airborne button showed a jump, not the contextual ladder action.
+	model.jump()
 
 func movement_axis(left: bool, right: bool) -> float:
 	return float(int(right)-int(left))
@@ -355,6 +394,7 @@ func _physics_process(dt: float) -> void:
 	var on_rail: bool = model.climbing
 	var falling: bool = not model.grounded and model.v.y>115.0 and not model.climbing
 	model.advance(dt,axis,held.values().has("attack") or Input.is_key_pressed(KEY_J))
+	consume_landing_tap()
 	if model.state in ["lost","won"]: challenge.record(model)
 	if on_rail and model.climbing and floori(old_foot_y/38.0)!=floori(model.p.y/38.0): _cue("rung")
 	if model.hero==1 and model.visual_attack_grounded and model.archer_plant<=0.0 and absf(model.v.x)>1.0:
@@ -381,7 +421,7 @@ func _physics_process(dt: float) -> void:
 	else: landing_compress = 0.0
 	frost_trails = FX.trail_update(frost_trails,model.arrows,dt)
 	if model.state != "combat":
-		held.clear()
+		clear_control_input()
 		outcome.track(model.state)
 		if model.state=="won": _cue("victory")
 		elif model.state=="lost": _cue("defeat")
@@ -488,7 +528,7 @@ func outcome_action(action: int) -> void:
 
 func use_world_action()->void:
 	if not model.interact_world(): return
-	held.clear()
+	clear_control_input()
 	if model.merchant_shop and model.state=="preparing": open_shop()
 
 func return_to_counter()->void:
@@ -619,14 +659,14 @@ func open_shop() -> void:
 
 func open_overlay(which: String) -> void:
 	model.clear_dash_taps()
-	held.clear()
+	clear_control_input()
 	if overlay!=which: _cue("tap")
 	overlay = which
 	update_home_visibility()
 	queue_redraw()
 
 func clear_overlay() -> void:
-	held.clear()
+	clear_control_input()
 	overlay = ""
 	update_home_visibility()
 	queue_redraw()
@@ -1020,7 +1060,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		if action=="left": model.press_gear_dash(-1)
 		elif action=="right": model.press_gear_dash(1)
 	match action:
-		"jump": model.jump_or_climb()
+		"jump": press_jump(id)
 		"drop": model.press_down()
 		"attack": model.press_attack()
 		"fury": model.ability(0)
