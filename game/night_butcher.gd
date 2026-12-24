@@ -1,15 +1,18 @@
 extends RefCounted
 ## PvE final boss. Latching stuns during the pull; only a completed pull
 ## extends that stun by one second and starts the two-second cleaver flurry.
+const Leap = preload("res://game/night_leap.gd")
+const SEEK_TIME := .48
+const SEEK_TURN_RATE := 1.42 # radians/second, never reverses after a dodge
 const HOOK_CAST_RANGE := 475.0
 const HOOK_TRAVEL := 555.0
 const SPEC := {"name":"Ночной мясник","sprite":"boss_night_butcher","source":"Original Boss",
 	"hp":4000.0,"mana":0.0,"damage_min":28.0,"damage_max":35.0,"xp":115,"x":0.0,
 	"speed":88.0,"range":HOOK_CAST_RANGE,"h":116.0,"hover":0.0,"style":"night_butcher","windup":0.78,"recovery":1.20}
 const RADII := {"slam":101.0,"mist":117.0,"knife":112.0,"hook_swing":116.0}
-const CAST_TIME := {"chain":0.69,"slam":0.78,"mist":1.00,"knife":.38,"hook_swing":.46}
-const LABEL := {"chain":"Цепной захват","slam":"Раскол земли","mist":"Мёртвый туман","knife":"Удар ножом","hook_swing":"Удар крюком"}
-const COLORS := {"chain":Color("#ffc78f"),"slam":Color("#ff9d71"),"mist":Color("#bbdf7b"),"knife":Color("#ffd098"),"hook_swing":Color("#ffc78f")}
+const CAST_TIME := {"chain":0.69,"seeking_chain":.86,"leap":.72,"slam":0.78,"mist":1.00,"knife":.38,"hook_swing":.46}
+const LABEL := {"chain":"Цепной захват","seeking_chain":"Ищущий крюк","leap":"Прыжок мясника","slam":"Раскол земли","mist":"Мёртвый туман","knife":"Удар ножом","hook_swing":"Удар крюком"}
+const COLORS := {"chain":Color("#ffc78f"),"seeking_chain":Color("#e591ff"),"leap":Color("#ffac66"),"slam":Color("#ff9d71"),"mist":Color("#bbdf7b"),"knife":Color("#ffd098"),"hook_swing":Color("#ffc78f")}
 const MIST_LIFE := 1.55
 const REEL_TIME := 0.30
 const STUN_TIME := 1.0
@@ -34,11 +37,13 @@ static func hook_hand(r,e:Dictionary,frame:int)->Vector2:
 static func release(r,e:Dictionary)->void:
 	var mode:String=e.boss_mode
 	e.boss_cast=mode
-	if mode=="chain": e.pursue_until=r.elapsed+3.8
+	if mode in ["chain","seeking_chain"]:
+		e.pursue_until=r.elapsed+3.8
+		e.chain_count=int(e.get("chain_count",0))+1
 	e.boss_cast_count+=1
 	e.boss_cast_timer=0.46
 	e.cooldown=1.5 if mode=="slam" else (2.12 if mode=="mist" else 1.72)
-	r.audio_cue.emit("swing" if mode in ["knife","hook_swing"] else "night_"+mode)
+	r.audio_cue.emit("swing" if mode in ["knife","hook_swing","leap"] else ("night_chain" if mode=="seeking_chain" else "night_"+mode))
 	if mode in ["knife","hook_swing"]:
 		e.cooldown=.64
 		var forward:float=(r.p.x-e.x)*e.aim
@@ -46,13 +51,15 @@ static func release(r,e:Dictionary)->void:
 			r.take_hit(e)
 		return
 	match mode:
-		"chain":
+		"chain","seeking_chain":
 			var origin:Vector2=hook_hand(r,e,0)
 			var direction:Vector2=origin.direction_to(e.aim_point)
 			if direction.length_squared()<.001: direction=Vector2(e.aim,0)
 			e.hook_phase="out"
 			e.hook_frame=0
-			r.bolts.append({"pos":origin,"vel":direction*HOOK_SPEED,"life":HOOK_TRAVEL/HOOK_SPEED,"source":e,"kind":"night_chain","origin":origin,"phase":"out","clock":0.0})
+			r.bolts.append({"pos":origin,"vel":direction*HOOK_SPEED,"life":HOOK_TRAVEL/HOOK_SPEED,"source":e,"kind":"night_chain","origin":origin,"phase":"out","clock":0.0,"seeking":mode=="seeking_chain"})
+		"leap":
+			Leap.begin(r,e)
 		"slam":
 			if absf(r.p.x-e.x)<=RADII.slam and absf(r.p.y-e.y)<35 and r.clear_line(r.foe_center(e),r.p-Vector2(0,30)):
 				r.take_hit(e)
@@ -89,15 +96,17 @@ static func rapid(r,e:Dictionary,dt:float)->bool:
 
 static func tick(r,e:Dictionary,dt:float)->void:
 	if e.returning or not e.alert:
+		Leap.cancel(e)
 		e.erase("rapid_started_at")
 		e.wind=0.0
 		e.mist_life=0.0
+		if e.falling: return
 		if not e.rooted>0.0:
 			if not r.foe_return_route(e,dt) and absf(e.x-e.home)>3.0:
 				e.facing=1 if e.home>e.x else -1
 				r.foe_walk(e,e.home,dt)
 		return
-	if rapid(r,e,dt): return
+	if Leap.advance(r,e,dt) or rapid(r,e,dt): return
 	# The casting hand stays extended until the hook is physically back.
 	if not String(e.get("hook_phase","")).is_empty(): return
 	if float(e.get("mist_life",0.0))>0.0:
@@ -120,10 +129,16 @@ static func tick(r,e:Dictionary,dt:float)->void:
 	var mode:=""
 	var pursuing:bool=r.elapsed<float(e.get("pursue_until",0.0))
 	if e.cooldown<=0.0 and absf(r.p.y-e.y)<142.0 and line:
-		if absf(dx)<=115.0:
+		if e.rooted<=0.0 and absf(dx)>=60.0 and absf(dx)<=245.0 and r.elapsed>=float(e.get("leap_after",0.0)) and (pursuing or int(e.boss_cast_count)%3==1):
+			var landing:=Leap.destination(r,e)
+			if landing.is_finite():
+				mode="leap"
+				e.leap_goal=landing
+				e.leap_after=r.elapsed+6.5
+		if mode.is_empty() and absf(dx)<=115.0:
 			mode=["knife","hook_swing","slam","knife","mist","hook_swing"][int(e.boss_cast_count)%6]
-		elif not pursuing and absf(dx)<=e.range and (int(e.boss_cast_count)%3==0 or absf(dx)>285.0):
-			mode="chain"
+		elif mode.is_empty() and not pursuing and absf(dx)<=e.range and (int(e.boss_cast_count)%3==0 or absf(dx)>285.0):
+			mode="chain" if int(e.get("chain_count",0))%2==0 else "seeking_chain"
 	if not mode.is_empty():
 		e.boss_mode=mode
 		e.windup=CAST_TIME[mode]
@@ -136,7 +151,7 @@ static func tick(r,e:Dictionary,dt:float)->void:
 	if absf(r.p.y-e.y)>34.0 and (r.grounded or r.climbing) and r.foe_change_tier(e,r.p.x,r.p.y,dt): return
 	if absf(dx)>69.0: r.foe_walk(e,r.p.x,dt,2.35 if pursuing else 1.0)
 
-# Only this boss owns this state. Outbound travel is one fixed straight line;
+# Only this boss owns this state. The original cast remains perfectly straight;
 # a returning hook is visual only, never damages or catches a second time.
 static func retract(r,bolt:Dictionary)->void:
 	var e:Dictionary=bolt.source
@@ -173,10 +188,19 @@ static func projectile(r,bolt:Dictionary,dt:float)->bool:
 		"out":
 			e.hook_frame=clampi(floori(bolt.clock*16.0),0,2)
 			var last:Vector2=bolt.pos
-			var end:Vector2=last+bolt.vel*minf(dt,maxf(0.0,bolt.life))
+			var travel_dt:=minf(dt,maxf(0.0,bolt.life))
+			var seek_dt:=minf(travel_dt,maxf(0.0,SEEK_TIME-(float(bolt.clock)-dt)))
+			if bolt.get("seeking",false) and seek_dt>0.0 and r.clear_line(last,chest) and r.clear_line(hand,chest):
+				var velocity:Vector2=bolt.vel
+				var turn:=velocity.angle_to(chest-last)
+				bolt.vel=velocity.rotated(clampf(turn,-SEEK_TURN_RATE*seek_dt,SEEK_TURN_RATE*seek_dt))
+			var end:Vector2=last+bolt.vel*travel_dt
 			var limit:float=r.segment_limit(last,end)
 			bolt.pos=last.lerp(end,limit)
 			bolt.life-=dt
+			if bolt.get("seeking",false) and not r.clear_line(hand,bolt.pos):
+				retract(r,bolt)
+				return false
 			var nearest:Vector2=last if last.distance_squared_to(bolt.pos)<.001 else Geometry2D.get_closest_point_to_segment(chest,last,bolt.pos)
 			if chest.distance_to(nearest)<24.0 and r.clear_line(last,chest) and r.clear_line(hand,chest):
 				if r.immunity>0.0 or r.night_hook_latched:

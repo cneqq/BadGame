@@ -139,11 +139,44 @@ func facing_zone(tag:String,category:String,p:Vector2,direction:float,back:float
 	var x1:=p.x+front*direction
 	box(tag,category,Rect2(minf(x0,x1),p.y-height,absf(x1-x0),height*2))
 
+# Preview the same footstep solver as the actual dash, not a straight melee
+# rectangle. A fresh obstacle can shorten the already locked trajectory.
+func mine_zones(r,e:Dictionary)->void:
+	var feet:=Vector2(e.x,e.y)
+	var cast:Dictionary=e.mine_cast
+	if e.boss_mode=="rupture":
+		if e.wind>0.0:
+			var half:=Vector2(r.Mine.RUNE_RADIUS,r.Mine.RUNE_HEIGHT)
+			box("seeker_rupture","windup",Rect2(Vector2(e.aim_point)-half,half*2.0))
+		return
+	if e.boss_mode!="blood_dash" or cast.hit: return
+	var contact:=Vector2(r.Mine.DASH_REACH,40.0)
+	if cast.moving:
+		box("seeker_dash_contact","damage",Rect2(feet-contact,contact*2.0))
+		return
+	if e.wind<=0.0: return
+	var probe:=e.duplicate()
+	box("seeker_dash_start","windup",Rect2(feet-contact,contact*2.0))
+	var last:=feet
+	for i in range(ceili(float(r.Mine.DASH_RANGE)/float(r.Mine.FOOT_STEP))+1):
+		var dx:=clampf(float(cast.end)-float(probe.x),-r.Mine.FOOT_STEP,r.Mine.FOOT_STEP)
+		if absf(dx)<.01: break
+		var allowed:bool=r.Mine.step_on_surface(r,probe,dx,absf(dx)/r.Mine.DASH_SPEED)
+		var next:=Vector2(probe.x,probe.y)
+		if not last.is_equal_approx(next):
+			line("seeker_dash_path","windup",last,next)
+			last=next
+		if not allowed: break
+	box("seeker_dash_end","windup",Rect2(last-contact,contact*2.0))
+
 # Screen poses do not imply persistent damage. Show authored range while a
 # strike is armed, a real contact while it is active, and nothing in recovery.
 func attack_zones(r,e:Dictionary)->void:
 	var feet:=Vector2(e.x,e.y)
 	if e.style=="night_butcher":
+		if e.has("leap_goal"):
+			var half:=Vector2(r.Night.Leap.RADIUS,r.Night.Leap.MAX_FEET_DELTA)
+			box("boss_leap_landing","windup",Rect2(Vector2(e.leap_goal)-half,half*2))
 		if e.get("mist_life",0.0)>0.0:
 			var half:=Vector2(r.Night.RADII.mist,75)
 			box("boss_mist","damage",Rect2(feet-half,half*2))
@@ -156,6 +189,13 @@ func attack_zones(r,e:Dictionary)->void:
 		elif e.wind>0.0 and e.boss_mode=="slam":
 			var half:=Vector2(r.Night.RADII.slam,35)
 			box("boss_slam","windup",Rect2(feet-half,half*2))
+		return
+	if e.style=="archer_boss" and e.wind>0.0 and e.boss_mode=="rain":
+		for x:float in e.rain_xs:
+			box("drow_rain_lane","windup",Rect2(x-r.DrowBoss.RADIUS,e.rain_floor-r.DrowBoss.RAIN_HEIGHT,2*r.DrowBoss.RADIUS,r.DrowBoss.RAIN_HEIGHT))
+		return
+	if e.style=="seeker_boss" and e.has("mine_cast"):
+		mine_zones(r,e)
 		return
 	if e.has("creep_cast"): return
 	if e.charge_timer>0.0 and not e.charge_hit:
@@ -207,7 +247,9 @@ func hazards(r)->void:
 	for b:Dictionary in r.bolts:
 		var kind:String=b.get("kind","bolt")
 		if kind=="night_chain" and b.phase!="out": continue
-		if kind=="creep_spit": point_marker(kind,b.pos)
+		if kind=="drow_rain":
+			if not b.cast.spent: ring(kind,"damage",b.pos,r.DrowBoss.RADIUS)
+		elif kind=="creep_spit": point_marker(kind,b.pos)
 		elif kind!="creep_feather" or not b.volley.spent: ring(kind,"damage",b.pos,41.0 if kind=="gust" else (18.0 if kind=="creep_feather" else 24.0))
 	for pool:Dictionary in r.creep_pools:
 		if pool.ticks>=r.CreepActions.POOL_TICKS: continue

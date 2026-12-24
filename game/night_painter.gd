@@ -14,8 +14,12 @@ static func actor(v,e:Dictionary,feet:Vector2,tint:Color)->void:
 	var flurry:=Night.rapid_age(v.model,e)
 	if e.wind>0.0:
 		face=e.aim
-		row=1 if e.boss_mode in ["chain","hook_swing"] else (3 if e.boss_mode in ["slam","knife"] else 0)
+		row=1 if e.boss_mode in ["chain","seeking_chain","hook_swing"] else (3 if e.boss_mode in ["slam","leap","knife"] else 0)
 		frame=clampi(floori(8.0*(1.0-e.wind/e.windup)),0,7)
+	elif e.has("leap_origin"):
+		face=e.aim
+		row=4
+		frame=clampi(floori(3+float(e.leap_age)*5.0/Night.Leap.DURATION),3,7)
 	elif not String(e.get("hook_phase","")).is_empty():
 		face=e.aim
 		row=2
@@ -29,9 +33,9 @@ static func actor(v,e:Dictionary,feet:Vector2,tint:Color)->void:
 		else:
 			row=4
 			frame=clampi(floori(8.0*(phase-Night.RAPID_WINDUP)/(Night.RAPID_PERIOD-Night.RAPID_WINDUP)),0,7)
-	elif e.boss_cast_timer>0.0 and e.boss_cast!="chain":
+	elif e.boss_cast_timer>0.0 and e.boss_cast not in ["chain","seeking_chain"]:
 		face=e.aim
-		row=2 if e.boss_cast in ["chain","hook_swing"] else (4 if e.boss_cast in ["slam","knife"] else 0)
+		row=2 if e.boss_cast in ["chain","seeking_chain","hook_swing"] else (4 if e.boss_cast in ["slam","leap","knife"] else 0)
 		frame=clampi(floori(8.0*(1.0-e.boss_cast_timer/.46)),0,7)
 	elif absf(e.motion_vx)>1 and e.rooted<=0 and e.mist_life<=0 and not e.falling and v.tex.has(Walker.KEY):
 		var height:=WorldInk.height(e.h)
@@ -57,7 +61,25 @@ static func area(v,e:Dictionary)->void:
 	var center:=Vector2(e.x-v.cam,e.y-2)
 	var warm:bool=e.wind>0.0
 	var part:=1.0-clampf(float(e.wind)/maxf(.01,e.windup),0.0,1.0)
-	if mode=="chain":
+	if mode=="leap":
+		if not warm and not e.has("leap_goal") and e.boss_cast_timer<=0.0: return
+		var goal:Vector2=e.get("leap_goal",Vector2(e.x,e.y))
+		var left:=goal-Vector2(v.cam,3)
+		var radius:=Night.Leap.RADIUS
+		var ring:=PackedVector2Array()
+		for j in 33:
+			var a:=TAU*j/32.0
+			ring.append(left+Vector2(cos(a)*radius,sin(a)*7))
+		v.draw_colored_polygon(ring.slice(0,32),Color(c,.13+.14*part))
+		v.draw_polyline(ring,Color(c,.86),2,true)
+		for side in [-1,1]:
+			var edge:=left+Vector2(side*radius,0)
+			v.draw_line(edge,edge+Vector2(-side*6,-10),c,2,true)
+		if not warm and not e.has("leap_goal"):
+			var wave:=clampf(1.0-e.boss_cast_timer/.46,0,1)
+			v.draw_arc(left,radius*wave,PI,TAU,32,Color(c,1.0-wave),3,true)
+		return
+	if mode in ["chain","seeking_chain"]:
 		if not warm: return
 		var origin:Vector2=Night.hook_hand(v.model,e,0)
 		var aim:Vector2=e.aim_point-origin
@@ -69,6 +91,10 @@ static func area(v,e:Dictionary)->void:
 		v.draw_dashed_line(origin,end,Color(c,.45+.48*part),2,8,true,true)
 		var sigil:Vector2=e.aim_point-Vector2(v.cam,0)
 		v.draw_arc(sigil,11.0-4.0*part,0,TAU,24,Color(c,.85),1.5,true)
+		if mode=="seeking_chain":
+			# Forked reticle distinguishes the steering cast without text or colour.
+			for side in [-1,1]:
+				v.draw_arc(sigil,17.0,side*PI*.5-.52,side*PI*.5+.52,8,c,2.4,true)
 		return
 	if mode in ["knife","hook_swing"]:
 		if warm:
@@ -145,5 +171,7 @@ static func chain(v,bolt:Dictionary)->void:
 		v.draw_set_transform(Vector2(0,v._world_draw_y))
 	else:
 		v.draw_polyline(PackedVector2Array([to-dir*11+norm*6,to+dir*4,to+dir*7-norm*5,to+dir*2-norm*8]),Color("#ffe3a7"),2.8,true)
+	if bolt.get("seeking",false) and phase=="out":
+		v.draw_arc(to,7.0,0,TAU,14,Color("#edabff"),1.7,true)
 	if phase=="reel" and float(bolt.clock)<.09:
 		v.draw_arc(to,6.0+float(bolt.clock)*50.0,0,TAU,16,Color(1,.78,.45,.75*(1.-float(bolt.clock)/.09)),1.6,true)

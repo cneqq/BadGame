@@ -10,6 +10,7 @@ const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
 const ArenaChallenge := preload("res://game/arena_challenge.gd")
 const BloodAltar := preload("res://game/blood_altar.gd")
+const DrowBoss := preload("res://game/drow_boss.gd")
 const IceIcicle := preload("res://game/ice_icicle.gd")
 const MineLift := preload("res://game/mine_lift.gd")
 const ManaWell := preload("res://game/mana_well.gd")
@@ -287,13 +288,20 @@ func night_controls_locked() -> bool:
 	return night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
 
 func begin_night_reel(duration: float) -> void:
+	night_hook_latched=true
+	night_stun_left=duration+Night.STUN_TIME
+	_interrupt_for_night_stun()
+
+func stun_on_night_impact(duration:float)->void:
+	night_stun_left=maxf(night_stun_left,duration)
+	_interrupt_for_night_stun()
+
+func _interrupt_for_night_stun()->void:
 	_crumble.detach(self)
 	_swing.detach(self)
 	creep_ride.leave(self)
 	reset_dive()
 	cancel_dash()
-	night_hook_latched=true
-	night_stun_left=duration+Night.STUN_TIME
 	v.x=0.0
 	ascent_rail=Rect2()
 	climbing=false
@@ -1268,6 +1276,10 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	loot.tick(self,dt)
 	passives.tick_bleeds(self)
 	passives.flush_death_bursts(self)
+	# Consume the previous frame of stun after input but before processing a
+	# new landing/latch/arrival. Neither frame steals time from the updated status.
+	night_stun_left=maxf(0.0,night_stun_left-dt)
+	if night_stun_left<.000001: night_stun_left=0.0
 	for i in range(foes.size()-1,-1,-1):
 		var e := foes[i]
 		if e.hp <= 0:
@@ -1299,20 +1311,21 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			foes.remove_at(i)
 		elif e.get("elite_add",false) and elites.expired(self,e): foes.remove_at(i)
 		elif hero==2 and butcher.holding(e):
+			if e.has("mine_cast"): Mine.cancel(e)
+			if e.style=="night_butcher": Night.Leap.cancel(e)
 			if e.has("creep_cast"): CreepActions.cancel(self,e)
 			if e.falling: foe_air(e,e.x,dt,false)
 			butcher_chain.pos=foe_center(e)
 		else: update_foe(e,dt)
 	creep_ride.after_foes(self,dt)
 	elites.step(self)
-	# Consume the previous frame of stun after input but before processing a
-	# new latch/arrival. Neither frame steals time from the updated status.
-	night_stun_left=maxf(0.0,night_stun_left-dt)
-	if night_stun_left<.000001: night_stun_left=0.0
 	for i in range(bolts.size()-1,-1,-1):
 		var bolt := bolts[i]
 		if bolt.get("kind","")=="night_chain":
 			if Night.projectile(self,bolt,dt): bolts.remove_at(i)
+			continue
+		if bolt.get("kind","")=="drow_rain":
+			if DrowBoss.tick_arrow(self,bolt,dt): bolts.remove_at(i)
 			continue
 		if bolt.get("kind","")=="creep_spit":
 			if CreepActions.spit(self,bolt,dt): bolts.remove_at(i)
@@ -1330,6 +1343,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			elif goal.distance_to(Geometry2D.get_closest_point_to_segment(goal,tail,bolt.pos))<41 and clear_line(tail,goal):
 				if immunity<=0:
 					night_stun_left=.72
+					DrowBoss.landed_gust(self,bolt.source)
 					gust_push=signf(bolt.vel.x)*91.0
 					climbing=false
 					ascent_rail=Rect2()
@@ -1361,7 +1375,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		night_hook_latched=false
 		night_stun_left=0.0
 		for i in range(bolts.size()-1,-1,-1):
-			if bolts[i].get("kind","")=="night_chain":
+			if bolts[i].get("kind","")=="drow_rain":
+				bolts.remove_at(i)
+			elif bolts[i].get("kind","")=="night_chain":
 				bolts[i].source.hook_phase=""
 				bolts.remove_at(i)
 	elif stage+1 == World.NAMES.size() and final_boss_defeated:
@@ -1785,6 +1801,12 @@ func foe_change_tier(e: Dictionary, dest_x: float, dest_y: float, dt: float) -> 
 	return false
 
 func fire_boss_bow(e: Dictionary, origin: Vector2) -> void:
+	if e.boss_mode=="rain":
+		DrowBoss.release(self,e)
+		e.boss_cast="rain"
+		e.boss_cast_timer=.34
+		e.boss_cast_count+=1
+		return
 	if e.boss_mode=="gust":
 		bolts.append({"pos":Vector2(origin.x,e.y-35),"vel":Vector2(e.aim*490,0),"source":e,"life":.76,"kind":"gust"})
 		e.boss_cast="gust"
@@ -1807,6 +1829,8 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	if stage==2 and e.style=="archer_boss" and not world.crossing(stage).pit(): return
 	e.turn_lock=maxf(0,float(e.get("turn_lock",0.0))-dt)
 	if float(e.get("stun",0.0))>0.0:
+		if e.has("mine_cast"): Mine.cancel(e)
+		if e.style=="night_butcher": Night.Leap.cancel(e)
 		e.stun=maxf(0.0,e.stun-dt)
 		e.motion_vx=0.0
 		e.wind=0.0
@@ -1828,7 +1852,8 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	var rooted: bool = e.rooted > 0.0
 	e.motion_vx = 0.0
 	e.flash = maxf(0.0,e.flash-dt)
-	e.cooldown = maxf(0.0,e.cooldown-(dt*1.2 if difficulty==Challenge.HARD else dt))
+	var bow_rate:float=DrowBoss.HASTE_RATE if e.style=="archer_boss" and DrowBoss.hasted(self,e) else 1.0
+	e.cooldown = maxf(0.0,e.cooldown-bow_rate*(dt*1.2 if difficulty==Challenge.HARD else dt))
 	e.chill = maxf(0.0,e.chill-dt)
 	e.boss_cast_timer = maxf(0.0,e.boss_cast_timer-dt)
 	e.landing_pause = maxf(0.0,e.landing_pause-dt)
@@ -1856,6 +1881,8 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	e.alert = memory_allowed and e.aggro_time > 0.0
 	var dest: float = p.x if e.alert else e.home
 	var dest_y: float = p.y if e.alert else e.home_y
+	if e.has("mine_cast") and (not e.alert or rooted or e.falling or not is_nan(e.ladder_exit)):
+		Mine.cancel(e)
 	if e.has("creep_cast") and (e.returning or e.falling or not is_nan(e.ladder_exit)): CreepActions.cancel(self,e)
 	if not is_nan(e.ladder_exit):
 		if rooted: return
@@ -1871,6 +1898,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	if e.style=="night_butcher":
 		Night.tick(self,e,dt)
 		return
+	if e.style=="seeker_boss" and Mine.special(self,e,dt,line): return
 	if e.has("creep_cast") and CreepActions.advance(self,e,dt): return
 	if e.charge_timer > 0.0:
 		if rooted:
@@ -1895,7 +1923,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			e.aim=1 if gap>=0 else -1
 			if e.style in ["bolt","archer_boss"]:
 				e.aim_point=aimed_point(origin,440 if e.boss_mode=="volley" else 510)
-		e.wind = maxf(0.0,e.wind-attack_clock(dt))
+		e.wind = maxf(0.0,e.wind-attack_clock(dt)*(bow_rate if e.style=="archer_boss" and e.boss_mode in ["aim","volley"] else 1.0))
 		if e.wind <= 0.0:
 			match e.style:
 				"archer_boss": fire_boss_bow(e,origin)
@@ -1905,7 +1933,6 @@ func update_foe(e: Dictionary, dt: float) -> void:
 					audio_cue.emit("swing")
 					var forward:float = gap*e.aim
 					if forward>=-18.0 and forward<e.range+9.0 and absf(p.y-e.y)<43.0 and line:
-						if e.boss_mode=="rupture" and immunity<=0: rupture_left=4.0
 						take_hit(e)
 				"bolt":
 					var vel := (Vector2(e.aim_point)-origin).normalized()*(360.0 if stage==0 else 398.0)
@@ -1934,15 +1961,10 @@ func update_foe(e: Dictionary, dt: float) -> void:
 		if e.cooldown <= 0.0:
 			if CreepActions.begin(self,e,target): return
 			if e.style=="archer_boss":
-				e.boss_mode = "volley" if e.boss_cast_count%3==2 else "aim"
-				e.windup = 0.84 if e.boss_mode=="volley" else 0.68
-				if e.boss_cast_count%4==1 and absf(p.y-e.y)<40:
-					e.boss_mode="gust"
-					e.windup=.88
+				DrowBoss.prepare(self,e)
 			elif e.style=="seeker_boss":
 				e.windup=Mine.FURY_WINDUP if Mine.enraged(e) else float(Mine.SPEC.windup)
-				e.boss_mode="rupture" if e.boss_cast_count%3==1 and rupture_left<=0 else "slash"
-				if e.boss_mode=="rupture": e.windup=.94
+				e.boss_mode="slash"
 			e.wind = e.windup
 			e.aim = e.facing
 			e.aim_point = target

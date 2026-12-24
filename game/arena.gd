@@ -1431,9 +1431,13 @@ func boss_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 		upper_frame = clampi(1+floori((1.0-FX.timer_part(e.boss_cast_timer,.34))*7.0),1,7)
 		face_boss = e.aim
 	var palette := Color(.72,.86,1.26)*tint
+	if Run.DrowBoss.hasted(model,e): palette=palette.lerp(Color("#b2f6ff"),.33+.13*sin(clock*15))
 	hero_actor("archer",feet,WorldInk.height(e.h),face_boss,palette,Vector4i(frame,row,upper_frame,upper_row),face_boss,Vector2.ONE,HeroInk.boss_pose(e,model.elapsed))
 
 func boss_telegraph(e: Dictionary) -> void:
+	if e.boss_mode=="rain":
+		Run.DrowBoss.warning(self,e)
+		return
 	if e.boss_mode=="gust":
 		var start:=Vector2(e.x-cam,e.y-35)
 		draw_line(start,start+Vector2(e.aim*372,0),Color(.45,.87,1,.19),62)
@@ -1490,17 +1494,26 @@ func seeker_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
 	if absf(e.motion_vx)>1.0 or e.falling:
 		pose=HeroInk.loop_pose("hunter",HeroInk.RUN,absf(e.x)*.012)
 		fallback=Vector4i(Motion.phase(absf(e.x)*.12),1,0,1)
-	if e.wind>0.0:
+	var cast:Dictionary=e.get("mine_cast",{})
+	if cast.get("moving",false):
+		direction=e.aim
+		pose=Vector2i(HeroInk.THRUST,HeroInk.HUNTER_CONTACT)
+		for j in 3:
+			var tip:=feet+Vector2(-direction*(7+j*3),-17-j*8)
+			draw_line(tip-Vector2(direction*(27-j*4),-2),tip,Color(1.0,.22,.21,.65-j*.13),2.0,true)
+	elif e.wind>0.0:
 		direction=e.aim
 		var progress:=1.0-clampf(float(e.wind/e.windup),0.0,1.0)
-		pose=HeroInk.preparation(HeroInk.HUNTER_CONTACT,progress)
+		var clip:=HeroInk.MARK if e.boss_mode=="rupture" else (HeroInk.THRUST if e.boss_mode=="blood_dash" else HeroInk.ATTACK)
+		pose=HeroInk.preparation(HeroInk.HUNTER_CONTACT,progress,clip)
 		fallback=Vector4i(0,0,clampi(floori(progress*4),0,3),2)
 	elif e.boss_cast_timer>0.0:
 		direction=e.aim
 		var age:=Run.Mine.SWING_ART-float(e.boss_cast_timer)
-		pose=HeroInk.recovery("hunter",HeroInk.HUNTER_CONTACT,age/Run.Mine.SWING_ART)
+		var clip:=HeroInk.MARK if e.boss_mode=="rupture" else (HeroInk.THRUST if e.boss_mode=="blood_dash" else HeroInk.ATTACK)
+		pose=HeroInk.recovery("hunter",HeroInk.HUNTER_CONTACT,age/Run.Mine.SWING_ART,clip)
 		fallback=Vector4i(0,0,clampi(3+floori(age/Run.Mine.SWING_ART*4),3,7),2)
-		hunter_trail(feet,direction,age+.024)
+		if clip!=HeroInk.MARK: hunter_trail(feet,direction,age+.024,clip)
 	var style_tint:=Color(1.0,.62,.56) if Run.Mine.enraged(e) else Color(.91,.82,.84)
 	hero_actor("hunter",feet,WorldInk.height(e.h),direction,style_tint*tint,fallback,direction,Vector2.ONE,pose)
 
@@ -1510,6 +1523,30 @@ func seeker_telegraph(e: Dictionary) -> void:
 	var end: float = x+e.aim*(float(e.range)+9.0)
 	var p:=1.0-clampf(float(e.wind/e.windup),0.0,1.0)
 	var color: Color = Run.Mine.ENRAGED if Run.Mine.enraged(e) else Run.Mine.TELL
+	if e.boss_mode=="rupture":
+		var site:=Vector2(e.aim_point)-Vector2(cam,3)
+		var arc:=PackedVector2Array()
+		for n in 33:
+			var angle:=TAU*n/32.0
+			arc.append(site+Vector2(cos(angle)*Run.Mine.RUNE_RADIUS,sin(angle)*8))
+		draw_polyline(arc,Color("#ff6268",.62+.36*p),2.5,true)
+		for side:int in [-1,1]:
+			var edge:=site+Vector2(side*(Run.Mine.RUNE_RADIUS-16.0*p),0)
+			draw_line(edge-Vector2(0,7),edge+Vector2(0,3),Color("#ffd6bf"),2.0,true)
+		return
+	if e.boss_mode=="blood_dash" and e.has("mine_cast"):
+		end=float(e.mine_cast.end)-cam
+		var last:=Vector2(x,e.y-5)
+		for n in range(1,11):
+			var wx:=lerpf(e.x,float(e.mine_cast.end),n/10.0)
+			var floor_delta:float=model.floor_y_at(wx)-model.floor_y_at(e.x)
+			var rise:=floor_delta if absf(e.y-model.floor_y_at(e.x))<.1 else 0.0
+			var at:=Vector2(wx-cam,e.y+rise-5)
+			draw_line(last,at,Color(color,.4+.5*p),3.0,true)
+			if n%3==0:
+				draw_line(at-Vector2(e.aim*7,6),at,Color("#ffdbb3"),2.0,true)
+			last=at
+		return
 	draw_rect(Rect2(minf(begin,end),e.y-9,absf(end-begin),8),Color(color,.16+.24*p))
 	draw_line(Vector2(begin,e.y-5),Vector2(end,e.y-5),Color(color,.50+.45*p),2.3,true)
 	draw_line(Vector2(end,e.y-5),Vector2(end,e.y-13),Color(color,.59+.38*p),2.0,true)
@@ -1927,7 +1964,11 @@ func draw_world() -> void:
 			if not miniature: txt(toe-Vector2(4,ink_h+40),"!",22,GOLD)
 		var ground_body:=CreepInk.ground(e)
 		var climbing:=not is_nan(float(e.get("ladder_exit",NAN)))
-		if not e.get("falling",false) and not (ground_body and climbing):
+		if e.has("leap_origin"):
+			var leap_floor_y:float=model.floor_y_at(e.x)
+			var leap_lift:=clampf((leap_floor_y-float(e.y))/Run.Night.Leap.HEIGHT,0.,1.)
+			actor_shadow(Vector2(x,leap_floor_y-1),ink_h*lerpf(.31,.22,leap_lift),lerpf(.22,.10,leap_lift))
+		elif not e.get("falling",false) and not (ground_body and climbing):
 			actor_shadow(Vector2(x,e.y-1),ink_h*.31,.22)
 			if ground_body: actor_shadow(Vector2(x,e.y+.45),ink_h*.23,.32)
 		enemy_actor(e,toe,CreepCombatInk.actor_tint(e,tint))
@@ -1951,6 +1992,8 @@ func draw_world() -> void:
 			var danger := ""
 			if model.hide_guide(e): pass
 			elif e.wind>0 and e.boss_mode=="rupture": danger="Разрыв"
+			elif e.wind>0 and e.boss_mode=="blood_dash": danger="Кровавый рывок"
+			elif e.wind>0 and e.boss_mode=="rain": danger="Град стрел"
 			elif e.wind>0 and e.boss_mode=="gust": danger="Порыв"
 			elif e.wind>0.0 and e.style=="night_butcher": danger=Run.Night.LABEL.get(e.boss_mode,"")
 			elif e.wind>0.0 and e.style=="seeker_boss": danger = "Яростный удар" if Run.Mine.enraged(e) else "Замах"
@@ -1963,6 +2006,7 @@ func draw_world() -> void:
 		var b: Vector2 = bolt.pos-Vector2(cam,0)
 		var vel: Vector2 = bolt.vel.normalized()
 		if bolt.get("kind","")=="night_chain": continue # Draw over the hero so the catch is visible.
+		elif bolt.get("kind","")=="drow_rain": Run.DrowBoss.arrow(self,bolt)
 		elif bolt.get("kind","")=="creep_spit": CreepCombatInk.spit(self,bolt)
 		elif bolt.get("kind","")=="creep_feather": CreepCombatInk.feather(self,bolt)
 		elif bolt.get("kind","")=="gust":
