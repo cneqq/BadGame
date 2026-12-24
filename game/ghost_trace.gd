@@ -48,7 +48,7 @@ static func _layout_signature(world)->PackedByteArray:
 		var path=world.crossing(i)
 		var gap=world.short_gap(i)
 		var starter_floor:=PackedFloat32Array()
-		for x:int in range(0,2001,4): starter_floor.append(world.region_layout(i).height(x))
+		for x:int in range(0,2001,4): starter_floor.append(world.starter_height(i,x))
 		var gap_data:Array=[]
 		if gap:
 			gap_data=[gap.left,gap.span(),gap.depth(),gap.key_foot(),gap.lock_foot()]

@@ -57,7 +57,7 @@ static func surface_cuts(m,left:float,right:float,paths:Array)->Array[float]:
 	var cuts:Array[float]=[left,right]
 	for i in range(floori(left/64)+1,ceili(right/64)):
 		cuts.append(i*64.0)
-	var region_edges:Array=[World.Forest.SLOPE_EDGES,World.Cave.BREAKS,World.Ice.RIDGE_X,World.NightRoute.XS][m.stage]
+	var region_edges:Array=m.world.starter_cuts(m.stage)
 	for x in region_edges:
 		if x>left and x<right: cuts.append(x)
 	for path in paths:

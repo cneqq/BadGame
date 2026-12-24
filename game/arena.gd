@@ -156,6 +156,14 @@ var held: Dictionary = {}
 const LANDING_TAP_WINDOW := 0.10
 var landing_tap_until := -1.0
 var landing_tap_owner := -2
+# At a short bridge the feet can still visibly overlap the bank after the
+# centre point has stepped over it. Only a real walking departure gets grace.
+const BANK_JUMP_WINDOW := 0.05
+const BANK_JUMP_FALL_LIMIT := 4.0
+const BANK_JUMP_EDGE_PAD := 0.01
+var bank_jump_gap = null
+var bank_jump_lip := Vector2.ZERO
+var bank_jump_since := -1.0
 
 var overlay := ""
 var outcome := OutcomeInk.new()
@@ -360,9 +368,45 @@ func _input(event: InputEvent) -> void:
 func clear_control_input() -> void:
 	held.clear()
 	landing_tap_until=-1.0
+	bank_jump_gap=null
+
+func bank_jump_unblocked() -> bool:
+	return model.state=="combat" and not model.night_controls_locked() and not model.gear_dash_active() and not model.diving and not model.dropping_through and not model.jumped and not model.climbing and not model.ascent_rail.has_area() and model.archer_plant<=0.0 and model.archer_release<=0.0 and model.gust_push==0.0 and model.elapsed>=model.next_jump
+
+# Call before movement, while actual floor support still exists.
+func walking_bank_lip(gap,axis:float) -> float:
+	if not gap or gap.solid_deck() or gap.return_fx>0.0 or not model.grounded or axis==0.0 or gap.inside(model.p.x): return INF
+	if not bank_jump_unblocked() or model.creep_ride.attached() or model._swing.riding or model._crumble.standing or model._mine_lift.occupied: return INF
+	if absf(model.p.y-Run.FLOOR)>.08 or absf(model.p.y-model.floor_y_at(model.p.x))>.08: return INF
+	var lip:float=gap.left-BANK_JUMP_EDGE_PAD if axis>0 else gap.left+gap.WIDTH+BANK_JUMP_EDGE_PAD
+	if (lip-model.p.x)*axis < -BANK_JUMP_EDGE_PAD or absf(model.p.x-lip)>model.PLAYER_HALF: return INF
+	return lip
+
+func bank_jump_live() -> bool:
+	if not bank_jump_gap or model.grounded or not bank_jump_unblocked() or model.v.y<0.0: return false
+	if model.elapsed<bank_jump_since or model.elapsed-bank_jump_since>BANK_JUMP_WINDOW+.000001: return false
+	var gap=model.world.short_gap(model.stage)
+	if gap!=bank_jump_gap or gap.solid_deck() or gap.return_fx>0.0 or model.world.crossing(model.stage).return_fx>0.0 or not gap.inside(model.p.x): return false
+	return absf(model.p.x-bank_jump_lip.x)<=model.PLAYER_HALF and model.p.y>=bank_jump_lip.y-.08 and model.p.y<=bank_jump_lip.y+BANK_JUMP_FALL_LIMIT
+
+func update_bank_jump(gap,lip:float,old_elapsed:float) -> void:
+	if lip!=INF and gap.inside(model.p.x) and not model.grounded:
+		bank_jump_gap=gap
+		bank_jump_since=old_elapsed
+		bank_jump_lip=Vector2(lip,model.floor_y_at(lip))
+	if not bank_jump_live(): bank_jump_gap=null
 
 func press_jump(owner:int) -> void:
 	landing_tap_until=-1.0
+	if bank_jump_live():
+		# Resolve the near-edge tap at the last valid rim, NOT out in the
+		# void. The leap has exactly the original bank-to-bank reach.
+		model.p=bank_jump_lip
+		model.grounded=true
+		bank_jump_gap=null
+		model.jump()
+		return
+	bank_jump_gap=null
 	if not model.grounded and not model.climbing and model.v.y>0.0:
 		if model.state=="combat" and not model.night_controls_locked() and not model.diving and not model.dropping_through and model.elapsed>=model.next_jump:
 			landing_tap_until=model.elapsed+LANDING_TAP_WINDOW
@@ -393,7 +437,11 @@ func _physics_process(dt: float) -> void:
 	var old_foot_y: float = model.p.y
 	var on_rail: bool = model.climbing
 	var falling: bool = not model.grounded and model.v.y>115.0 and not model.climbing
+	var bank=model.world.short_gap(model.stage)
+	var bank_lip:=walking_bank_lip(bank,axis)
+	var before_elapsed:float=model.elapsed
 	model.advance(dt,axis,held.values().has("attack") or Input.is_key_pressed(KEY_J))
+	update_bank_jump(bank,bank_lip,before_elapsed)
 	consume_landing_tap()
 	if model.state in ["lost","won"]: challenge.record(model)
 	if on_rail and model.climbing and floori(old_foot_y/38.0)!=floori(model.p.y/38.0): _cue("rung")
@@ -1725,7 +1773,7 @@ func draw_world() -> void:
 	var bounds:Rect2=gutter.area
 	var challenge:=ArenaChallengeInk.frame(ArenaChallengeInk.snapshot(model),cam,bounds,camera_lift)
 	var margin:=maxf(0,-bounds.position.x)
-	if night:
+	if night and not model.world.entry_variant(model.stage):
 		draw_set_transform(bounds.position,0,bounds.size/BOARD)
 		NightInk.background(self,cam,model.width())
 		draw_set_transform(Vector2.ZERO)
@@ -1737,8 +1785,9 @@ func draw_world() -> void:
 		draw_rect(Rect2(0,0,960,540),Color("#384f5c"))
 		draw_rect(Rect2(0,311,960,100),Color("#586551"))
 		draw_rect(Rect2(0,374,960,55),Color("#54624b"))
-	var pilot = REGION_INK[model.stage] if model.stage<REGION_INK.size() else null
-	var layout_region := Run.World.region_layout(model.stage)
+	var variant:int=model.world.entry_variant(model.stage)
+	var pilot = REGION_INK[model.stage] if not variant and model.stage<REGION_INK.size() else null
+	var layout_region := Run.World.region_layout(model.stage) if not variant else null
 	if pilot: pilot.distant(self,cam)
 	Weather.sky(self,bounds)
 	expansion_motion.weather(self,model.stage,cam,model.elapsed)
@@ -1749,7 +1798,7 @@ func draw_world() -> void:
 	Run.World.Waysides.draw(self,model.stage,model.world.waysides(model.stage),cam,bounds)
 	PathForkInk.backdrop(self,fork,ice,cam,bounds)
 	MineSecretRoomInk.draw(self,model.world.secret_room_layout(model.stage),cam,bounds)
-	if night: NightInk.structures(self,cam)
+	if night and not variant: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props(lift)
 	var hut_x:float=model.world.cabin(model.stage)-cam
@@ -1793,8 +1842,8 @@ func draw_world() -> void:
 		if basin and r==basin.deck(): continue
 		if not bridge.is_empty() and r==bridge.rect: continue
 		if not lift.is_empty() and r==lift.deck: continue
-		if model.stage==0 and r==Run.World.Forest.DECK: continue
-		if model.stage in [1,2,3] and layout_region.is_deck(r): continue
+		if model.stage==0 and not variant and r==Run.World.Forest.DECK: continue
+		if model.stage in [1,2,3] and layout_region and layout_region.is_deck(r): continue
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < -margin or rr.position.x > 960+margin: continue

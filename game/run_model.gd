@@ -1522,7 +1522,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 
 	_crumble.finish(self)
 
-	if step_from!=INF:
+	if step_from!=INF and not world.entry_variant(stage):
 		var step_y:=World.NightRoute.walking_step(old_x,p.x,step_from)
 		if step_y!=INF:
 			p.y=step_y

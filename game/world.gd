@@ -12,6 +12,7 @@ const Crossing := preload("res://game/crossing.gd")
 const Forest := preload("res://game/forest_slice.gd")
 const Cave := preload("res://game/cave_slice.gd")
 const Ice := preload("res://game/ice_slice.gd")
+const IceRoomWings := preload("res://game/ice_room_wings.gd")
 const IceBridge := preload("res://game/ice_bridge.gd")
 const OptionalRoutes := preload("res://game/optional_routes.gd")
 const ExtraRoutes := preload("res://game/extra_routes.gd")
@@ -24,6 +25,7 @@ const IceSlide := preload("res://game/ice_slide.gd")
 const SwingPlatform := preload("res://game/swing_platform.gd")
 const CrumbleSlope := preload("res://game/crumble_slope.gd")
 const NightRoute := preload("res://game/night_route.gd")
+const EntryRoutes := preload("res://game/entry_routes.gd")
 const REGION_LAYOUTS := [Forest,Cave,Ice,NightRoute]
 const FLOOR := Forest.FLOOR
 const NAMES := ["Равнина", "Пещера", "Ледяная пещера", "Ночная равнина"]
@@ -177,6 +179,29 @@ func generate(seed_value: int) -> void:
 		s.waysides=Waysides.plan(self,stage,s)
 		MineSecretRoom.install(self,stage,s)
 		TimedIceRoom.install(self,stage,s)
+		if stage==2: _vary_outer_ice_rooms(s,rng,initial_rng_state)
+
+	for stage:int in [0,3]: EntryRoutes.install(self,stage,_stages[stage])
+
+# Reuse the settled 0.4.6 layout and its own RNG state. A special middle room,
+# boss, locked prize or time trial always wins over an alternate layout.
+func _vary_outer_ice_rooms(base:Dictionary,rng:RandomNumberGenerator,initial_state:int)->void:
+	var choices:=IceRoomWings.replacements(run_seed,base.chunks)
+	if choices.is_empty(): return
+	var old_shard:=LateRoomVariants.ICICLE.layout_for(self)
+	rng.state=initial_state
+	var candidate:=_make_ice_stage(rng,LateRoomVariants.selected(base.chunks),choices)
+	_stages[2]=candidate
+	_decorate_stage(2,candidate)
+	candidate.waysides=Waysides.plan(self,2,candidate)
+	TimedIceRoom.install(self,2,candidate)
+	if not LateRoomVariants.compatible(base,candidate) or old_shard!=LateRoomVariants.ICICLE.layout_for(self):
+		_stages[2]=base
+		return
+	for key in ["ice_bridge","ice_slide","fork","timed_room"]:
+		if base.get(key,{})!=candidate.get(key,{}):
+			_stages[2]=base
+			return
 
 func _decorate_stage(stage:int,s:Dictionary,expected_loot:Array[Dictionary]=[],capture_raw:bool=false)->void:
 	s.loot=LootProps.plan(self,stage,s)
@@ -375,7 +400,7 @@ func _room_order(count: int, rng: RandomNumberGenerator) -> Array:
 		order[j] = prev
 	return order
 
-func _make_ice_stage(rng: RandomNumberGenerator,vary:bool=true) -> Dictionary:
+func _make_ice_stage(rng: RandomNumberGenerator,vary:bool=true,outer:Dictionary={}) -> Dictionary:
 	var s := _empty_stage()
 	# Same traversal stats as the other biomes: the floor is icy, not slippery.
 	s.rocks.append(Rect2(268,FLOOR-38.0,100,38))
@@ -387,7 +412,9 @@ func _make_ice_stage(rng: RandomNumberGenerator,vary:bool=true) -> Dictionary:
 	for k in _room_order(ICE_ROOMS.size(),rng):
 		var mirrored := rng.randi_range(0,1) != 0
 		var room:Dictionary=ExtraRoutes.ROOMS[2][extra.y] if k==extra.x else ICE_ROOMS[k]
-		_emit(s,LateRoomVariants.choose(run_seed,2,k,room,s.chunks) if vary else room,x,mirrored,2)
+		if outer.has(room.id): room=outer[room.id]
+		elif vary: room=LateRoomVariants.choose(run_seed,2,k,room,s.chunks)
+		_emit(s,room,x,mirrored,2)
 		var room_end:=x+MODULE_WIDTH
 		x += MODULE_WIDTH + rng.randi_range(46,102)
 		x=maxf(x,s.terrain.insert_after(room_end,run_seed,2))
@@ -590,6 +617,17 @@ func cabin(stage:int)->float:
 
 func rolling(stage:int)->Rolling: return _stages[stage].terrain
 
+func entry_variant(stage:int)->int:
+	return int(_stages[stage].get("entry_variant",0))
+
+func starter_height(stage:int,x:float)->float:
+	var variant:=entry_variant(stage)
+	return EntryRoutes.height(stage,variant,x) if variant else region_layout(stage).height(x)
+
+func starter_cuts(stage:int)->Array:
+	var variant:=entry_variant(stage)
+	return EntryRoutes.edges(stage,variant) if variant else [Forest.SLOPE_EDGES,Cave.BREAKS,Ice.RIDGE_X,NightRoute.XS][stage]
+
 func floor_y_at(stage: int,x: float) -> float:
 	var gap=short_gap(stage)
 	if gap and gap.inside(x): return gap.height(x)
@@ -597,7 +635,7 @@ func floor_y_at(stage: int,x: float) -> float:
 	var ground:=rolling(stage)
 	if x>=ground.sections[0].start: return ground.height(x)
 	var region:=region_layout(stage)
-	return region.height(x) if region else FLOOR
+	return starter_height(stage,x) if region else FLOOR
 
 func terrain_segment_limit(stage: int, a: Vector2, b: Vector2) -> float:
 	var region:=region_layout(stage)
@@ -605,6 +643,8 @@ func terrain_segment_limit(stage: int, a: Vector2, b: Vector2) -> float:
 	var limit:float=_stages[stage].crossing.limit(a,b)
 	if gap: limit=minf(limit,gap.limit(a,b))
 	limit=minf(limit,rolling(stage).limit(a,b))
+	var variant:=entry_variant(stage)
+	if variant: return minf(limit,EntryRoutes.segment_limit(stage,variant,a,b))
 	return minf(limit,region.segment_limit(a,b) if region else 1.0)
 func width(stage: int) -> float: return _stages[stage].width
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
