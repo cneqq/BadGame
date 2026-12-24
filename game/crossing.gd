@@ -109,7 +109,7 @@ func height(x:float)->float:
 	return FLOOR+DEPTH-18*clampi(floori((x-left-252)/22)+1,0,8)
 
 func lever(r)->bool:
-	return r.state=="combat" and bridge() and opened<0 and r.grounded and absf(r.p.x-(left-56))<58 and absf(r.p.y-FLOOR)<5
+	return r.state=="combat" and bridge() and opened<0 and r.grounded and not r.night_controls_locked() and absf(r.p.x-(left-56))<58 and absf(r.p.y-FLOOR)<5
 
 func rock_y(t:float)->float:
 	var k:=clampf((t-WARNING)/FALL_TIME,0,1)
