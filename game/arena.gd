@@ -1,5 +1,6 @@
 extends Node2D
 const TerrainInk=preload("res://game/terrain_ink.gd")
+const GhostInk=preload("res://game/ghost_ink.gd")
 const DebugHitboxInk=preload("res://game/debug_hitbox_ink.gd")
 const ActionInk=preload("res://game/action_ink.gd")
 const Weather=preload("res://game/weather.gd")
@@ -63,8 +64,10 @@ const GATE := Rect2(674,156,268,45)
 const SHOP_START := Rect2(704,469,222,50)
 const OVERLAY_BACK := Rect2(362,458,236,58)
 var challenge=Run.Challenge.new()
-const LAYOUT_MENU := Rect2(157,132,310,132)
-const AUDIO_MENU := Rect2(493,132,310,132)
+const LAYOUT_MENU := Rect2(157,132,310,108)
+const AUDIO_MENU := Rect2(493,132,310,108)
+const DEBUG_SETTING := Rect2(157,390,310,44)
+const GHOST_SETTING := Rect2(493,390,310,44)
 const MOVE_OPTION = preload("res://assets/hud/settings_reposition.svg")
 const SOUND_OPTION = preload("res://assets/hud/settings_audio.svg")
 const AUDIO_OPTIONS := [Rect2(254,182,452,54),Rect2(254,253,452,54)]
@@ -440,7 +443,7 @@ func _process(dt: float) -> void:
 		use_note_time = maxf(0.0,use_note_time-dt)
 	queue_redraw()
 
-func begin(which: int = 0) -> void:
+func begin(which: int = 0, explicit_seed:int=-1) -> void:
 	if not hero_unlocks.available(which):
 		hero_focus = clampi(which,0,HERO_PICK.size()-1)
 		open_overlay("heroes")
@@ -453,10 +456,16 @@ func begin(which: int = 0) -> void:
 	use_note_time = 0.0
 	reset_motion()
 	model.difficulty=challenge.selected
-	model.prepare_run(which)
+	model.ghost_enabled=appearance.ghost_enabled
+	model.prepare_run(which,explicit_seed)
 	if model.next_shop:
 		model.begin_prepared_stage()
 		update_home_visibility()
+		if appearance.ghost_enabled and explicit_seed<0:
+			# Core may reject a stale map signature and choose a random seed.
+			# Report actual validated playback, not the preflight metadata.
+			use_note="Призрак лучшего забега" if model.ghost_replay_active() else "Нет совместимой записи · случайная карта"
+			use_note_time=2.8
 	else: open_shop()
 
 func replay() -> void:
@@ -943,8 +952,12 @@ func pointer_down(id: int, point: Vector2) -> void:
 					challenge.choose(i)
 					queue_redraw()
 					return
-			if Rect2(157,435,646,22).has_point(point):
+			if DEBUG_SETTING.has_point(point):
 				appearance.debug_hitboxes=not appearance.debug_hitboxes
+				appearance.save()
+				queue_redraw()
+			elif GHOST_SETTING.has_point(point):
+				appearance.ghost_enabled=not appearance.ghost_enabled
 				appearance.save()
 				queue_redraw()
 			elif LAYOUT_MENU.has_point(point):
@@ -1090,7 +1103,7 @@ func draw_home() -> void:
 	home_art.paint_foreground(self,font)
 
 func difficulty_rect(i:int)->Rect2:
-	return Rect2(157+i*218,279,210,44)
+	return Rect2(157+i*218,249,210,44)
 
 func draw_settings() -> void:
 	ui_backdrop(0)
@@ -1104,19 +1117,36 @@ func draw_settings() -> void:
 		var r:=difficulty_rect(i)
 		ui_face(r,Color("#efc77d") if d==i else Color("#1e2932"),GOLD if d==i else MUTED,10)
 		ui_heading(r,Run.Challenge.NAMES[i],19,Color("#18212a") if d==i else LIGHT)
-	middle(Rect2(10,328,940,26),Run.Challenge.NOTES[d],15,LIGHT)
-	middle(Rect2(50,359,860,25),"РЕКОРДЫ  ·  "+Run.Challenge.NAMES[d].to_upper() if challenge.saved else "Не удалось сохранить данные",15,GOLD)
+	middle(Rect2(10,298,940,24),Run.Challenge.NOTES[d],15,LIGHT)
+	middle(Rect2(50,324,860,21),"РЕКОРДЫ  ·  "+Run.Challenge.NAMES[d].to_upper() if challenge.saved else "Не удалось сохранить данные",15,GOLD)
 	var best:float=challenge.get_stat("time",d)
 	var low:float=challenge.get_stat("low",d)
 	var values:=[OutcomeInk.timer(best) if best>0 else "—",str(int(challenge.get_stat("kills",d))),str(int(challenge.get_stat("worth",d))),str(ceili(low)) if low>0 else "—"]
 	for i in 4:
 		var x:=96+192*i
-		middle(Rect2(x,386,192,22),["Лучшая победа","Убийства","Нетворс","Мин. HP"][i],15,MUTED)
-		middle(Rect2(x,409,192,24),values[i],22,LIGHT)
-	var debug_box:=Rect2(157,435,646,22)
-	ui_face(debug_box,Color("#1e2932"),GOLD if appearance.debug_hitboxes else MUTED,7)
-	middle(debug_box,"Обводка всех хитбоксов  ·  "+("Вкл." if appearance.debug_hitboxes else "Выкл."),16,LIGHT)
+		middle(Rect2(x,345,192,20),["Лучшая победа","Убийства","Нетворс","Мин. HP"][i],15,MUTED)
+		middle(Rect2(x,366,192,22),values[i],22,LIGHT)
+	ui_face(DEBUG_SETTING,Color("#1e2932"),GOLD if appearance.debug_hitboxes else MUTED,8)
+	middle(DEBUG_SETTING,"Обводка всех хитбоксов  ·  "+("Вкл." if appearance.debug_hitboxes else "Выкл."),16,LIGHT)
+	ui_face(GHOST_SETTING,Color("#1e2932"),BLUE if appearance.ghost_enabled else MUTED,8)
+	middle(GHOST_SETTING,"Призрак лучшего забега  ·  "+("Вкл." if appearance.ghost_enabled else "Выкл."),16,LIGHT)
+	middle(Rect2(28,435,904,21),ghost_setting_note(),14,BLUE if appearance.ghost_enabled else MUTED)
 	btn(GUIDEBACK,"Назад")
+
+func ghost_setting_note()->String:
+	if not appearance.ghost_enabled:
+		return "При включении используется сид лучшего забега того же героя и сложности."
+	var available:=0
+	for i in HERO_PICK.size():
+		if not model.ghost_trace.best(i,challenge.selected).is_empty(): available+=1
+	if available==0: return "Пока нет записей на этой сложности. Следующий забег будет на случайной карте."
+	return "Записей на этой сложности: %d из %d героев. Без записи карта случайная."%[available,HERO_PICK.size()]
+
+func ghost_picker_note(which:int)->String:
+	if not appearance.ghost_enabled: return "Выбрать  ›"
+	var record:Dictionary=model.ghost_trace.best(which,challenge.selected)
+	if record.is_empty(): return "Случайная карта  ›"
+	return "Призрак · "+OutcomeInk.timer(float(record.time))+"  ›"
 
 func draw_settings_card(r:Rect2, icon:Texture2D, title:String, detail:String) -> void:
 	ui_face(Rect2(r.position+Vector2(0,4),r.size),Color("#101820"),Color("#101820"),14)
@@ -1125,9 +1155,9 @@ func draw_settings_card(r:Rect2, icon:Texture2D, title:String, detail:String) ->
 	var badge := Rect2(origin+Vector2(21,19),Vector2(43,43))
 	ui_face(badge,Color("#2b3439"),Color("#665746"),10)
 	HudInk.icon(self,icon,badge.get_center(),28)
-	txt(origin+Vector2(21,92),title,21,LIGHT)
-	txt(origin+Vector2(21,115),detail,15,MUTED)
-	HudInk.icon(self,HudInk.GLYPHS.right,origin+Vector2(r.size.x-27,64),18)
+	txt(origin+Vector2(21,78),title,21,LIGHT)
+	txt(origin+Vector2(21,99),detail,15,MUTED)
+	HudInk.icon(self,HudInk.GLYPHS.right,origin+Vector2(r.size.x-27,52),18)
 
 func apply_audio_preferences() -> void:
 	var sound = get("soundscape")
@@ -1187,7 +1217,8 @@ func hero_accent(i:int)->Color:
 
 func draw_hero_picker() -> void:
 	ui_backdrop(0)
-	ui_section("ПОДГОТОВКА","Выбери героя","Нажми на карточку, чтобы перейти к закупке.")
+	var hint: String="Призрак использует сид лучшего забега героя; без записи карта случайная." if appearance.ghost_enabled else "Нажми на карточку, чтобы перейти к закупке."
+	ui_section("ПОДГОТОВКА","Выбери героя",hint)
 	ui_divider(132)
 	for i in range(HERO_PICK.size()):
 		var r:Rect2=HERO_PICK[i]
@@ -1218,7 +1249,7 @@ func draw_hero_picker() -> void:
 		else:
 			txt(at+Vector2(17,185),hero.skills[0],17,MUTED)
 			txt(at+Vector2(17,207),hero.skills[1],17,MUTED)
-			ui_primary(Rect2(at+Vector2(17,222),Vector2(246,41)),"Выбрать  ›",accent,17)
+			ui_primary(Rect2(at+Vector2(17,222),Vector2(246,41)),ghost_picker_note(i),accent,17)
 	btn(GUIDEBACK,"Назад")
 
 func draw_pause() -> void:
@@ -1877,6 +1908,7 @@ func draw_world() -> void:
 		for i in range(3):
 			var q: Vector2 = puff.pos-Vector2(cam+puff.dir*t*(7.0+5.0*i),2.8+t*4.0+i)
 			draw_circle(q,1.25+i*.42+t*.48,c,true,-1,true)
+	GhostInk.draw(self)
 	var pos: Vector2 = model.p-Vector2(cam,0)
 	ActionInk.motion(self,pos,hero_accent(model.hero))
 	var dir: int = model.face

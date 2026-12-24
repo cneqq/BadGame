@@ -129,6 +129,19 @@ var v := Vector2.ZERO
 var face := 1
 var grounded := true
 const Challenge=preload("res://game/challenge.gd")
+const GhostTrace=preload("res://game/ghost_trace.gd")
+var ghost_trace:=GhostTrace.new()
+var ghost_enabled:=false
+
+func replay_seed_for(which:int)->int:
+	return int(ghost_trace.best(which,difficulty).get("seed",-1)) if ghost_enabled else -1
+
+func optional_ghost()->Dictionary:
+	return ghost_trace.sample(self)
+
+func ghost_replay_active()->bool:
+	return ghost_enabled and ghost_trace.replay_active()
+
 var difficulty:=Challenge.NORMAL
 var run_kills:=0
 var low_hp:=INF
@@ -563,7 +576,12 @@ func start(which: int = 0, explicit_seed: int = -1) -> void:
 
 # Prepare a fresh run, preserving its starting wallet.
 func prepare_run(which: int, explicit_seed: int = -1) -> void:
-	setup_run(which,explicit_seed)
+	var chosen_seed:=explicit_seed if explicit_seed>=0 else replay_seed_for(which)
+	setup_run(which,chosen_seed)
+	if not ghost_trace.begin_run(self,ghost_enabled) and explicit_seed<0 and chosen_seed>=0:
+		# A stale layout is not a replay: return to the ordinary random seed.
+		setup_run(which,-1)
+		ghost_trace.begin_run(self,ghost_enabled)
 	foes.clear()
 	effects.clear()
 	marks.clear()
@@ -587,6 +605,7 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	ghost_trace.reset_run()
 	_crumble.reset()
 	_ice_slide.reset()
 	_swing.reset()
@@ -790,6 +809,7 @@ func enter_stage() -> void:
 
 	# Keep affix selection, original combat IDs and peaceful rolls intact.
 	_arena_challenge.enter(self)
+	ghost_trace.enter(self)
 
 var merchant_shop:=false
 const CABIN_SIDE:=174.0
@@ -859,6 +879,7 @@ func enter_gate() -> bool:
 	if not gate_open():
 		gate_flash = 1.8
 		return false
+	ghost_trace.capture(self,true)
 	pending_stage = stage+1
 	_crumble.detach(self)
 	_swing.detach(self)
@@ -1349,6 +1370,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		creep_ride.leave(self)
 		state = "won"
 		butcher.reset()
+	if state=="combat": ghost_trace.capture(self)
+	else: ghost_trace.finish(self)
 
 func _refresh_combat_geometry() -> void:
 	combat_solids = rocks() + scaffolds() + _escape_steps()
