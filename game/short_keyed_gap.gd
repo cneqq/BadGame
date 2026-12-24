@@ -1,13 +1,18 @@
 extends "res://game/crossing.gd"
 ## Short lockable crossing. The top has exactly two banks until the bridge
-## extends; the basin is a recovery lane leading BACK to the approach.
+## extends. The dark abyss has no walkable bottom; a missed leap uses the
+## existing fall/reset rule, returning to the bank of departure.
 const KEY_ACTION := "short_bridge_key"
 const OPEN_ACTION := "short_bridge_open"
 const KEY_ART := preload("res://game/night_key_ink.gd")
 const RoutePropArt := preload("res://game/route_prop_art.gd")
 const DECK_ART := preload("res://assets/scaffold_deck.svg")
 const DEPLOY_SECONDS := 0.60
-const WIDTH := 248.0
+const WIDTH := 250.0
+const VOID_DEPTH := 1024.0 # offscreen sentinel; never a foothold
+const FALL_DEPTH := 90.0 # same existing crossing fall/reset threshold
+const AIR_SPEED_CAP := 175.0 # local gust: below ordinary Hard Butcher+dash travel
+const RETURN_DURATION := .42
 const BANK_OFFSET := 202.0
 const INTERACT_REACH := 41.0
 const INTERACT_LEVEL := 5.0
@@ -15,6 +20,8 @@ var _key_site := Vector2.ZERO
 var key_room_id := ""
 var key_room_origin := -1.0
 var carrying_key := false
+var _departure_right := false
+var _aerial_dash := false
 var lowering := -1.0
 
 func configure(index:int,origin:float,near_hinge:bool=false)->void:
@@ -23,6 +30,8 @@ func configure(index:int,origin:float,near_hinge:bool=false)->void:
 	_key_site=Vector2(left-126.0,FLOOR)
 	key_room_id=""
 	key_room_origin=-1.0
+	_departure_right=false
+	_aerial_dash=false
 	carrying_key=false
 	lowering=-1.0
 
@@ -31,8 +40,10 @@ func span()->float: return WIDTH
 func terrain_cuts()->Array[float]:
 	return [left,left+WIDTH]
 
+func depth()->float: return VOID_DEPTH
+
 func height(x:float)->float:
-	return FLOOR+DEPTH if inside(x) else FLOOR
+	return FLOOR+VOID_DEPTH if inside(x) else FLOOR
 
 func landing() -> Vector2:
 	return Vector2(left+WIDTH,FLOOR)
@@ -48,16 +59,53 @@ func approach() -> Rect2:
 func reward_foot()->Vector2:
 	return landing()+Vector2(70.0,0.0)
 
-func escape_steps()->Array[Rect2]:
-	# Narrow emergency ledges seated into the WESTERN wall only. A fallen
-	# hero may jump back without dash/gear, even with Hard jump cooldown.
-	return [Rect2(left,FLOOR+48.0,38.0,18.0),Rect2(left,FLOOR+96.0,52.0,18.0)]
+func escape_steps()->Array[Rect2]: return []
+
+# A strong rising gust tugs ordinary horizontal motion over the abyss.
+# It is local to the obstacle, not a nerf to any hero, item or skill. The
+# existing air dash travels its full distance and pierces the current.
+func note_dash(airborne:bool)->void:
+	_aerial_dash=airborne
+
+func crossing_dx(r,x:float,dx:float,dt:float,dashing:bool)->float:
+	if r.grounded or solid_deck() or dt<=0 or (dashing and _aerial_dash): return dx
+	if maxf(x,x+dx)<=left or minf(x,x+dx)>=left+WIDTH: return dx
+	return clampf(dx,-AIR_SPEED_CAP*dt,AIR_SPEED_CAP*dt)
+
+func recall(r)->bool:
+	if not inside(r.p.x) or r.p.y<=FLOOR+FALL_DEPTH: return false
+	# Mirror the existing drawbridge's return, damage, cooldown and timing.
+	# Restore the departure bank; neither landing in the hole nor a downward
+	# attack can land on the other side. Key/chest/deployment state survives.
+	r.creep_ride.reset()
+	r._swing.detach(r)
+	r._crumble.detach(r)
+	r.p=Vector2(left+WIDTH+64.0 if _departure_right else left-64.0,FLOOR)
+	r.v=Vector2.ZERO
+	r.grounded=true
+	r.climbing=false
+	r.ascent_rail=Rect2()
+	r.dropping_through=false
+	r.cancel_dash()
+	r.reset_dive()
+	r.gust_push=0.0
+	return_fx=RETURN_DURATION
+	r._apply_incoming(45,{})
+	return true
 
 func constrain(r,old:float)->void:
 	# Both walls share the ground's actual rim. Do not let the generic
 	# terrain snap pull feet through the east wall from the bottom. Near the
 	# rim, release contact so a correctly timed aerial crossing stays valid.
-	if not inside(old) or r.p.y<=FLOOR+.05: return
+	if not inside(old):
+		_departure_right=old>=left+WIDTH
+		# As in the long drawbridge, don't punish ordinary walking during
+		# the short deployment animation. Air leaps are still physical.
+		if inside(r.p.x) and lowering>=0.0 and not solid_deck() and r.grounded:
+			r.p.x=left+WIDTH if _departure_right else left-.01
+			r.v.x=0.0
+		return
+	if r.p.y<=FLOOR+.05: return
 	var inset:float=r.PLAYER_HALF*clampf((r.p.y-FLOOR)/18.0,.03,1.0)
 	var bound_left:=left+inset
 	var bound_right:=left+WIDTH-inset
@@ -68,8 +116,8 @@ func constrain(r,old:float)->void:
 		r.p.x=bound_right
 		r.v.x=minf(0.0,r.v.x)
 
-# Reject projectiles crossing either subsurface wall or the actual bottom.
-# The shared combat solids handle recovery ledges/the deployed deck itself.
+# Reject projectiles crossing either subsurface wall. There is no bottom
+# plane, and the shared combat solids handle the deployed deck itself.
 func limit(a:Vector2,b:Vector2)->float:
 	if maxf(a.y,b.y)<=FLOOR or maxf(a.x,b.x)<left or minf(a.x,b.x)>left+WIDTH: return 1.0
 	var near:=1.0
@@ -77,9 +125,6 @@ func limit(a:Vector2,b:Vector2)->float:
 		for edge:float in [left,left+WIDTH]:
 			var u:float=(edge-a.x)/(b.x-a.x)
 			if u>0 and u<near and lerpf(a.y,b.y,u)>FLOOR+.05: near=u
-	if b.y>a.y:
-		var u:float=(FLOOR+DEPTH-a.y)/(b.y-a.y)
-		if u>=0 and u<near and inside(lerpf(a.x,b.x,u)): near=u
 	return near
 
 func set_key_site(foot:Vector2,room_id:String,origin:float)->void:
@@ -161,6 +206,16 @@ func paint(c,cam:float,ink) -> void:
 			var tag:=lock-Vector2(0,26)
 			c.draw_circle(tag,11.0,Color(Color("#c2e6a1"),.32),true,-1,true)
 			c.draw_circle(tag,10.5,Color("#bde19d"),false,1.5,true)
+		# Small upward motes/streaks make the localized air resistance visible.
+	# They never look like a solid mid-air ledge or a hidden collision wall.
+	if not solid_deck():
+		for i in range(12):
+			var phase:=fposmod(c.model.elapsed*.61+i*.618,1.0)
+			var x:=start.x+22+fposmod(i*43.7,WIDTH-44)+sin(phase*TAU+i)*9
+			var y:=FLOOR+142-260*phase
+			var alpha:=sin(PI*phase)*.34
+			var p:=Vector2(x,y)
+			c.draw_line(p,p+Vector2(sin(i)*3,-13.0),Color(.61,.76,.88,alpha),1.2,true)
 	# Retractable deck is inaccessible during its short extension. Once it
 	# latches, one rect is shared by hero, AI and projectile geometry.
 	if lowering<0: return

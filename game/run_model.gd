@@ -481,6 +481,8 @@ func press_gear_dash(direction: int) -> bool:
 		return false
 	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
 	if not gear_dash.press(direction,elapsed,allowed): return false
+	var gap=world.short_gap(stage)
+	if gap: gap.note_dash(not grounded)
 	_swing.detach(self)
 	creep_ride.leave(self)
 	dash_turn=0
@@ -1118,7 +1120,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	var intact_ice:bool=stage==2 and not path.pit()
 	path.step(self,dt)
 	var gap=world.short_gap(stage)
-	if gap and gap.advance_deck(dt): _refresh_combat_geometry()
+	if gap:
+		gap.return_fx=maxf(0, gap.return_fx-dt)
+		if gap.advance_deck(dt): _refresh_combat_geometry()
 	if intact_ice and path.pit(): _refresh_combat_geometry()
 	for e in foes:
 		e.marked = maxf(0.0,e.marked-dt)
@@ -1131,15 +1135,20 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	for i in range(cooldowns.size()): cooldowns[i] = maxf(0.0,cooldowns[i]-dt)
 	var planting := archer_plant > 0.0001
 	archer_plant = maxf(0.0,archer_plant-dt)
-	if planting or diving or night_controls_locked() or path.return_fx>.19: _ice_slide.reset()
+	var return_time:=maxf(path.return_fx,gap.return_fx if gap else 0.0)
+	if planting or diving or night_controls_locked() or return_time>.19: _ice_slide.reset()
 	var before_move:=p
 	var controlled:=not planting and not night_controls_locked()
 	# A touch-triggered ascent moves along its rail with a zero climb axis.
 	# Capture it before move() can clear the rail on the last ascent step.
 	var auto_ascent:=ascent_rail.has_area()
 	var on_rail:=climbing or auto_ascent
-	move(dt,0.0 if diving or planting or night_controls_locked() or path.return_fx>.19 else axis,0.0 if planting or night_controls_locked() else climb_axis)
-	if path.return_fx>.40 or night_hook_latched:
+	move(dt,0.0 if diving or planting or night_controls_locked() or return_time>.19 else axis,0.0 if planting or night_controls_locked() else climb_axis)
+	if gap and gap.recall(self):
+		# The bank reset is not voluntary travel and cannot trigger rupture
+		# damage merely by teleporting. Preserve the existing fall hit.
+		before_move=p
+	if maxf(path.return_fx,gap.return_fx if gap else 0.0)>.40 or night_hook_latched:
 		reset_dive()
 	elif grounded or climbing:
 		jumped=false
@@ -1423,6 +1432,8 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		dash_contact_frame=true
 		v.x=dash_dx/maxf(.00001,dt)
 	var step_from:=p.y if stage==3 and grounded and v.y>=0.0 and not dropping_through else INF
+	var basin=world.short_gap(stage)
+	if basin and dt>0.0: v.x=basin.crossing_dx(self,p.x,v.x*dt,dt,dash_contact_frame)/dt
 	p.x = clampf(p.x+v.x*dt,PLAYER_HALF,width()-PLAYER_HALF)
 	for r in rocks():
 		if p.y > r.position.y + 0.05 and p.y-PLAYER_HEIGHT < r.end.y-0.05:
@@ -1432,7 +1443,6 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 				p.x = r.end.x+PLAYER_HALF
 	p.x = creep_contact.hero_x(self,old_x,p.x,dt)
 	world.crossing(stage).constrain(self,old_x)
-	var basin=world.short_gap(stage)
 	if basin: basin.constrain(self,old_x)
 	var local_floor := floor_y_at(p.x)
 	# Continuous terrain does not turn a short walk downhill into a fall,

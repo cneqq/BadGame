@@ -40,7 +40,17 @@ static func paint_rear(c,bounds:Rect2)->void:
 	var right:float=bounds.end.x+c.cam
 	rear(c,m.world.crossing(m.stage),art,left,right)
 	var gap=m.world.short_gap(m.stage)
-	if gap: rear(c,gap,art,left,right)
+	if gap:
+		rear(c,gap,art,left,right)
+		var a:float=maxf(left,gap.left)-c.cam
+		var b:float=minf(right,gap.left+gap.span())-c.cam
+		if b>a:
+			# The shaft fades into darkness; don't paint the sentinel as a
+			# walkable bottom or an invisible platform under the camera.
+			var dark:=Color("#0b111c")
+			var top:=Color(.03,.05,.08,.28)
+			c.draw_polygon(PackedVector2Array([Vector2(a,gap.FLOOR),Vector2(b,gap.FLOOR),Vector2(b,gap.FLOOR+180),Vector2(a,gap.FLOOR+180)]),PackedColorArray([top,top,dark,dark]))
+			c.draw_rect(Rect2(a,gap.FLOOR+180,b-a,gap.VOID_DEPTH-180),dark)
 
 # Shared mesh/debug breakpoints: both sample the real floor on each side of a step.
 static func surface_cuts(m,left:float,right:float,paths:Array)->Array[float]:
@@ -78,7 +88,7 @@ static func paint(c,bounds:Rect2)->void:
 		var mid:=(x0+x1)*.5
 		var open_bridge:=false
 		for path in paths:
-			if path.inside(mid) and path.bridge(): open_bridge=true
+			if path.inside(mid) and (path.bridge() or path==gap): open_bridge=true
 		if open_bridge: continue
 		var y0:float=m.floor_y_at(x0+.001)
 		var y1:float=m.floor_y_at(x1-.001)

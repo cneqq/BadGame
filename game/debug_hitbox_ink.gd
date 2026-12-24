@@ -41,7 +41,7 @@ func traced_ground(r,paths:Array)->void:
 		var mid:=(x+end)*.5
 		var gap:=false
 		for path in paths:
-			if path.bridge() and not path.ready_to_walk() and path.inside(mid): gap=true
+			if path.inside(mid) and (path==r.world.short_gap(r.stage) or (path.bridge() and not path.ready_to_walk())): gap=true
 		# The deep offscreen value for an open drawbridge is a respawn
 		# sentinel, NOT ground at the bottom of the hole.
 		if gap:
@@ -90,6 +90,10 @@ func surfaces(r)->void:
 			line("gap_wall","solid",Vector2(path.left,path.FLOOR+1),Vector2(path.left,path.FLOOR+90))
 			line("gap_wall","solid",Vector2(path.left+path.span(),path.FLOOR+1),Vector2(path.left+path.span(),path.FLOOR+90))
 			line("fall_reset","damage",Vector2(path.left,path.FLOOR+90),Vector2(path.left+path.span(),path.FLOOR+90))
+	if gap:
+		for x:float in [gap.left,gap.left+gap.span()]:
+			line("abyss_wall","solid",Vector2(x,gap.FLOOR),Vector2(x,gap.FLOOR+gap.FALL_DEPTH))
+		line("abyss_reset","damage",Vector2(gap.left,gap.FLOOR+gap.FALL_DEPTH),Vector2(gap.left+gap.span(),gap.FLOOR+gap.FALL_DEPTH))
 	if gap and gap.lowering<0.0:
 		near_box("bridge_lock",gap.lock_foot(),gap.INTERACT_REACH,gap.INTERACT_LEVEL)
 		if not gap.carrying_key: near_box("bridge_key",gap.key_foot(),gap.INTERACT_REACH,gap.INTERACT_LEVEL)

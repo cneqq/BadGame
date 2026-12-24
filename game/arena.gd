@@ -398,7 +398,7 @@ func _physics_process(dt: float) -> void:
 	if basin and basin.inside(model.p.x): crossing=basin
 	# Look into a basin before landing. Never follow the player into a bottomless drop.
 	var focus:float=model.p.y
-	if crossing.bridge() and crossing.inside(model.p.x): focus=minf(focus,Run.FLOOR)
+	if (crossing.bridge() or crossing==basin) and crossing.inside(model.p.x): focus=minf(focus,Run.FLOOR)
 	elif crossing.pit() and crossing.inside(model.p.x) and not model.grounded and model.v.y>0:
 		focus=maxf(focus,minf(model.floor_y_at(model.p.x),focus+model.v.y*.14))
 	update_camera_lift(focus,dt)
@@ -1881,7 +1881,8 @@ func draw_world() -> void:
 		actor_transform(Vector2.ZERO)
 	var tint := Color(1,1,1,.6) if model.immunity > 0 and sin(clock*38)>0 else Color.WHITE
 	if model.chill_left>0: tint*=Color.WHITE.lerp(Color(.46,.79,1.0),minf(1,model.chill_left*3))
-	if path.bridge() and path.inside(model.p.x) and not path.ready_to_walk():
+	if basin and (basin.inside(model.p.x) or basin.return_fx>0): path=basin
+	if (((path.bridge() and not path.ready_to_walk()) or path==basin) and path.inside(model.p.x)):
 		var drop:=smoothstep(4,90,model.p.y-Run.FLOOR)
 		tint.a=1.0-drop
 		for i in 5:
