@@ -20,6 +20,7 @@ static func visible(x:float,bounds:Rect2) -> bool: return x>=bounds.position.x-L
 
 static func objects(v,bounds:Rect2) -> void:
 	for obj: Dictionary in v.model.loot.objects:
+		if obj.get("room_hidden",false): continue
 		if obj.get("indoor",false) and v.model.cabin_reveal()<.5: continue
 		var pos: Vector2=obj.foot-Vector2(v.cam,0)
 		if PlainsPoiInk.draw(v,obj,v.cam,bounds): continue

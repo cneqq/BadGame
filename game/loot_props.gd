@@ -146,12 +146,18 @@ func enter(stage:int,spec: Array[Dictionary]) -> void:
 static func middle(obj:Dictionary) -> Vector2:
 	return obj.foot-Vector2(0,float(SIZES[obj.kind].y)*.55)
 
+# The two optional rooms use independent state, but every interaction and
+# debug target reads the same availability rule. No hidden or locked prize
+# can be paid by taking another combat path.
+static func room_reward_available(r,obj:Dictionary)->bool:
+	return not obj.get("room_hidden",false) and (not obj.get("timed_room",false) or r.timed_room.goal_reached())
+
 func _nearby_chest(r) -> Dictionary:
 	if r.state!="combat" or r.night_controls_locked(): return {}
 	var chosen: Dictionary={}
 	var nearest:=INF
 	for obj in objects:
-		if obj.kind!=CHEST or obj.state!="ready" or SecretCache.hidden(obj): continue
+		if obj.kind!=CHEST or obj.state!="ready" or SecretCache.hidden(obj) or not room_reward_available(r,obj): continue
 		if obj.has("key_cache") and not _key_contact(r,obj.foot,OPEN_REACH): continue
 		var delta:Vector2=obj.foot-r.p
 		var sq:=delta.length_squared()
@@ -161,7 +167,7 @@ func _nearby_chest(r) -> Dictionary:
 	return chosen
 
 static func locked(obj:Dictionary) -> bool:
-	return SecretCache.hidden(obj) or (obj.has("cache") and float(obj.cache.opened_at)<0.0) or (
+	return obj.get("room_hidden",false) or SecretCache.hidden(obj) or (obj.has("cache") and float(obj.cache.opened_at)<0.0) or (
 		obj.has("key_cache") and float(obj.key_cache.picked_at)<0.0)
 
 func nearby_chest(r) -> Dictionary:
@@ -266,7 +272,7 @@ func _hit(r,obj:Dictionary) -> void:
 
 func melee(r,origin:Vector2,facing:int,behind:float,reach:float,height:float) -> void:
 	for obj in objects:
-		if obj.state!="ready" or obj.kind==CHEST: continue
+		if obj.state!="ready" or obj.kind==CHEST or not room_reward_available(r,obj): continue
 		if obj.get("indoor",false) and r.cabin_reveal()<.5: continue
 		var center:=middle(obj)
 		var delta:=center-origin
@@ -283,7 +289,7 @@ func arrow(r,a:Vector2,b:Vector2,limit:float) -> bool:
 	var first:=limit
 	var run:=b-a
 	for obj in objects:
-		if obj.state!="ready" or obj.kind==CHEST: continue
+		if obj.state!="ready" or obj.kind==CHEST or not room_reward_available(r,obj): continue
 		if obj.get("indoor",false) and r.cabin_reveal()<.5: continue
 		var t:=_segment_rect(a,run,projectile_target(obj))
 		if t>=first or not r.clear_line(a,a+run*t): continue

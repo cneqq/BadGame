@@ -99,7 +99,14 @@ func surfaces(r)->void:
 		if not gap.carrying_key: near_box("bridge_key",gap.key_foot(),gap.INTERACT_REACH,gap.INTERACT_LEVEL)
 
 func interactions(r)->void:
+	var room:Dictionary=r.world.secret_room_layout(r.stage)
+	if not room.is_empty() and room.opened_at<0.0:
+		near_box("secret_room_entry",room.entry,r.World.MineSecretRoom.REACH,r.World.MineSecretRoom.LEVEL)
+	var timed:Dictionary=r.optional_timed_room()
+	if not timed.is_empty() and (timed.phase=="ready" or timed.retry_pending):
+		near_box("timed_ice_lever",timed.layout.lever,r.timed_room.REACH,r.timed_room.LEVEL)
 	for obj:Dictionary in r.loot.objects:
+		if not Loot.room_reward_available(r,obj): continue
 		if obj.get("potion_ready",false): near_box("potion",obj.foot,56,45)
 		if obj.kind==Loot.BARREL and obj.state=="live": ring("barrel_blast","damage",Loot.middle(obj),Loot.BLAST)
 		if obj.state!="ready": continue

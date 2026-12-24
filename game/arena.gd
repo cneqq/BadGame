@@ -16,10 +16,12 @@ const EliteInk = preload("res://game/elite_ink.gd")
 const OptionalRoutesInk := preload("res://game/optional_routes_ink.gd")
 const BloodAltarInk := preload("res://game/blood_altar_ink.gd")
 const ArenaChallengeInk := preload("res://game/arena_challenge_ink.gd")
+const MineSecretRoomInk := preload("res://game/mine_secret_room_ink.gd")
 const LootInk := preload("res://game/loot_ink.gd")
 const MineLiftInk := preload("res://game/mine_lift_ink.gd")
 const IceIcicleInk := preload("res://game/ice_icicle_ink.gd")
 const PathForkInk := preload("res://game/path_fork_ink.gd")
+const TimedIceRoomInk := preload("res://game/timed_ice_room_ink.gd")
 const IceBridgeInk := preload("res://game/ice_bridge_ink.gd")
 const SwingPlatformInk := preload("res://game/swing_platform_ink.gd")
 const CrumbleSlopeInk := preload("res://game/crumble_slope_ink.gd")
@@ -1640,6 +1642,8 @@ func draw_world() -> void:
 	var wood := WoodInk.for_stage(model.stage)
 	var ice: bool = model.stage==2
 	var icicle:Dictionary=model.optional_ice_icicle() if ice and model.has_method("optional_ice_icicle") else {}
+	var timed:Dictionary=model.optional_timed_room()
+	var timed_panels:Array=model.timed_room_panels()
 	var fork:Dictionary=model.world.fork_layout(model.stage)
 	var fork_ice:Array=model.fork_ice_states()
 	var bridge:Dictionary=model.optional_ice_bridge() if ice and model.has_method("optional_ice_bridge") else {}
@@ -1670,8 +1674,10 @@ func draw_world() -> void:
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
 	TerrainInk.paint_rear(self,bounds)
+	TimedIceRoomInk.rear(self,timed,cam,bounds)
 	Run.World.Waysides.draw(self,model.stage,model.world.waysides(model.stage),cam,bounds)
 	PathForkInk.backdrop(self,fork,ice,cam,bounds)
+	MineSecretRoomInk.draw(self,model.world.secret_room_layout(model.stage),cam,bounds)
 	if night: NightInk.structures(self,cam)
 	if pilot: pilot.structures(self,cam)
 	draw_props(lift)
@@ -1711,6 +1717,7 @@ func draw_world() -> void:
 			for i in range(ceili(rr.size.y/15.0)): draw_line(rr.position+Vector2(6,i*15),rr.position+Vector2(rr.size.x-6,i*15),Color("#b89262"),3)
 	if pilot: pilot.decks(self,cam)
 	for r in model.scaffolds():
+		if model.timed_room.contains_deck(r): continue
 		if not fork.is_empty() and r in fork.decks: continue
 		if basin and r==basin.deck(): continue
 		if not bridge.is_empty() and r==bridge.rect: continue
@@ -1736,6 +1743,7 @@ func draw_world() -> void:
 	swing_ink.surface(self,model.optional_swing(),cam,bounds)
 	CrumbleSlopeInk.surface(self,model.optional_crumble(),cam,bounds)
 	ice_bridge_ink.surface(self,bridge,cam,bounds)
+	TimedIceRoomInk.surfaces(self,timed,timed_panels,cam,bounds,ice_bridge_ink)
 	arena_challenge_ink.surface(self,challenge)
 	LootInk.objects(self,bounds)
 	blood_altar_ink.surface(self,altar,cam,BOARD.x)
@@ -1755,6 +1763,7 @@ func draw_world() -> void:
 	draw_set_transform(Vector2(0,_world_draw_y))
 	Weather.near(self,bounds)
 	ice_bridge_ink.warning(self,bridge,cam,bounds)
+	TimedIceRoomInk.warnings(self,timed_panels,cam,bounds,ice_bridge_ink)
 	for tile:Dictionary in fork_ice: ice_bridge_ink.warning(self,tile,cam,bounds)
 	ice_icicle_ink.draw(self,icicle,cam,BOARD.x)
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)

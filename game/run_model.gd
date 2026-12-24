@@ -93,6 +93,7 @@ var _mine_lift := MineLift.new()
 var _swing := World.SwingPlatform.new()
 var _crumble := World.CrumbleSlope.new()
 var mana_well := ManaWell.new()
+var timed_room := World.TimedIceRoom.new()
 var _fork:Dictionary={}
 var _fork_ice := [World.IceBridge.new(),World.IceBridge.new()]
 var _ice_bridge := World.IceBridge.new()
@@ -327,11 +328,12 @@ func scaffolds() -> Array:
 	var gap=world.short_gap(stage)
 	if gap and gap.solid_deck(): return world.scaffolds(stage)+[gap.deck()]
 	if stage!=2: return world.scaffolds(stage)
-	if _fork.is_empty() and not _ice_bridge.solid(): return world.scaffolds(stage)
+	if _fork.is_empty() and not _ice_bridge.solid() and timed_room.layout.is_empty(): return world.scaffolds(stage)
 	var decks:=world.scaffolds(stage).duplicate()
 	if _ice_bridge.solid(): decks.append(_ice_bridge.deck())
 	for tile in _fork_ice:
 		if tile.solid(): decks.append(tile.deck())
+	decks.append_array(timed_room.solid_panels())
 	return decks
 
 func _escape_steps() -> Array[Rect2]:
@@ -361,6 +363,12 @@ func fork_ice_states()->Array:
 	if stage==2 and not _fork.is_empty():
 		for tile in _fork_ice: snapshots.append(tile.snapshot(elapsed))
 	return snapshots
+
+func optional_timed_room()->Dictionary:
+	var view:=timed_room.snapshot(elapsed) if stage==2 else {}
+	if not view.is_empty():view.retry_pending=timed_room.retry_pending(self)
+	return view
+func timed_room_panels()->Array[Dictionary]: return timed_room.panel_states(elapsed) if stage==2 else []
 
 func optional_ice_bridge() -> Dictionary:
 	# Rendering reads a fresh value, never owns the phase or collider.
@@ -603,6 +611,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	mana_well.reset()
 	_mine_lift.enter(world,-1)
 	_ice_bridge.reset()
+	timed_room.reset()
 	for tile in _fork_ice: tile.reset()
 	_ice_icicle.reset()
 	_blood_altar.reset()
@@ -694,6 +703,7 @@ func enter_stage() -> void:
 	mana_well.enter(world,stage)
 	_mine_lift.enter(world,stage)
 	_fork=world.fork_layout(stage)
+	timed_room.enter(world.timed_room_layout(stage))
 	if stage==2:
 		_ice_bridge.enter(world.ice_bridge_layout(stage))
 		for i in _fork_ice.size():
@@ -805,7 +815,10 @@ func world_action() -> String:
 	if gap:
 		var interaction:String=gap.action(self)
 		if not interaction.is_empty(): return interaction
+	var timed_action:String=timed_room.action(self)
+	if not timed_action.is_empty(): return timed_action
 	if mana_well.status(self)==ManaWell.READY: return ManaWell.READY
+	if World.MineSecretRoom.nearby(self): return World.MineSecretRoom.ACTION
 	var action:String=loot.interaction(self)
 	if not action.is_empty(): return action
 	if _blood_altar.can_use(self): return BloodAltar.ACTION
@@ -831,7 +844,8 @@ func interact_world() -> bool:
 		return true
 	var gap=world.short_gap(stage)
 	if gap and gap.use(self): return true
-	return mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _arena_challenge.use(self) or _mine_lift.use(self)
+	if timed_room.use(self): return true
+	return World.MineSecretRoom.use(self) or mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _arena_challenge.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 126.0 and absf(p.y-(FLOOR+world.crossing(stage).depth() if stage==2 else FLOOR))<100.0
@@ -1157,6 +1171,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	var voluntary_ascent:=controlled and (auto_ascent or ((on_rail or climbing) and climb_axis!=0))
 	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame),voluntary_ascent)
 	_update_ice_bridge()
+	timed_room.step(self)
 	if stage==IceIcicle.STAGE: _ice_icicle.step(self,before_move,dt)
 	if archer_release > 0.0:
 		archer_release = maxf(0.0,archer_release-dt)
@@ -1365,6 +1380,10 @@ func _step_panel(tile)->void:
 	# collision, and foe support/return routes must all agree on the gap.
 	_refresh_combat_geometry()
 	var deck:Rect2 = tile.deck()
+	timed_support_removed(deck)
+
+# All fragile decks share the same exact support-loss path.
+func timed_support_removed(deck:Rect2)->void:
 	if grounded and _feet_touch_top(deck):
 		var other_support := false
 		for r:Rect2 in combat_solids:

@@ -3,6 +3,8 @@ extends RefCounted
 const BridgeKeySite := preload("res://game/bridge_key_site.gd")
 const EarlyRoomVariety := preload("res://game/early_room_variety.gd")
 const LateRoomVariants := preload("res://game/late_room_variants.gd")
+const MineSecretRoom := preload("res://game/mine_secret_room.gd")
+const TimedIceRoom := preload("res://game/timed_ice_room.gd")
 const Waysides := preload("res://game/wayside_scenes.gd")
 const PathFork := preload("res://game/path_fork.gd")
 const Rolling=preload("res://game/rolling_ground.gd")
@@ -173,6 +175,8 @@ func generate(seed_value: int) -> void:
 			assert(installed,"No safe key site in canonical earlier room")
 		s.erase("early_variety_available")
 		s.waysides=Waysides.plan(self,stage,s)
+		MineSecretRoom.install(self,stage,s)
+		TimedIceRoom.install(self,stage,s)
 
 func _decorate_stage(stage:int,s:Dictionary,expected_loot:Array[Dictionary]=[],capture_raw:bool=false)->void:
 	s.loot=LootProps.plan(self,stage,s)
@@ -563,7 +567,11 @@ func _add_prop(s: Dictionary, kind: String, x: float, y: float) -> void:
 static func region_layout(stage: int) -> GDScript:
 	return REGION_LAYOUTS[stage] if stage>=0 and stage<REGION_LAYOUTS.size() else null
 
+func timed_room_layout(stage:int)->Dictionary: return _stages[stage].get("timed_room",{})
+
 func waysides(stage:int)->Array: return _stages[stage].waysides
+
+func secret_room_layout(stage:int)->Dictionary: return _stages[stage].get("secret_room",{})
 
 func fork_layout(stage:int)->Dictionary: return _stages[stage].get("fork",{})
 

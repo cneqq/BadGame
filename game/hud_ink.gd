@@ -92,6 +92,14 @@ static func vitals(v) -> void:
 		v.middle(r,"Оглушение",13,GOLD)
 	elif not m.near_gate() and m.world_action().is_empty() and m.mana_well.status(m).is_empty() and not m.loot.near_locked_chest(m) and (v.use_note_time>0.0 or m.mana_flash>0.0):
 		v.middle(Rect2(Vector2(328,y)+center,Vector2(300,24)),v.use_note if v.use_note_time>0 else "Не хватает маны",16,GOLD if v.use_note_time>0 else CYAN)
+	var timed:Dictionary=m.optional_timed_room()
+	if m.state=="combat" and timed.get("phase","")=="active":
+		var plate:=Rect2(Vector2(414,82.0 if boss_bar else 49.0)+center,Vector2(132,31))
+		panel(v,plate)
+		var left:float=timed.left
+		v.middle(Rect2(plate.position,Vector2(plate.size.x,25)), "Обвал  %.1f"%left,15,CORAL if left<1.6 else CREAM)
+		v.draw_rect(Rect2(plate.position+Vector2(7,25),Vector2(118,2)),RIM)
+		v.draw_rect(Rect2(plate.position+Vector2(7,25),Vector2(118*clampf(left/timed.duration,0,1),2)),GOLD)
 
 # Same text and priority rules for the two contextual states. A different
 # action (e.g. a nearby chest) takes precedence over a disabled altar hint.
@@ -215,7 +223,7 @@ static func fixed_controls(v) -> void:
 		elif not action.is_empty() or not well_hint.is_empty() or m.loot.near_locked_chest(m) or board_hint or bridge_hint:
 			var r:Rect2=v.hud_action_rect("loot")
 			panel(v,r)
-			var label:String={"secret_wall":"Разбить стену","short_bridge_key":"Взять ключ от моста","short_bridge_open":"Открыть мост ключом","merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
+			var label:String={"open_secret_room":"Осмотреть трещину","timed_ice_start":"Запустить обвал","timed_ice_retry":"Повторить испытание","secret_wall":"Разбить стену","short_bridge_key":"Взять ключ от моста","short_bridge_open":"Открыть мост ключом","merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
 				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓","arena_challenge":"Принять испытание"}.get(action,"Рычаг на ярусе ниже")
 			if action.is_empty() and bridge_hint: label="Ключ в постройке слева"
 			if action.is_empty() and board_hint: label="Встаньте на площадку"
