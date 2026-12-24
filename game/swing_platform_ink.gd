@@ -27,11 +27,11 @@ func _chain(c:CanvasItem,start:Vector2,finish:Vector2)->void:
 			PackedVector2Array([origin,origin+u,origin+u+h,origin+h]),art)
 		offset+=step
 
-func surface(c:CanvasItem,state:Dictionary,cam:float,width:float)->void:
+func surface(c:CanvasItem,state:Dictionary,cam:float,bounds:Rect2)->void:
 	if state.is_empty(): return
 	var deck:Rect2=state.deck
 	deck.position.x-=cam
-	if deck.position.x>width+65 or deck.end.x< -65: return
+	if deck.position.x>bounds.end.x+65 or deck.end.x<bounds.position.x-65: return
 	if art==null: art=load(PATH) as Texture2D
 	if art==null: return
 	var mount:Vector2=state.mount-Vector2(cam,0)

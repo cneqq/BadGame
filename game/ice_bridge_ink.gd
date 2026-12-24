@@ -24,8 +24,8 @@ var _atlas: Texture2D
 var _shelves:Dictionary={}
 var _shelves_checked:=false
 
-static func on_screen(deck:Rect2,width:float) -> bool:
-	return deck.has_area() and deck.end.x>=-30.0 and deck.position.x<=width+30.0
+static func on_screen(deck:Rect2,bounds:Rect2) -> bool:
+	return deck.has_area() and deck.end.x>=bounds.position.x-30.0 and deck.position.x<=bounds.end.x+30.0
 
 static func frame(deck:Rect2,phase:String,age:float) -> Dictionary:
 	if not deck.has_area() or not FRAMES.has(phase): return {}
@@ -76,11 +76,11 @@ func _load_shelves()->void:
 	# don't jump between differently registered art during a fracture.
 	_shelves=ready
 
-func surface(c:CanvasItem,state:Dictionary,camera_x:float,viewport_width:float) -> void:
+func surface(c:CanvasItem,state:Dictionary,camera_x:float,bounds:Rect2) -> void:
 	if state.is_empty(): return
 	var deck:Rect2=state.rect
 	deck.position.x-=camera_x
-	if not on_screen(deck,viewport_width): return
+	if not on_screen(deck,bounds): return
 	_load_shelves()
 	if not _shelves.is_empty():
 		var ink:=shelf_frame(deck,state.phase,float(state.age))
@@ -92,11 +92,11 @@ func surface(c:CanvasItem,state:Dictionary,camera_x:float,viewport_width:float) 
 	if _atlas==null: _atlas=load(ATLAS)
 	c.draw_texture_rect_region(_atlas,sample.dst,sample.src,Color(1.0,1.0,1.0,sample.alpha))
 
-func warning(c:CanvasItem,state:Dictionary,camera_x:float,viewport_width:float) -> void:
+func warning(c:CanvasItem,state:Dictionary,camera_x:float,bounds:Rect2) -> void:
 	if state.get("phase","")!="crack": return
 	var deck:Rect2=state.rect
 	deck.position.x-=camera_x
-	if not on_screen(deck,viewport_width): return
+	if not on_screen(deck,bounds): return
 	var t:=clampf(float(state.age)/maxf(.001,float(state.get("duration",.9))),0.0,1.0)
 	var contact:=deck.position.y
 	var center:=Vector2(deck.get_center().x,contact-25.0)

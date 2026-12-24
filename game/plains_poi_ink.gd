@@ -34,11 +34,11 @@ static func _piece(v:CanvasItem,poi:Dictionary,art:Texture2D,source:Rect2,cam:fl
 ## Returns true only for the viable closed-cache artwork that replaces the
 ## ordinary closed chest; if an image is unavailable, the ordinary chest
 ## still draws and is still accessible.
-static func draw(v:CanvasItem,obj:Dictionary,cam:float)->bool:
+static func draw(v:CanvasItem,obj:Dictionary,cam:float,bounds:Rect2)->bool:
 	if not obj.has("plains_poi"): return false
 	var poi:Dictionary=obj.plains_poi
 	var area:=Poi.bounds(poi)
-	if area.end.x<cam-80.0 or area.position.x>cam+1040.0: return false
+	if area.end.x<cam+bounds.position.x-80.0 or area.position.x>cam+bounds.end.x+80.0: return false
 	var art:=_texture(poi.kind)
 	if art==null:return false
 	match poi.kind:
