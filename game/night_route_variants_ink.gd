@@ -5,6 +5,9 @@ extends RefCounted
 const ATLAS_PATH := "res://assets/expansion/atlases/night.webp"
 const SOURCES := {
 	"prop_route_night_belfry":Rect2(66,25,250,332),
+	"prop_route_night_castle":Rect2(418,49,317,285),
+	"prop_route_night_idol":Rect2(472,413,208,324),
+	"prop_route_night_siege_cart":Rect2(804,464,314,221),
 	"prop_route_night_brazier":Rect2(1193,421,302,308),
 	"prop_route_night_crypt":Rect2(1199,33,288,316),
 	"prop_route_night_crypt_tree":Rect2(431,804,290,311),
@@ -12,6 +15,9 @@ const SOURCES := {
 }
 const TINT := {
 	"prop_route_night_belfry":Color("#77778c"),
+	"prop_route_night_castle":Color("#79798a"),
+	"prop_route_night_idol":Color("#858094"),
+	"prop_route_night_siege_cart":Color("#8b8290"),
 	"prop_route_night_brazier":Color("#959099"),
 	"prop_route_night_crypt":Color("#77778c"),
 	"prop_route_night_crypt_tree":Color("#777285"),

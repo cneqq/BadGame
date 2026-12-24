@@ -18,6 +18,8 @@ const FROZEN_ARCHIVE := {"id":"route_ice_frozen_archive",
 const ROOMS := [SIGNAL_TOWER,FROZEN_ARCHIVE]
 const PROP_SIZE := {
 	"route_ice_watchtower":Vector2(324.0,393.77),
+	"route_ice_ruined_arch":Vector2(216.0,216.0*183.0/318.0),
+	"route_ice_shards":Vector2(76.0,76.0*137.0/319.0),
 	"route_ice_archive_gate":Vector2(269.0,210.27),
 	"route_ice_sled":Vector2(106.0,55.22),
 	"route_ice_crystals":Vector2(62.0,53.69),

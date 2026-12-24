@@ -11,12 +11,18 @@ const WIDTH := 248.0
 const BANK_OFFSET := 202.0
 const INTERACT_REACH := 41.0
 const INTERACT_LEVEL := 5.0
+var _key_site := Vector2.ZERO
+var key_room_id := ""
+var key_room_origin := -1.0
 var carrying_key := false
 var lowering := -1.0
 
 func configure(index:int,origin:float,near_hinge:bool=false)->void:
 	super.configure(index,origin,near_hinge)
 	left=origin+BANK_OFFSET
+	_key_site=Vector2(left-126.0,FLOOR)
+	key_room_id=""
+	key_room_origin=-1.0
 	carrying_key=false
 	lowering=-1.0
 
@@ -76,8 +82,13 @@ func limit(a:Vector2,b:Vector2)->float:
 		if u>=0 and u<near and inside(lerpf(a.x,b.x,u)): near=u
 	return near
 
+func set_key_site(foot:Vector2,room_id:String,origin:float)->void:
+	_key_site=foot
+	key_room_id=room_id
+	key_room_origin=origin
+
 func key_foot() -> Vector2:
-	return Vector2(left-126.0,FLOOR)
+	return _key_site
 
 func lock_foot() -> Vector2:
 	return Vector2(left-32.0,FLOOR)
@@ -114,6 +125,14 @@ func advance_deck(dt:float) -> bool:
 
 func paint(c,cam:float,ink) -> void:
 	super.paint(c,cam,ink)
+	# Key culling is independent from the bridge; the player sees its
+	# collectible BEFORE the gap has entered the camera.
+	if lowering<0 and not carrying_key:
+		var key:=key_foot()-Vector2(cam,0)
+		var view:Rect2=c.gutter.area
+		if key.x>=view.position.x-32 and key.x<=view.end.x+32:
+			c.draw_circle(key-Vector2(0,14),18,Color(Color("#f4d293"),.19),true,-1,true)
+			KEY_ART.icon(c,key,24)
 	var start:=deck().position-Vector2(cam,0)
 	if start.x>1500 or start.x+WIDTH < -510: return
 	# Show a rooted latch housing on each bank. The retracted span remains
@@ -129,13 +148,15 @@ func paint(c,cam:float,ink) -> void:
 	var lock:=lock_foot()-Vector2(cam,0)
 	if lowering<0:
 		# Attach the lock icon to a small planted sign, and visibly distinguish
-		# the key lying on the safe arrival bank from the chest on the far bank.
+		# the key in an earlier structure from the chest on the far bank.
 		c.draw_line(lock,lock-Vector2(0,25),Color("#7b6244"),4,true)
 		KEY_ART._padlock(c,lock-Vector2(0,26))
 		if not carrying_key:
-			var key:=key_foot()-Vector2(cam,0)
-			c.draw_circle(key-Vector2(0,14),18,Color(Color("#f4d293"),.19),true,-1,true)
-			KEY_ART.icon(c,key,24)
+			# A small painted arrow sends the player back into the previous
+			# structures without adding to the HUD during ordinary movement.
+			var tip:=lock-Vector2(13,8)
+			c.draw_line(tip,tip+Vector2(12,0),Color("#edcc93"),2,true)
+			c.draw_polyline(PackedVector2Array([tip+Vector2(5,-4),tip,tip+Vector2(5,4)]),Color("#edcc93"),2,true)
 		else:
 			var tag:=lock-Vector2(0,26)
 			c.draw_circle(tag,11.0,Color(Color("#c2e6a1"),.32),true,-1,true)

@@ -18,6 +18,8 @@ var _started_at := -1.0
 var _completed_at := -1.0
 
 static func layout_for(world) -> Dictionary:
+	var bridge_override=world.bridge_flag_override()
+	if bridge_override!=null: return bridge_override.duplicate()
 	if posmod(hash([world.run_seed,STAGE,"voluntary-plains-trial-v1"]),2)!=0: return {}
 	var target := Vector2.ZERO
 	for spawn: Array in world.enemies(STAGE):

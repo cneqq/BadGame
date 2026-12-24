@@ -60,6 +60,38 @@ static func install(world,stage:int,s:Dictionary)->void:
 	if not candidates.is_empty():
 		s.crumble=candidates[posmod(hash([world.run_seed,"crumble-site-v1"]),candidates.size())]
 
+# Alternate profiles can occasionally lack the descent needed by the old
+# optional shelf. Try the legacy profile on empty joins only. Keep at most
+# the single supporting slope; other inter-room shapes remain independent.
+static func install_with_fallback(world,stage:int,s:Dictionary)->void:
+	install(world,stage,s)
+	if stage!=STAGE or s.has("crumble") or posmod(hash([world.run_seed,"optional-crumble-v1"]),3)==0: return
+	var occupied:Array=s.rocks+s.scaffolds+s.ladders
+	for p:Dictionary in s.props:
+		occupied.append(Rect2(p.x-p.w*.5,p.y-p.h,p.w,p.h))
+	for obj:Dictionary in s.loot:
+		var size:Vector2=world.LootProps.SIZES.get(obj.kind,Vector2(45,46))
+		occupied.append(Rect2(obj.foot-Vector2(size.x*.5+14,size.y+12),size+Vector2(28,12)))
+	for spawn:Array in s.enemies:
+		occupied.append(Rect2(spawn[1]-27,spawn[2]-86,54,86))
+	var restored:Array[Dictionary]=[]
+	var sections:Array[Dictionary]=s.terrain.sections
+	for i in sections.size():
+		var sec:Dictionary=sections[i]
+		var legacy:PackedFloat32Array=world.Rolling.legacy_profile(world.run_seed,stage,i)
+		if sec.samples==legacy: continue
+		var span:=Rect2(sec.start,0,sec.finish-sec.start,720)
+		if occupied.any(func(r): return span.intersects(r)): continue
+		restored.append({"section":sec,"current":sec.samples})
+		sec.samples=legacy
+	if restored.is_empty(): return
+	install(world,stage,s)
+	var layout:Dictionary=s.get("crumble",{})
+	for trial:Dictionary in restored:
+		var sec:Dictionary=trial.section
+		var keep:bool=not layout.is_empty() and minf(layout.a.x,layout.b.x)>=sec.start and maxf(layout.a.x,layout.b.x)<=sec.finish
+		if not keep: sec.samples=trial.current
+
 func reset()->void:
 	layout={}
 	phase="idle"

@@ -1,5 +1,8 @@
 extends RefCounted
 
+const BridgeKeySite := preload("res://game/bridge_key_site.gd")
+const EarlyRoomVariety := preload("res://game/early_room_variety.gd")
+const LateRoomVariants := preload("res://game/late_room_variants.gd")
 const Waysides := preload("res://game/wayside_scenes.gd")
 const PathFork := preload("res://game/path_fork.gd")
 const Rolling=preload("res://game/rolling_ground.gd")
@@ -123,22 +126,99 @@ func generate(seed_value: int) -> void:
 		var rng := RandomNumberGenerator.new()
 		# Independent streams: changing a plain template never changes the cave.
 		rng.seed = hash([seed_value, stage, "badgame-map-v3"])
+		var initial_rng_state:=rng.state
 		match stage:
 			2: _stages.append(_make_ice_stage(rng))
 			3: _stages.append(_make_night_stage(rng))
-			_: _stages.append(_make_stage(stage,rng))
+			_: _stages.append(_make_stage(stage,rng,false))
 		var s:=_stages[stage]
-		s.loot=LootProps.plan(self,stage,s)
-		if stage==2: IceBridge.install(self,s)
-		if stage==3: CaravanLoft.install(self,s)
-		RoomLandmarks.install(self,stage,s)
-		SecretCache.install(self,stage,s)
-		IceSlide.install(self,stage,s)
-		SwingPlatform.install(self,stage,s)
-		CrumbleSlope.install(self,stage,s)
-		PlainsPoi.install(self,stage,s)
-		PathFork.install(self,stage,s)
+		_decorate_stage(stage,s)
+		if stage<2:
+			# Select the canonical bridge/event arrangement first. Only try the
+			# new layouts at that exact room order and legal bridge slot.
+			if s.get("gap_was_first",false):
+				s=_compatible_bridge(stage,s)
+				_stages[stage]=s
+			if s.get("early_variety_available",false):
+				var gap_slot:=-1
+				for i in s.chunks.size():
+					if s.chunks[i].id=="short_gap": gap_slot=i;break
+				var canonical_flag:=not Waysides.Flag.layout_for(self).is_empty() if stage==0 else false
+				rng.state=initial_rng_state
+				var candidate:=_make_stage(stage,rng,true,gap_slot)
+				_stages[stage]=candidate
+				_decorate_stage(stage,candidate)
+				var candidate_flag:=not Waysides.Flag.layout_for(self).is_empty() if stage==0 else false
+				if candidate_flag==canonical_flag and EarlyRoomVariety.compatible(s,candidate):
+					if BridgeKeySite.install(self,stage,candidate):
+						s=candidate
+				_stages[stage]=s
+		elif LateRoomVariants.selected(s.chunks):
+			# The late-room alternatives likewise retain the canonical economy
+			# and protected events. Restore the exact stage-local RNG state.
+			var shard:=LateRoomVariants.ICICLE.layout_for(self) if stage==2 else {}
+			rng.state=initial_rng_state
+			var baseline:=_make_ice_stage(rng,false) if stage==2 else _make_night_stage(rng,false)
+			_stages[stage]=baseline
+			_decorate_stage(stage,baseline)
+			if LateRoomVariants.compatible(baseline,s) and (stage!=2 or LateRoomVariants.ICICLE.layout_for(self)==shard):
+				_stages[stage]=s
+			else:
+				s=baseline
+		# The candidate may have already passed the key-site check above.
+		# The selected layout, not a discarded draft, owns scenery and key.
+		var gap=s.get("short_gap")
+		if gap and gap.key_room_id.is_empty():
+			var installed:=BridgeKeySite.install(self,stage,s)
+			assert(installed,"No safe key site in canonical earlier room")
+		s.erase("early_variety_available")
 		s.waysides=Waysides.plan(self,stage,s)
+
+func _decorate_stage(stage:int,s:Dictionary,expected_loot:Array[Dictionary]=[],capture_raw:bool=false)->void:
+	s.loot=LootProps.plan(self,stage,s)
+	if not expected_loot.is_empty(): s.loot=BridgeKeySite.fit_loot(self,stage,s,expected_loot)
+	if capture_raw: s.bridge_raw=s.loot.duplicate(true)
+	if stage==2: IceBridge.install(self,s)
+	if stage==3: CaravanLoft.install(self,s)
+	RoomLandmarks.install(self,stage,s)
+	SecretCache.install(self,stage,s)
+	IceSlide.install(self,stage,s)
+	SwingPlatform.install(self,stage,s)
+	CrumbleSlope.install_with_fallback(self,stage,s)
+	PlainsPoi.install(self,stage,s)
+	PathFork.install(self,stage,s)
+
+# Check only a formerly arrival-side gap. Regenerate the exact original
+# stage before comparing reward IDs/potions and optional encounter types.
+# The alternative legal slots are bounded (at most two additional drafts).
+func _bridge_candidate(stage:int,slot:int,expected_loot:Array[Dictionary]=[],capture_raw:bool=false)->Dictionary:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=hash([run_seed,stage,"badgame-map-v3"])
+	var candidate:=_make_stage(stage,rng,false,slot)
+	_stages[stage]=candidate
+	_decorate_stage(stage,candidate,expected_loot,capture_raw)
+	if stage==0: candidate.bridge_flag=Waysides.Flag.layout_for(self)
+	return candidate
+
+func _compatible_bridge(stage:int,preferred:Dictionary)->Dictionary:
+	if stage==0: preferred.bridge_flag=Waysides.Flag.layout_for(self)
+	var original:=_bridge_candidate(stage,0,[],true)
+	if BridgeKeySite.same_budget(original,preferred): return preferred
+	for alternative:int in range(1,4):
+		if preferred.chunks[alternative].id in ["short_gap","wood_cabin"]: continue
+		var candidate:=_bridge_candidate(stage,alternative)
+		if BridgeKeySite.same_budget(original,candidate): return candidate
+	# A formerly occupied join may change whether an ordinary crate/barrel
+	# finds a site. Restore the canonical raw loot plan BEFORE the cache/
+	# branch dressing so all sticky IDs/potions and their consumers agree.
+	for alternative:int in range(1,4):
+		if preferred.chunks[alternative].id=="wood_cabin": continue
+		var candidate:=_bridge_candidate(stage,alternative,original.bridge_raw)
+		if BridgeKeySite.same_budget(original,candidate): return candidate
+	# Keep all original gameplay content in the rare case where every
+	# alternative's ordinary placement fails: translate the actual source
+	# room geometries including their existing loot and encounters.
+	return BridgeKeySite.relocate_original(self,stage,original)
 
 func extend_route(s:Dictionary,index:int,x:float)->float:
 	var path:=Crossing.new()
@@ -152,7 +232,7 @@ func extend_route(s:Dictionary,index:int,x:float)->float:
 func crossing(index:int)->RefCounted:
 	return _stages[index].crossing
 
-func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
+func _make_stage(stage: int, rng: RandomNumberGenerator, vary_rooms:=true,bridge_slot_override:=-1) -> Dictionary:
 	var s := _empty_stage()
 	var catalog: Array = PLAINS if stage == 0 else CAVES
 	var order := _room_order(catalog.size(),rng)
@@ -164,16 +244,36 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 	if stage==0: Forest.add_layout(s)
 	var variant:=OptionalRoutes.slot(run_seed,stage)
 	var extra:=ExtraRoutes.choice(run_seed,stage,variant)
-	# Each event occurs once per run. Reserve opposite ends when they coincide.
+	# Each event occurs once per run. The bridge follows actual rooms so its key can be found before it.
 	var first_slot:=3*posmod(hash([run_seed,stage,"rest-site"]),2)
 	var cabin_slot:=first_slot if posmod(hash([run_seed,"rest-kind"]),2)==stage else -1
 	var gap_slot:=-1
+	var source_slots:=range(4)
+	var ordinary_species:Array[int]=[]
 	if posmod(hash([run_seed,"parkour-biome-v1"]),2)==stage:
-		gap_slot=3-first_slot if cabin_slot>=0 else first_slot
+		var old_gap:=3-first_slot if cabin_slot>=0 else first_slot
+		# Keep the already-valid last-slot gap. Only move an arrival gap,
+		# shifting the same real rooms, not dropping one of the protected
+		# galleries or introducing an omitted template.
+		gap_slot=old_gap if old_gap>0 else (bridge_slot_override if bridge_slot_override>=0 else BridgeKeySite.slot(run_seed,stage,cabin_slot))
+		s.gap_was_first=old_gap==0
+		source_slots.remove_at(old_gap)
+		source_slots.insert(gap_slot,old_gap)
+		for old_slot in range(4):
+			if old_slot==old_gap or old_slot==cabin_slot: continue
+			for i in range(2): ordinary_species.append(SPECIES[stage][1+2*old_slot+i])
+	# Draw the identical per-slot RNG stream in the original order; retain
+	# each old room's own mirror while preserving all physical room origins.
+	var mirrors:Array[bool]=[]
+	var spacing:Array[int]=[]
 	for k in range(4):
-		var room: Dictionary = OptionalRoutes.ROOMS[stage] if k==variant else catalog[order[k]]
-		if k==extra.x: room=ExtraRoutes.ROOMS[stage][extra.y]
-		var mirror := rng.randi_range(0,1) != 0
+		mirrors.append(rng.randi_range(0,1)!=0)
+		spacing.append(rng.randi_range(110,180) if stage==0 else rng.randi_range(20,66))
+	for k in range(4):
+		var source_slot:int=source_slots[k]
+		var room: Dictionary = OptionalRoutes.ROOMS[stage] if source_slot==variant else catalog[order[source_slot]]
+		if source_slot==extra.x: room=ExtraRoutes.ROOMS[stage][extra.y]
+		var mirror:bool=mirrors[source_slot]
 		if k==cabin_slot or k==gap_slot:
 			var cabin:=k==cabin_slot
 			s.skipped_spawns=int(s.get("skipped_spawns",0))+room.foe.size()
@@ -187,9 +287,16 @@ func _make_stage(stage: int, rng: RandomNumberGenerator) -> Dictionary:
 				gap.mine_floor=stage==1
 				s.short_gap=gap
 		else:
+			var alternate:=EarlyRoomVariety.choose(run_seed,stage,source_slot,room)
+			if alternate.id!=room.id:
+				s.early_variety_available=true
+				if vary_rooms: room=alternate
+			var start_index:int=s.enemies.size()
 			_emit(s,room,x,mirror,stage)
+			if gap_slot>=0:
+				for j in range(start_index,s.enemies.size()): s.enemies[j][0]=ordinary_species[j-1]
 		var room_end:=x+MODULE_WIDTH
-		x += MODULE_WIDTH + rng.randi_range(110,180) if stage == 0 else MODULE_WIDTH + rng.randi_range(20,66)
+		x += MODULE_WIDTH + spacing[k]
 		x=maxf(x,s.terrain.insert_after(room_end,run_seed,stage))
 	# Extra optional encounters stay in seeded rooms. Nothing new can spawn
 	# in the authored arrival/ravine or in the clear shaft guardian court.
@@ -264,7 +371,7 @@ func _room_order(count: int, rng: RandomNumberGenerator) -> Array:
 		order[j] = prev
 	return order
 
-func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
+func _make_ice_stage(rng: RandomNumberGenerator,vary:bool=true) -> Dictionary:
 	var s := _empty_stage()
 	# Same traversal stats as the other biomes: the floor is icy, not slippery.
 	s.rocks.append(Rect2(268,FLOOR-38.0,100,38))
@@ -276,7 +383,7 @@ func _make_ice_stage(rng: RandomNumberGenerator) -> Dictionary:
 	for k in _room_order(ICE_ROOMS.size(),rng):
 		var mirrored := rng.randi_range(0,1) != 0
 		var room:Dictionary=ExtraRoutes.ROOMS[2][extra.y] if k==extra.x else ICE_ROOMS[k]
-		_emit(s,room,x,mirrored,2)
+		_emit(s,LateRoomVariants.choose(run_seed,2,k,room,s.chunks) if vary else room,x,mirrored,2)
 		var room_end:=x+MODULE_WIDTH
 		x += MODULE_WIDTH + rng.randi_range(46,102)
 		x=maxf(x,s.terrain.insert_after(room_end,run_seed,2))
@@ -310,7 +417,7 @@ const NIGHT_ROOMS := [
 	"foe":[[187,-1],[392,-1]], "prop":[["camp",108,0],["crates",323,0],["campfire",445,0]]}
 ]
 
-func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
+func _make_night_stage(rng: RandomNumberGenerator,vary:bool=true) -> Dictionary:
 	var s := _empty_stage()
 	_add_prop(s,"campfire",158,FLOOR)
 	var order := _room_order(NIGHT_ROOMS.size(),rng)
@@ -322,7 +429,7 @@ func _make_night_stage(rng: RandomNumberGenerator) -> Dictionary:
 			var room:Dictionary=NIGHT_ROOMS[order[k]]
 			var extra:=ExtraRoutes.night_choice(run_seed,room.id)
 			if extra>=0: room=ExtraRoutes.ROOMS[3][extra]
-			_emit(s,room,x,variant,3)
+			_emit(s,LateRoomVariants.choose(run_seed,3,k,room,s.chunks) if vary else room,x,variant,3)
 		var room_end:=x+MODULE_WIDTH
 		x += MODULE_WIDTH + rng.randi_range(90,145)
 		if k>0: x=maxf(x,s.terrain.insert_after(room_end,run_seed,3))
@@ -463,6 +570,9 @@ func fork_layout(stage:int)->Dictionary: return _stages[stage].get("fork",{})
 func crumble_layout(stage:int)->Dictionary: return _stages[stage].get("crumble",{}).duplicate()
 
 func swing_layout(stage:int)->Dictionary: return _stages[stage].get("swing",{}).duplicate()
+
+func bridge_flag_override():
+	return _stages[0].get("bridge_flag_override",null) if not _stages.is_empty() else null
 
 func short_gap(stage:int):
 	return _stages[stage].get("short_gap")

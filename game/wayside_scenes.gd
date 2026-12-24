@@ -48,7 +48,10 @@ static func _reserved(w,stage:int,s:Dictionary)->Array:
 		if room.id in ["wood_cabin","short_gap"]:
 			occupied.append(Rect2(room.origin-18,0,w.MODULE_WIDTH+36,720))
 	var gap=w.short_gap(stage)
-	if gap: occupied.append(Rect2(gap.left-72,0,gap.span()+144,720))
+	if gap:
+		occupied.append(Rect2(gap.left-72,0,gap.span()+144,720))
+		var foot:Vector2=gap.key_foot()
+		occupied.append(Rect2(foot-Vector2(28,46),Vector2(56,46)))
 	var f:Dictionary=s.get("fork",{})
 	if not f.is_empty(): occupied.append(Rect2(f.left-46,0,f.right-f.left+92,720))
 	var crumble:Dictionary=s.get("crumble",{})

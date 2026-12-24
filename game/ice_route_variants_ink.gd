@@ -7,6 +7,8 @@ const ATLAS_PATH := "res://assets/expansion/atlases/ice.webp"
 # and ground/architecture shading. Rows are within the trimmed content rect.
 const ART := {
 	"prop_route_ice_watchtower":[0,329.0,188.0,Color(.68,.75,.83)],
+	"prop_route_ice_ruined_arch":[2,181.0,-1.0,Color(.66,.75,.84)],
+	"prop_route_ice_shards":[6,134.0,-1.0,Color(.66,.79,.90)],
 	"prop_route_ice_archive_gate":[1,243.0,40.0,Color(.65,.75,.85)],
 	"prop_route_ice_sled":[3,156.0,-1.0,Color(.67,.75,.84)],
 	"prop_route_ice_crystals":[10,246.0,-1.0,Color(.72,.85,.96)],

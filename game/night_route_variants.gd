@@ -18,6 +18,9 @@ const CRYPT := {"id":"crypt_terraces",
 const ROOMS := [BELFRY,CRYPT]
 const PROP_SIZE := {
 	"route_night_belfry":Vector2(174,231.1),
+	"route_night_castle":Vector2(244,244.0*285.0/317.0),
+	"route_night_idol":Vector2(100,100.0*324.0/208.0),
+	"route_night_siege_cart":Vector2(165,165.0*222.0/314.0),
 	"route_night_brazier":Vector2(53,54.1),
 	"route_night_crypt":Vector2(156,171.2),
 	"route_night_crypt_tree":Vector2(116,124.4),
