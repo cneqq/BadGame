@@ -151,6 +151,8 @@ var landing_compress := 0.0
 var frost_trails: Array[Dictionary] = []
 var boot_dust: Array[Dictionary] = []
 var held: Dictionary = {}
+# Only an unfinished pointer can revoke its own direction press (-1 mouse, -2 none).
+var dash_tap_owner := -2
 # A tap between the last airborne physics tick and contact must not be lost.
 # Remember only a falling press, never the held state (no auto-repeat).
 const LANDING_TAP_WINDOW := 0.10
@@ -286,6 +288,7 @@ func local_pointer(p: Vector2) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.canceled:
+			cancel_pointer_dash_tap(event.index)
 			if landing_tap_owner==event.index: landing_tap_until=-1.0
 			if model.state=="combat" and overlay=="":
 				held.erase(event.index)
@@ -307,6 +310,10 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		pointer_drag(event.index,local_pointer(event.position))
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.canceled and model.state=="combat" and overlay=="":
+			cancel_pointer_dash_tap(-1)
+			held.erase(-1)
+			return
 		if event.pressed: pointer_down(-1,local_pointer(event.position))
 		else: pointer_up(-1,local_pointer(event.position))
 	elif event is InputEventMouseMotion:
@@ -350,8 +357,8 @@ func _input(event: InputEvent) -> void:
 			return
 		if model.state != "combat": return
 		match event.keycode:
-			KEY_A, KEY_LEFT: model.press_gear_dash(-1)
-			KEY_D, KEY_RIGHT: model.press_gear_dash(1)
+			KEY_A, KEY_LEFT: press_direction(-1)
+			KEY_D, KEY_RIGHT: press_direction(1)
 			KEY_SPACE: press_jump(-2)
 			KEY_UP, KEY_W:
 				if model.near_gate() and not model.near_ladder(): try_gate()
@@ -365,7 +372,18 @@ func _input(event: InputEvent) -> void:
 			KEY_J: model.press_attack()
 			KEY_1, KEY_2: use_slot(event.keycode-KEY_1)
 
+func press_direction(direction:int,owner:int=-2) -> void:
+	dash_tap_owner=owner
+	model.press_gear_dash(direction)
+
+func cancel_pointer_dash_tap(id:int) -> void:
+	if dash_tap_owner==id:
+		model.clear_dash_taps()
+		dash_tap_owner=-2
+
 func clear_control_input() -> void:
+	model.clear_dash_taps()
+	dash_tap_owner=-2
 	held.clear()
 	landing_tap_until=-1.0
 	bank_jump_gap=null
@@ -706,7 +724,6 @@ func open_shop() -> void:
 	open_overlay("shop")
 
 func open_overlay(which: String) -> void:
-	model.clear_dash_taps()
 	clear_control_input()
 	if overlay!=which: _cue("tap")
 	overlay = which
@@ -788,6 +805,8 @@ func pointer_drag(id: int, point: Vector2) -> void:
 	elif old == "attack" and next != "attack": held.erase(id)
 
 func pointer_up(id: int, point: Vector2) -> void:
+	# A completed tap is valid even if the OS reuses its pointer ID.
+	if dash_tap_owner==id: dash_tap_owner=-2
 	if passive_draft_active():
 		var action:=passive_draft.touch_end(id,hud_safe(),point,model.passive_draft_options().size(),shop_exit_confirm)
 		if action!=0: passive_draft_action(action)
@@ -1108,8 +1127,8 @@ func pointer_down(id: int, point: Vector2) -> void:
 	var previous: String=held.get(id,"")
 	held[id] = action
 	if previous.is_empty():
-		if action=="left": model.press_gear_dash(-1)
-		elif action=="right": model.press_gear_dash(1)
+		if action=="left": press_direction(-1,id)
+		elif action=="right": press_direction(1,id)
 	match action:
 		"jump": press_jump(id)
 		"drop": model.press_down()
