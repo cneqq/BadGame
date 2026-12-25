@@ -4,7 +4,7 @@ extends RefCounted
 const MAGIC := 0x42474854
 const FORMAT := 1
 # Bump this if movement or the map's compatibility contract changes.
-const MAP_REVISION := 1
+const MAP_REVISION := 2
 const DIRECTORY := "user://speedrun_ghosts"
 const INTERVAL := 1.0/15.0
 const MAX_SECONDS := 1800.0
