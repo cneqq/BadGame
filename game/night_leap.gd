@@ -85,7 +85,7 @@ static func advance(r,e:Dictionary,dt:float)->bool:
 		e.boss_cast_timer=.46
 		e.cooldown=maxf(e.cooldown,.90)
 		r.audio_cue.emit("night_slam")
-		if r.hp>0.0 and r.immunity<=0.0 and absf(r.p.x-goal.x)<=RADIUS and absf(r.p.y-goal.y)<=MAX_FEET_DELTA and r.clear_line(goal-Vector2(0,28),r.p-Vector2(0,30)):
+		if r.hp>0.0 and not r.combat_hit_blocked() and absf(r.p.x-goal.x)<=RADIUS and absf(r.p.y-goal.y)<=MAX_FEET_DELTA and r.clear_line(goal-Vector2(0,28),r.p-Vector2(0,30)):
 			r.take_hit(e)
 			if r.hp>0.0: r.stun_on_night_impact(STUN)
 	return true

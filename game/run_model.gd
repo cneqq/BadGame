@@ -106,6 +106,8 @@ var guard_scale:=0.0
 var last_supply_effect:=""
 var gear_dash := GearDash.new()
 var dash_contact_frame := false
+var dash_resolved_guard := false # final travel segment, only until this collision pass finishes
+var dash_hit_ids: Dictionary[int,bool] = {}
 var dash_turn:=0
 var dash_attack_queued:=false
 func _init(enable_new_shop: bool=false) -> void:
@@ -213,6 +215,8 @@ func tick_rupture(dt:float, from:Vector2, walking:bool, ascending:bool)->void:
 	if rupture_left<=0.0: return
 	var fraction:=minf(1.0,rupture_left/maxf(dt,.00001))
 	rupture_left=maxf(0.0,rupture_left-dt)
+	# Pay no movement damage for the actual dash step, including its final step.
+	if dash_resolved_guard: return
 	var delta:=p-from
 	var distance:=Vector2(delta.x if walking else 0.0,delta.y if ascending else 0.0).length()
 	# Ignore teleports, free fall and forced displacement. No extra hit immunity.
@@ -504,12 +508,21 @@ func branch_released(_id: String,_branch: String) -> bool: return true
 ## Body contact only. No flags that grant protection from damage or scenery.
 func gear_dash_active() -> bool: return gear_dash.active() or dash_contact_frame
 
+func has_dash_sigil() -> bool:
+	return next_shop and shop.dash_sigil
+
+# Unlike body contact, enemy damage/status must resume as soon as the dash ends.
+func combat_hit_blocked() -> bool:
+	return immunity>0.0 or (state=="combat" and hero==1 and has_dash_sigil() and (gear_dash.active() or dash_resolved_guard))
+
 func press_gear_dash(direction: int) -> bool:
 	if gear_dash.active():
 		if direction!=face: dash_turn=direction
 		return false
 	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
-	if not gear_dash.press(direction,elapsed,allowed): return false
+	var cooldown:=GearDash.COOLDOWN*(ShopNext.SEEKER_DASH_FACTOR if hero==0 and has_dash_sigil() else 1.0)
+	if not gear_dash.press(direction,elapsed,allowed,cooldown): return false
+	dash_hit_ids.clear()
 	var gap=world.short_gap(stage)
 	if gap: gap.note_dash(not grounded)
 	_swing.detach(self)
@@ -522,6 +535,7 @@ func press_gear_dash(direction: int) -> bool:
 func clear_dash_taps() -> void: gear_dash.clear_taps()
 
 func cancel_dash() -> void:
+	dash_resolved_guard=false
 	gear_dash.cancel()
 	dash_contact_frame=false
 	dash_turn=0
@@ -620,6 +634,8 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	creep_ride.reset()
 	merchant_shop=false
 	gear_dash.reset()
+	dash_resolved_guard=false
+	dash_hit_ids.clear()
 	dash_contact_frame=false
 	hero = clampi(which,0,STATS.HEROES.size()-1)
 	butcher.reset()
@@ -976,7 +992,7 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	if shot_kind!="passive_bleed": audio_cue.emit("hit")
 
 func take_hit(e: Dictionary) -> void:
-	if immunity > 0 or state != "combat": return
+	if combat_hit_blocked() or state != "combat": return
 	_apply_incoming(EliteCreeps.outgoing(e,rng.randf_range(e.damage_min,e.damage_max)),e)
 	if e.style == "slam" and e.mana >= 40:
 		e.mana -= 40
@@ -1341,7 +1357,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			if bolt.source.hp<=0 or not clear_line(tail,bolt.pos) or bolt.life<=0:
 				bolts.remove_at(i)
 			elif goal.distance_to(Geometry2D.get_closest_point_to_segment(goal,tail,bolt.pos))<41 and clear_line(tail,goal):
-				if immunity<=0:
+				if not combat_hit_blocked():
 					night_stun_left=.72
 					DrowBoss.landed_gust(self,bolt.source)
 					gust_push=signf(bolt.vel.x)*91.0
@@ -1359,6 +1375,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			bolts.remove_at(i)
 		elif bolt.life <= 0 or bolt.pos.y > floor_y_at(bolt.pos.x): bolts.remove_at(i)
 	CreepActions.tick_pools(self,dt)
+	dash_resolved_guard=false
 	creep_ride.before_move(self)
 	_swing.validate(self)
 	_crumble.validate(self)
@@ -1439,6 +1456,7 @@ func timed_support_removed(deck:Rect2)->void:
 		e.drop_y=NAN
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
+	dash_resolved_guard=false
 	creep_ride.before_move(self)
 	_crumble.step(self)
 	_swing.step(self,dt)
@@ -1551,6 +1569,13 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		for e in foes:
 			if e.hp>0 and (e.x-old_x)*(e.x-p.x)<0 and absf(e.y-p.y)<65:
 				e.turn_lock=.33
+		if gear_dash.active() and has_dash_sigil():
+			if hero==2: strike_dash_path(old_p,p,dash_dx)
+			elif hero==1:
+				# Combat resolves after finish_step(). Preserve a naturally completed
+				# segment for this tick, not an interrupted/blocked step or a recall.
+				var actual:=p.x-old_x
+				dash_resolved_guard=absf(actual)>.001 and absf(actual-dash_dx)<=GearDash.CONTACT_EPS
 		gear_dash.finish_step(dash_dx,p.x-old_x)
 		if not gear_dash.active() and dash_turn!=0:
 			face=dash_turn
@@ -1559,6 +1584,24 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			effects.append({"pos":old_p-Vector2(0,39),"to":p-Vector2(0,39),"kind":"gear_dash","life":.19,"amount":0})
 
 	_ice_slide.finish(self,old_x,v.x*dt,dt)
+
+# Sweep only the displacement accepted by normal movement, never a bank recall,
+# forced correction or the intended distance beyond a wall.
+func strike_dash_path(start:Vector2, end:Vector2, requested_dx:float) -> void:
+	var moved:float=(end.x-start.x)*signf(requested_dx)
+	if moved<=.04 or moved>absf(requested_dx)+GearDash.CONTACT_EPS: return
+	var from:=start-Vector2(0,30)
+	var to:=end-Vector2(0,30)
+	for e in foes:
+		var id:int=e.combat_id
+		if e.hp<=0 or dash_hit_ids.has(id): continue
+		var cast:Dictionary=e.get("creep_cast",{})
+		if cast.get("kind")=="mole" and cast.get("phase")=="move": continue
+		var target:=foe_center(e)
+		var contact:=Geometry2D.get_closest_point_to_segment(target,from,to)
+		if contact.distance_to(target)>PLAYER_HALF+arrow_target_radius(e) or not clear_line(contact,target): continue
+		dash_hit_ids[id]=true
+		harm(e,rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"),true,"butcher_dash",Vector2(signf(requested_dx),0))
 
 # Flying foes lower their hover when passing underneath a scaffold.
 # Positions for both collision and visuals use this clearance, not a ray launched in wood.

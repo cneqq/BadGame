@@ -18,7 +18,7 @@ var _remaining := 0.0
 ## Call once per fresh direction press, never on a held key/touch, key echo or axis poll.
 ## now is monotonic GAME time, in seconds; pauses don't recharge the dash.
 ## The first press doesn't consume gameplay input: walk normally on the same tick.
-func press(direction: int, now: float, allowed: bool) -> bool:
+func press(direction: int, now: float, allowed: bool, cooldown: float=COOLDOWN) -> bool:
 	if not allowed or direction not in [-1, 1] or not is_finite(now) or now < 0.0 or active() or now < _ready_at:
 		clear_taps()
 		return false
@@ -27,7 +27,7 @@ func press(direction: int, now: float, allowed: bool) -> bool:
 		clear_taps()
 		_dir = direction
 		_remaining = DISTANCE
-		_ready_at = now + COOLDOWN
+		_ready_at = now + cooldown
 		return true
 	_tap_dir = direction
 	_tap_time = now

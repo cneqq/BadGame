@@ -3,7 +3,7 @@ extends RefCounted
 ## there is no tracking after that, including on Hard.
 const HASTE_SECONDS := 2.0
 const HASTE_RATE := 1.8
-const RAIN_WINDUP := 1.04
+const RAIN_WINDUP := .83
 const RAIN_HEIGHT := 214.0
 const RAIN_SPEED := 575.0
 const LANE_GAP := 78.0
@@ -18,10 +18,10 @@ static func landed_gust(r,e:Dictionary)->void:
 static func prepare(r,e:Dictionary)->void:
 	var count:int=e.boss_cast_count
 	e.boss_mode="volley" if count%3==2 else "aim"
-	e.windup=.84 if e.boss_mode=="volley" else .68
+	e.windup=.67 if e.boss_mode=="volley" else .54
 	if count%4==1 and absf(r.p.y-e.y)<40:
 		e.boss_mode="gust"
-		e.windup=.88
+		e.windup=.70
 	elif count%4==3:
 		e.boss_mode="rain"
 		e.windup=RAIN_WINDUP

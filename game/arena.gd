@@ -54,7 +54,7 @@ const ShopNext = preload("res://game/shop_next.gd")
 const ShopTree = preload("res://game/shop_tree_ink.gd")
 const OutcomeInk = preload("res://game/outcome_ink.gd")
 const DraftInk = preload("res://game/passive_draft_ink.gd")
-const SHOP_TABS := [Rect2(32,87,135,48),Rect2(177,87,136,48)]
+const SHOP_TABS := [Rect2(32,87,135,48),Rect2(177,87,136,48),Rect2(325,87,126,48)]
 const PAGE_LEFT := Rect2(540,89,47,44)
 const PAGE_RIGHT := Rect2(601,89,47,44)
 const SHOP_EXIT := Rect2(34,469,119,50)
@@ -909,6 +909,7 @@ func late_preparation() -> bool:
 	return model.state=="preparing" and model.pending_stage>=2
 
 func page_items() -> Array[Dictionary]:
+	if model.next_shop and shop_tab==2: return [ShopNext.dash_offer(model.hero)]
 	if model.next_shop: return ShopNext.stock("passive" if shop_tab==0 else "consumable")
 	var result: Array[Dictionary] = []
 	if late_preparation() and shop_tab==0:
@@ -965,7 +966,7 @@ func preparation_input(point: Vector2) -> void:
 	if SHOP_EXIT.has_point(point):
 		leave_preparation()
 		return
-	for i in range(SHOP_TABS.size()):
+	for i in range(SHOP_TABS.size() if model.next_shop else 2):
 		if SHOP_TABS[i].has_point(point):
 			shop_tab = i
 			shop_page = 0
@@ -1001,6 +1002,8 @@ func preparation_input(point: Vector2) -> void:
 					purchase_kind="purchase"
 					_cue("purchase")
 					shop_note = "Куплено: %s" % item.name
+				elif item.id==ShopNext.DASH_SIGIL:
+					shop_note = "Печать уже действует до конца забега" if model.has_dash_sigil() else "Не хватает золота для печати"
 				else: shop_note = "Покупка недоступна: проверь золото и слоты"
 			return
 
@@ -1722,6 +1725,13 @@ func ui_item_icon(id: String, p: Vector2, width: float=26.0) -> void:
 	var c := GOLD
 	draw_set_transform(p,0.0,Vector2.ONE*(width/24.0))
 	match id:
+		ShopNext.DASH_SIGIL:
+			var tone:Color=[Color("#f38572"),Color("#98daf7"),Color("#b8d687")][model.hero]
+			var rune:=PackedVector2Array([Vector2(-10,0),Vector2(-3,-8),Vector2(5,-9),Vector2(10,-1),Vector2(3,8),Vector2(-5,9)])
+			draw_colored_polygon(rune,tone.darkened(.63))
+			draw_polyline(rune+PackedVector2Array([rune[0]]),tone,1.3,true)
+			for x in [-4,1]:
+				draw_polyline(PackedVector2Array([Vector2(x-1,-3),Vector2(x+2,0),Vector2(x-1,4)]),tone.lightened(.14),1.6,true)
 		"edge":
 			draw_colored_polygon(PackedVector2Array([Vector2(-6,5),Vector2(-4,-2),Vector2(9,-10),Vector2(8,-4),Vector2(-1,5)]),Color("#e9d1a0"))
 			draw_line(Vector2(-4,3),Vector2(6,-6),Color("#f9eabe"),1.5,true)

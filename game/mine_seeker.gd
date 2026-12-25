@@ -3,9 +3,9 @@ extends RefCounted
 ## close-range blade strike. He recovers more quickly below 45% health.
 const SPEC := {"name":"Сикер","sprite":"hunter","source":"Mine Guardian",
 	"hp":850.0,"mana":0.0,"damage_min":24.0,"damage_max":29.0,"xp":75,"gold":60,
-	"speed":112.0,"range":101.0,"h":105.0,"hover":0.0,"style":"seeker_boss","windup":.74,"recovery":1.52}
+	"speed":112.0,"range":101.0,"h":105.0,"hover":0.0,"style":"seeker_boss","windup":.59,"recovery":1.52}
 const FURY_HP:=.45
-const FURY_WINDUP:=.62
+const FURY_WINDUP:=.50
 const FURY_REST:=1.00
 const SWING_ART:=.31
 const TELL:=Color("#f08e6b")
@@ -19,12 +19,12 @@ static func enraged(e:Dictionary)->bool:
 const RUNE_RANGE := 256.0
 const RUNE_RADIUS := 41.0
 const RUNE_HEIGHT := 44.0
-const RUNE_TELL := 1.02
+const RUNE_TELL := .81
 const RUNE_CD := 7.0
 const DASH_RANGE := 228.0
 const DASH_MIN := 83.0
 const DASH_SPEED := 486.0
-const DASH_TELL := .67
+const DASH_TELL := .54
 const DASH_CD := 4.65
 const DASH_REACH := 27.0
 const FOOT_STEP := 7.0
@@ -102,7 +102,7 @@ static func special(r,e:Dictionary,dt:float,line:bool)->bool:
 		if e.boss_mode=="rupture":
 			# One existing status: staying still avoids its movement damage.
 			var offset:Vector2=r.p-Vector2(e.aim_point)
-			if absf(offset.x)<=RUNE_RADIUS and absf(offset.y)<RUNE_HEIGHT and line and r.immunity<=0 and r.hp>0 and r.state=="combat":
+			if absf(offset.x)<=RUNE_RADIUS and absf(offset.y)<RUNE_HEIGHT and line and not r.combat_hit_blocked() and r.hp>0 and r.state=="combat":
 				r.rupture_left=4.0
 				r.take_hit(e)
 			done(e)

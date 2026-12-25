@@ -10,7 +10,7 @@ const SPEC := {"name":"Ночной мясник","sprite":"boss_night_butcher",
 	"hp":4000.0,"mana":0.0,"damage_min":28.0,"damage_max":35.0,"xp":115,"x":0.0,
 	"speed":88.0,"range":HOOK_CAST_RANGE,"h":116.0,"hover":0.0,"style":"night_butcher","windup":0.78,"recovery":1.20}
 const RADII := {"slam":101.0,"mist":117.0,"knife":112.0,"hook_swing":116.0}
-const CAST_TIME := {"chain":0.69,"seeking_chain":.86,"leap":.72,"slam":0.78,"mist":1.00,"knife":.38,"hook_swing":.46}
+const CAST_TIME := {"chain":.55,"seeking_chain":.69,"leap":.57,"slam":.62,"mist":.80,"knife":.31,"hook_swing":.37}
 const LABEL := {"chain":"Цепной захват","seeking_chain":"Ищущий крюк","leap":"Прыжок мясника","slam":"Раскол земли","mist":"Мёртвый туман","knife":"Удар ножом","hook_swing":"Удар крюком"}
 const COLORS := {"chain":Color("#ffc78f"),"seeking_chain":Color("#e591ff"),"leap":Color("#ffac66"),"slam":Color("#ff9d71"),"mist":Color("#bbdf7b"),"knife":Color("#ffd098"),"hook_swing":Color("#ffc78f")}
 const MIST_LIFE := 1.55
@@ -203,7 +203,7 @@ static func projectile(r,bolt:Dictionary,dt:float)->bool:
 				return false
 			var nearest:Vector2=last if last.distance_squared_to(bolt.pos)<.001 else Geometry2D.get_closest_point_to_segment(chest,last,bolt.pos)
 			if chest.distance_to(nearest)<24.0 and r.clear_line(last,chest) and r.clear_line(hand,chest):
-				if r.immunity>0.0 or r.night_hook_latched:
+				if r.combat_hit_blocked() or r.night_hook_latched:
 					retract(r,bolt)
 				else:
 					r.take_hit(e)

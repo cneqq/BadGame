@@ -1,7 +1,6 @@
 extends RefCounted
 ## Run-local inventory for the proposed fixed-stock shop.
 ## Pure transactions/data: the run owns rewards, stage restrictions and combat effect application.
-## This module is deliberately not installed in the current production Arena.
 const EQUIPMENT_SLOTS := 2
 var equipment_limit:=EQUIPMENT_SLOTS
 const CONSUMABLE_SLOTS := 2
@@ -11,6 +10,9 @@ const MAX_TIER := 3
 const BUY := 35
 const SECOND := 45
 const FINAL := 65
+const DASH_SIGIL := "dash_sigil"
+const DASH_PRICE := BUY+SECOND+FINAL
+const SEEKER_DASH_FACTOR := 0.75
 const STANDARD := "standard"
 const ALTERNATE := "alternate"
 
@@ -35,6 +37,7 @@ const DRINKS := {
 const DRINK_ORDER := ["health_potion","mana_potion","field_tonic","haste_potion","guard_potion"]
 const DRINK_ICON := {"health_potion":"health","mana_potion":"mana","field_tonic":"tonic","haste_potion":"rage","guard_potion":"defense"}
 
+var dash_sigil := false
 var _gold := 0
 var _equipment: Array[String] = []
 var _consumables: Array[String] = []
@@ -69,7 +72,15 @@ static func stock(kind:String) -> Array[Dictionary]:
 			list.append(row)
 	return list
 
+static func dash_offer(hero:int) -> Dictionary:
+	var descriptions:=["Перезарядка рывка на %d%% короче." % roundi(100.0*(1.0-SEEKER_DASH_FACTOR)),
+			"Во время рывка атаки врагов не задевают.",
+			"Рывок бьёт каждого задетого врага один раз."]
+	return {"id":DASH_SIGIL,"kind":"technique","name":"Печать рывка","price":DASH_PRICE,
+			"description":descriptions[clampi(hero,0,descriptions.size()-1)]}
+
 func can_buy(id: String) -> bool:
+	if id==DASH_SIGIL: return not dash_sigil and _gold>=DASH_PRICE
 	if GEAR.has(id): return _gold>=BUY and _equipment.size()< equipment_limit and not _tiers.has(id)
 	if not DRINKS.has(id) or _gold<int(DRINKS[id].price): return false
 	if _counts.has(id): return _counts[id]<MAX_STACK
@@ -77,7 +88,10 @@ func can_buy(id: String) -> bool:
 
 func buy(id: String) -> bool:
 	if not can_buy(id): return false
-	if GEAR.has(id):
+	if id==DASH_SIGIL:
+		_gold-=DASH_PRICE
+		dash_sigil=true
+	elif GEAR.has(id):
 		_gold-=BUY
 		_equipment.append(id)
 		_tiers[id]=1
@@ -213,7 +227,7 @@ func use(index: int, hp_missing: int, mana_missing: int) -> Vector2i:
 	return Vector2i(result.get("hp",0),result.get("mana",0))
 
 func net_worth()->int:
-	var total:=gold
+	var total:=gold+(DASH_PRICE if dash_sigil else 0)
 	for id in _equipment:
 		total+=BUY
 		if item_tier(id)>=2: total+=SECOND

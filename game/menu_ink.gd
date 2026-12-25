@@ -92,6 +92,8 @@ static func product(v,i:int,it:Dictionary,upgrading:bool) -> void:
 	var current:int=v.model.shop.item_tier(id)
 	var cap:int=v.model.equipment_tier_cap() if upgrading else 1
 	var at_cap:=upgrading and current>=cap
+	var sigil:bool=it.kind=="technique"
+	var purchased:bool=sigil and v.model.has_dash_sigil()
 	var tree:bool=v.model.next_shop and it.kind=="passive" and current>0
 	var ok:bool=tree or (v.model.can_upgrade_item(id) if upgrading else v.model.shop.can_buy(id))
 	var tone:Color=POT_TONES.get(id,GOLD)
@@ -117,6 +119,7 @@ static func product(v,i:int,it:Dictionary,upgrading:bool) -> void:
 			label(v,at+Vector2(10,24),"Ветка",13,GOLD,95,true)
 		elif current>0:
 			label(v,at+Vector2(10,24),v.ShopNext.tier_label(current),13,GOLD,95,true)
+	if sigil: label(v,at+Vector2(10,24),"Без слота",13,GOLD,95,true)
 	if it.kind=="consumable":
 		var hp:int=it.get("hp",0)
 		var mana:int=it.get("mana",0)
@@ -133,12 +136,13 @@ static func product(v,i:int,it:Dictionary,upgrading:bool) -> void:
 	card_details(v,at+Vector2(12,158),desc,176)
 	line(v,at+Vector2(12,199),at+Vector2(188,199),LINE)
 	var price:int=v.model.shop.upgrade_cost(id) if upgrading else it.price
-	if not at_cap and not tree:
+	if not at_cap and not tree and not purchased:
 		if v.tex.has("coin"): v.draw_texture_rect(v.tex["coin"],Rect2(at+Vector2(9,221),Vector2(21,21)),false)
 		label(v,at+Vector2(30,239),str(price),17,PAPER,34,true)
 	var rect:Rect2=v.item_rect(i)
 	var caption:="Улучшить" if upgrading else "Купить"
-	if tree: caption="Улучшения"
+	if purchased: caption="Куплено"
+	elif tree: caption="Улучшения"
 	elif at_cap: caption="Готово"
 	elif not ok:
 		if not upgrading and it.kind=="passive" and current>0: caption="В мешке"
@@ -150,10 +154,11 @@ static func product(v,i:int,it:Dictionary,upgrading:bool) -> void:
 static func shop(v) -> void:
 	shop_header(v,"Магазин")
 	var up:bool=not v.model.next_shop and v.late_preparation() and v.shop_tab==0
-	for i in range(2):
+	for i in range(v.SHOP_TABS.size() if v.model.next_shop else 2):
 		var t:Rect2=v.SHOP_TABS[i]
 		var selected:bool=i==v.shop_tab
 		var text:="Расходники" if i==1 else ("Улучшения" if v.late_preparation() and not v.model.next_shop else "Снаряжение")
+		if i==2: text="Рывок"
 		label(v,t.position+Vector2(2,30),text,19,PAPER if selected else MUTED,t.size.x-3,true)
 		if selected: line(v,Vector2(t.position.x,t.end.y-1),Vector2(t.end.x-13,t.end.y-1),GOLD,2.4)
 	if v.page_limit()>0:
@@ -170,6 +175,12 @@ static func shop(v) -> void:
 		ink(v,Rect2(50,281,586,33),"Расходники всё ещё можно купить.",16,MUTED)
 	for i in range(mini(3,items.size()-v.shop_page*3)):
 		product(v,i,items[v.shop_page*3+i],up)
+	if v.model.next_shop and v.shop_tab==2:
+		label(v,Vector2(258,203),"Улучшение героя",21,PAPER,378,true)
+		label(v,Vector2(258,247),"Действует до конца этого забега.",16,MUTED,388)
+		label(v,Vector2(258,274),"Не занимает ячейку в мешке.",16,MUTED,388)
+		if v.model.hero==1:
+			label(v,Vector2(258,319),"Ловушки и падения всё ещё опасны.",16,MUTED,388)
 	line(v,Vector2(675,106),Vector2(675,416),LINE)
 	label(v,Vector2(704,130),"С собой",25,PAPER,202,true)
 	label(v,Vector2(704,183),"Быстрые ячейки",16,MUTED,212,true)
@@ -181,6 +192,7 @@ static func shop(v) -> void:
 	for i in v.model.shop.equipment_limit:
 		var id:String=gear[i] if i<gear.size() else ""
 		slot(v,v.shop_equipment_rect(i),id,0,v.model.shop.item_tier(id))
+	if v.model.has_dash_sigil(): label(v,Vector2(704,395),"✓ Печать рывка",15,GOLD,205,true)
 	v.ui_face(v.SHOP_EXIT,LOW,LINE,9)
 	ink(v,v.SHOP_EXIT,"Назад" if v.model.merchant_shop else ("К героям" if v.model.pending_stage==0 else "В меню"),16,MUTED)
 	var msg:String=v.shop_note if v.shop_note!="" else "Покупки действуют до конца забега."
