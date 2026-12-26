@@ -59,18 +59,21 @@ static func _butcher_pose(frame:Dictionary)->Vector2i:
 static func draw(v)->void:
 	var frame:=visible_frame(v)
 	if frame.is_empty(): return
+	paint(v,frame,GHOST_TINT)
+
+static func paint(v,frame: Dictionary,tint: Color) -> void:
 	if frame.hero==Stats.SHIELDBEARER:
 		var strike := absf(sin(frame.time*8.0)) if frame.pose in ["attack","skill"] else 0.0
-		ShieldInk.paint(v,frame.feet,HEIGHT,frame.face,GHOST_TINT,frame.time*2.7,
+		ShieldInk.paint(v,frame.feet,HEIGHT,frame.face,tint,frame.time*2.7,
 			frame.pose in ["run","climb"],frame.pose=="air",frame.time,strike,frame.pose=="skill")
 		return
 	if frame.hero==2:
-		ButcherInk.paint(v,frame.feet,HEIGHT,frame.face,GHOST_TINT,_butcher_pose(frame))
+		ButcherInk.paint(v,frame.feet,HEIGHT,frame.face,tint,_butcher_pose(frame))
 		return
 	var pose:=_ordinary_pose(frame)
 	# Fallback sheets are supported by the same normal hero renderer if an
 	# optional high-resolution atlas isn't available.
 	var row:=1 if frame.pose=="run" else (3 if frame.pose in ["air","climb"] else (2 if frame.pose in ["attack","skill"] else 0))
 	var cell:=posmod(pose.y,8)
-	v.hero_actor(frame.sprite,frame.feet,HEIGHT,frame.face,GHOST_TINT,
+	v.hero_actor(frame.sprite,frame.feet,HEIGHT,frame.face,tint,
 		Vector4i(cell,row,cell,row),frame.face,Vector2.ONE,pose)

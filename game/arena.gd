@@ -1,5 +1,6 @@
 extends Node2D
 const CabinInk = preload("res://game/cabin_ink.gd")
+const EncounterInk = preload("res://game/encounter_ink.gd")
 const ToolInk = preload("res://game/field_tool_ink.gd")
 const TerrainInk=preload("res://game/terrain_ink.gd")
 const GhostInk=preload("res://game/ghost_ink.gd")
@@ -302,6 +303,7 @@ func local_pointer(p: Vector2) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.canceled:
+			if overlay=="encounter": return
 			cancel_pointer_dash_tap(event.index)
 			if landing_tap_owner==event.index: landing_tap_until=-1.0
 			if model.state=="combat" and overlay=="":
@@ -343,6 +345,9 @@ func _input(event: InputEvent) -> void:
 			if passive_draft_active(): passive_draft_key(event.keycode,event.shift_pressed)
 			elif not shop_preview_id.is_empty() and event.keycode in [KEY_ENTER,KEY_KP_ENTER]: shop_preview_id=""
 			elif event.keycode == KEY_ENTER and not shop_exit_confirm: start_prepared()
+			return
+		if overlay=="encounter":
+			if event.keycode in [KEY_1,KEY_2,KEY_3]: choose_encounter(event.keycode-KEY_1)
 			return
 		if overlay == "resume":
 			if event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: resume_run()
@@ -658,7 +663,14 @@ func outcome_action(action: int) -> void:
 	outcome.track(model.state)
 	update_home_visibility()
 
+func choose_encounter(index: int) -> void:
+	if overlay!="encounter": return
+	if model.encounter.choose(model,index): clear_overlay()
+
 func use_world_action()->void:
+	if model.world_action()=="encounter":
+		open_overlay("encounter")
+		return
 	var before: String = model.tools.held
 	if not model.interact_world(): return
 	clear_control_input()
@@ -1102,6 +1114,16 @@ func shop_tree_input(point:Vector2) -> void:
 		return
 
 func pointer_down(id: int, point: Vector2) -> void:
+	if overlay=="encounter":
+		if EncounterInk.LEAVE.has_point(point):
+			clear_overlay()
+			return
+		var rows: Array=model.encounter.options(model)
+		for index in rows.size():
+			if EncounterInk.choice(index,rows.size(),model.encounter.kind==Run.Encounter.Kind.CHESTS).has_point(point):
+				choose_encounter(index)
+				return
+		return
 	if passive_draft_active():
 		passive_draft.touch_start(id,hud_safe(),point,model.passive_draft_options().size(),shop_exit_confirm)
 		return
@@ -1677,6 +1699,11 @@ func seeker_telegraph(e: Dictionary) -> void:
 	draw_line(Vector2(end,e.y-5),Vector2(end,e.y-13),Color(color,.59+.38*p),2.0,true)
 
 func enemy_actor(e: Dictionary, feet: Vector2, tint: Color) -> void:
+	if e.get("reflection",false):
+		var pose := "attack" if e.wind>0 else ("run" if absf(e.motion_vx)>1 else "idle")
+		GhostInk.paint(self,{"hero":model.hero,"sprite":e.sprite,"feet":feet,"face":e.facing,
+			"pose":pose,"time":model.elapsed},Color(.83,.64,1.35,.93)*tint)
+		return
 	if e.style=="night_butcher":
 		NightPainter.actor(self,e,feet,tint)
 		return
@@ -1789,6 +1816,10 @@ func _draw() -> void:
 		outcome.draw(self)
 		return
 	draw_hud()
+	if overlay=="encounter":
+		EncounterInk.modal(self)
+		return
+	EncounterInk.banner(self)
 	if not model.phases.cinematic: draw_controls()
 	if overlay=="pause": draw_pause()
 
@@ -2083,6 +2114,7 @@ func draw_world() -> void:
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
 	arena_challenge_ink.signals(self,challenge)
 	LootInk.warnings(self,bounds)
+	EncounterInk.world(self)
 	ToolInk.world(self,bounds)
 	for m in model.marks:
 		var center := Vector2(m.x-cam,m.y-6)

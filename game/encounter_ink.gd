@@ -1,0 +1,69 @@
+extends RefCounted
+
+const Art = preload("res://assets/hud/encounters.png")
+const Event = preload("res://game/encounter.gd")
+const COLORS := [Color("#ff9480"),Color("#ffc586"),Color("#ffd09e"),Color("#d2b0ff"),
+	Color("#ffcf72"),Color("#98e2ff"),Color("#a1ebac")]
+const LEAVE := Rect2(371,407,218,49)
+
+static func art(v,index: int,box: Rect2) -> void:
+	var column := index%3
+	var row := floori(index/3.0)
+	v.draw_texture_rect_region(Art,box,Rect2(column*420+3,row*415+3,414,409))
+
+static func world(v) -> void:
+	var event=v.model.encounter
+	if event.complete or not event.foot.is_finite() or event.wave>0: return
+	var at: Vector2=event.foot-Vector2(v.cam,0)
+	if at.x<v.gutter.area.position.x-70 or at.x>v.gutter.area.end.x+70: return
+	var tint: Color=COLORS[event.kind]
+	var lifted := 72.0*(1.0-smoothstep(42,112,absf(event.foot.x-v.model.p.x)))
+	var point := at-Vector2(0,44+lifted+2*sin(v.clock*2.7))
+	v.draw_circle(point,43,Color(tint,.09))
+	v.draw_line(at-Vector2(28,2),at+Vector2(28,-2),tint,2,true)
+	var tile := Rect2(point-Vector2(30,30),Vector2(60,60))
+	v.ui_face(tile.grow(3),Color("#14212a"),tint,5)
+	art(v,event.kind,tile)
+	for side in [-1,1]:
+		v.draw_line(point+Vector2(side*8,-46),point-Vector2(0,38),tint,2,true)
+
+static func banner(v) -> void:
+	var ev=v.model.encounter
+	var label: String=ev.message if v.model.elapsed<ev.message_until else ""
+	if ev.wave>0 and not ev.complete:
+		label="Волна %d из 3"%ev.wave if ev.kind==Event.Kind.WAVES else "Зеркальная арена"
+	if label.is_empty(): return
+	var box := Rect2(205,136,550,34)
+	v.ui_face(box,Color("#101823ef"),Color("#59616b"),9)
+	v.middle(box,label,16,v.GOLD)
+
+static func choice(index: int, count: int, chests: bool) -> Rect2:
+	if chests: return Rect2(170+index*211,186,198,195)
+	return Rect2(412,252-(count-1)*35+index*70,395,61)
+
+static func modal(v) -> void:
+	var r=v.model
+	var ev=r.encounter
+	var rows: Array=ev.options(r)
+	var chests: bool=ev.kind==Event.Kind.CHESTS
+	var hue: Color=COLORS[ev.kind]
+	v.draw_rect(v.gutter.area,Color("#050914bb"))
+	v.ui_face(Rect2(119,65,722,412),Color("#13202e"),hue.darkened(.32),20,2)
+	v.ui_heading(Rect2(142,83,676,42),ev.title(),29,v.LIGHT)
+	v.middle(Rect2(138,130,684,33),ev.description(r),17,v.MUTED)
+	if not chests:
+		var picture := Rect2(176,178,205,205)
+		v.ui_face(picture.grow(3),Color("#192330"),hue.darkened(.38),5)
+		art(v,ev.kind,picture)
+		if rows.is_empty():
+			v.middle(Rect2(407,248,389,62),"Нет доступных действий",19,v.MUTED)
+	for i in rows.size():
+		var box := choice(i,rows.size(),chests)
+		var reason: String=ev.unavailable(r,i)
+		var color: Color=hue if reason.is_empty() else v.MUTED
+		v.ui_face(box,Color("#223344"),color.darkened(.32),10)
+		if chests: art(v,[4,7,8][i],Rect2(box.get_center().x-58,195,116,116))
+		var y := box.end.y-60
+		v.ui_heading(Rect2(box.position.x,y,box.size.x,32),rows[i][0],18,color)
+		v.middle(Rect2(box.position.x,y+28,box.size.x,25),rows[i][1] if reason.is_empty() else reason,14,v.LIGHT)
+	v.btn(LEAVE,"Уйти")

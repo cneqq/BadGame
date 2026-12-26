@@ -168,7 +168,7 @@ func reward(amount:int)->void:
 	shop.add_gold(roundi(amount*.75) if difficulty==Challenge.HARD else amount)
 
 func health_cap()->float:
-	return (stats().hp+shop.bonus("max_hp"))*(.8 if difficulty==Challenge.HARD else 1.0)
+	return (stats().hp+shop.bonus("max_hp"))*(.9 if cursed else 1.0)*(.8 if difficulty==Challenge.HARD else 1.0)
 
 var max_hp := 0.0
 var mana := 0.0
@@ -225,6 +225,10 @@ func tick_rupture(dt:float, from:Vector2, walking:bool, ascending:bool)->void:
 
 const BossPhases = preload("res://game/boss_phases.gd")
 var phases := BossPhases.new()
+const Encounter = preload("res://game/encounter.gd")
+var encounter := Encounter.new()
+var cursed := false
+var blessing := ""
 var night_stun_left := 0.0
 const DIVE_RADIUS:=108.0
 var jumped:=false
@@ -510,7 +514,7 @@ func equipment_tier_cap() -> int:
 func gear_modifier(stat: String) -> float:
 	return shop.modifier(stat) if next_shop else 0.0
 
-func basic_attack_rate() -> float: return (1.0+(haste_scale if haste_left>0.0 else 0.0))*(.75 if chill_left>0 else 1.0)
+func basic_attack_rate() -> float: return (1.15 if blessing=="speed" else 1.0)*(1.0+(haste_scale if haste_left>0.0 else 0.0))*(.75 if chill_left>0 else 1.0)
 
 func branch_released(_id: String,_branch: String) -> bool: return true
 
@@ -638,6 +642,8 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	cursed=false
+	blessing=""
 	tools = FieldTools.new()
 	ghost_trace.reset_run()
 	_crumble.reset()
@@ -782,6 +788,8 @@ func enter_stage() -> void:
 
 	# Keep affix selection, original combat IDs and peaceful rolls intact.
 	_arena_challenge.enter(self)
+	encounter=Encounter.new()
+	if next_shop: encounter.enter(self)
 	ghost_trace.enter(self)
 
 var merchant_shop:=false
@@ -804,6 +812,7 @@ func close_merchant()->void:
 func world_action() -> String:
 	if phases.cinematic: return ""
 	if tools.nearby(self): return "take_tool"
+	if encounter.near(self): return "encounter"
 	if near_trader(): return "merchant"
 	if world.crossing(stage).lever(self): return "bridge"
 	var gap=world.short_gap(stage)
@@ -825,6 +834,7 @@ func mine_lift_boarding_hint() -> bool:
 	return _mine_lift.status(self)==MineLift.BOARD_HINT
 
 func interact_world() -> bool:
+	if encounter.near(self): return false
 	if tools.take(self): return true
 	if near_trader():
 		_crumble.detach(self)
@@ -906,6 +916,7 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	if e.hp <= 0.0 or amount <= 0.0 or state != "combat" or phases.protected(self,e): return
 	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
 	var direct:=_blood_altar.damage_scale(stage,elapsed,shot_kind)
+	if cursed: direct*=1.2
 	var backstab:=false
 	if shot_kind in ["","attack"] and not e.get("peaceful",false):
 		var facing:int=e.aim if float(e.get("wind",0.0))>0.0 else e.facing
@@ -967,6 +978,7 @@ func take_environment_hit(amount:float) -> void:
 
 func _apply_incoming(base:float,e:Dictionary) -> void:
 	if difficulty==Challenge.HARD and not e.is_empty(): base*=1.1
+	if blessing=="armor": base*=.88
 	var damage := base*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
 	damage *= (1.0-gear_modifier("incoming_reduction"))*(1.0-guard_scale if guard_left>0.0 else 1.0)
 	if not e.is_empty() and shield_guarding():
@@ -1312,7 +1324,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			if stage==1 and e.style=="seeker_boss" and not e.get("reborn",false) and hp>0:
 				phases.begin(self,e)
 				return
-			if e.get("elite_add",false):
+			if e.get("event_enemy",false) or e.get("elite_add",false):
 				# Summoned helpers never grant gold, XP, kill counters or sustain.
 				foes.remove_at(i)
 				continue
@@ -1357,6 +1369,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			phases.mirror={}
 			phases.rain={}
 		else: phases.sync(self)
+	encounter.step(self)
 	creep_ride.after_foes(self,dt)
 	elites.step(self)
 	for i in range(bolts.size()-1,-1,-1):

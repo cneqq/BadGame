@@ -13,7 +13,8 @@ const RIM := Color("#54595a")
 const SKILLS := [
 	[preload("res://assets/hud/skill_fury.png"),preload("res://assets/hud/skill_mark.png")],
 	[preload("res://assets/hud/skill_frost.png"),preload("res://assets/hud/skill_volley.png")],
-	[preload("res://assets/hud/skill_hook.png"),preload("res://assets/hud/skill_cleave.png")]
+	[preload("res://assets/hud/skill_hook.png"),preload("res://assets/hud/skill_cleave.png")],
+	[preload("res://assets/hud/skill_bash.png"),preload("res://assets/hud/skill_guard.png")]
 ]
 const FACES := [preload("res://assets/hud/face_0.png"),preload("res://assets/hud/face_1.png"),preload("res://assets/hud/face_2.png")]
 const GLYPHS := {
@@ -234,6 +235,7 @@ static func fixed_controls(v) -> void:
 			var label:String={"open_secret_room":"Осмотреть трещину","timed_ice_start":"Запустить обвал","timed_ice_retry":"Повторить испытание","secret_wall":"Разбить стену","short_bridge_key":"Взять ключ от моста","short_bridge_open":"Открыть мост ключом","merchant":"Торговать  ›","bridge":"Опустить мост","lever":"Поднять решётку  ›","chest":"Открыть сундук  ›","well":"Восстановить ману  ›",
 				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓","arena_challenge":"Принять испытание"}.get(action,"Рычаг на ярусе ниже")
 			if action.is_empty() and bridge_hint: label="Ключ в постройке слева"
+			if action=="encounter": label=m.encounter.title()
 			if action=="take_tool": label="Взять · "+m.tools.NAMES[m.tools.offer]
 			if action.is_empty() and board_hint: label="Встаньте на площадку"
 			if action.is_empty() and well_hint=="full": label="Мана уже полная"
@@ -270,7 +272,6 @@ static func action_glyph(key:String,hero:int,climbing:bool=false) -> Texture2D:
 		"drop": return GLYPHS.down
 		"jump": return GLYPHS.climb if climbing else GLYPHS.jump
 		"attack":
-			if hero==2: return skill_icon(2,1)
 			return GLYPHS.bow if hero==1 else GLYPHS.blade
 		_: return GLYPHS[key]
 
@@ -293,11 +294,12 @@ static func battle_controls(v,edit:bool) -> void:
 			var no_mana:bool=not edit and m.mana<m.mana_cost(idx)
 			var color:Color=Color("#738ca4") if no_mana else Color.WHITE
 			if cd>0: color=Color("#83868881")
-			var width := minf(r.size.x,r.size.y)*.66*shrink
-			if hero==Stats.SHIELDBEARER:
-				ShieldInk.skill_icon(v,c-Vector2(0,3),width,idx==0,color)
-			else:
-				icon(v,skill_icon(hero,idx),c-Vector2(0,3),width,color)
+			var image_box := Rect2(c-r.size*shrink*.5,r.size*shrink).grow(-7)
+			image_box.size.y-=8
+			var shape := corners(image_box).slice(0,8)
+			var uv := PackedVector2Array()
+			for point in shape: uv.append((point-image_box.position)/image_box.size)
+			v.draw_polygon(shape,PackedColorArray([color]),uv,skill_icon(hero,idx))
 			for j in v.Run.MAX_SKILL_RANK:
 				v.draw_circle(Vector2(c.x+(j-(v.Run.MAX_SKILL_RANK-1)*.5)*5.5,r.end.y-10),1.45,accent(hero) if j<m.skill_ranks[idx] else Color("#676260"),true,-1,true)
 			if cd>0:

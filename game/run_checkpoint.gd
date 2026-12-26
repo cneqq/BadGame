@@ -15,6 +15,7 @@ var path := "user://run.checkpoint"
 func save(r: Run) -> bool:
 	if not r.next_shop or (r.state != "combat" and not r.has_passive_draft()): return false
 	var data := {
+		"cursed":r.cursed, "blessing":r.blessing,
 		"version":VERSION, "hero":r.hero, "difficulty":r.difficulty,
 		"seed":r.world.run_seed, "rng":r.rng.state, "portal":r.has_passive_draft(),
 		"shop":r.shop.snapshot(), "passives":r.passives._owned,
@@ -82,6 +83,9 @@ func restore(data: Dictionary, show_ghost: bool) -> Run:
 	r.ghost_enabled = show_ghost
 	r.prepare_run(data.hero,data.seed)
 	if r.ghost_trace._map!=data.map or not r.shop.restore(data.shop): return null
+	if data.get("cursed",false) is not bool or data.get("blessing","") not in ["","armor","speed"]: return null
+	r.cursed=data.get("cursed",false)
+	r.blessing=data.get("blessing","")
 	r.refresh_equipped_caps()
 	if data.hp>r.max_hp or data.mana>r.max_mana: return null
 	for key in FIELDS: r.set(key,data[key])

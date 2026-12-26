@@ -56,6 +56,17 @@ var consumables: Array[String]:
 func add_gold(amount: int) -> void:
 	if amount>0: _gold+=mini(amount,MAX_GOLD-_gold)
 
+func spend(amount: int) -> bool:
+	if amount<=0 or amount>_gold: return false
+	_gold-=amount
+	return true
+
+func forge(id: String) -> bool:
+	var tier := item_tier(id)
+	if tier!=1 and tier!=2: return false
+	_tiers[id]=tier+1
+	return true
+
 func snapshot() -> Dictionary:
 	var gear := []
 	for id in _equipment:

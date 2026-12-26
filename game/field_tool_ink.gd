@@ -5,7 +5,33 @@ const Loot = preload("res://game/loot_props.gd")
 const TINT := {Tools.HARPOON:Color("#ffac7e"),Tools.HOOK:Color("#87dcff"),Tools.LAMP:Color("#ffda79")}
 
 static func button(v) -> Rect2:
-	return Rect2(v.hud_left_offset()+Vector2(291,71),Vector2(56,56))
+	if v.model.tools.held==Tools.LAMP:
+		return Rect2(v.hud_left_offset()+Vector2(291,71),Vector2(56,56))
+	var safe: Rect2 = v.control_area()
+	var jump: Rect2 = v.hud_control_rect("jump")
+	var interaction: Rect2 = v.hud_action_rect("loot")
+	var box := Rect2(Vector2.ZERO,Vector2(70,70))
+	var preferred := Vector2(jump.position.x-82,jump.get_center().y-35)
+	var occupied: Array[Rect2]=[interaction]
+	for key in v.CONTROLS: occupied.append(v.hud_control_rect(key))
+	var best := INF
+	for row in range(0,10):
+		for col in range(0,8):
+			var at := Vector2(safe.end.x-88-col*39,safe.position.y+64+row*36)
+			var candidate := Rect2(at,box.size)
+			if not safe.encloses(candidate): continue
+			var distance := at.distance_squared_to(preferred)
+			if distance>=best: continue
+			var free := true
+			for other in occupied:
+				if candidate.grow(5).intersects(other):
+					free=false
+					break
+			if free:
+				best=distance
+				box=candidate
+	if best==INF: return Rect2(safe.end.x-86,safe.position.y+64,60,60)
+	return box
 
 static func icon(v,kind: String,p: Vector2) -> void:
 	var c: Color = TINT[kind]

@@ -17,6 +17,7 @@ func test_game() -> void:
 	test_supports()
 	test_economy()
 	test_tool_choice()
+	test_encounters()
 	test_pull()
 	test_battle_feedback()
 	test_boss_hud()
@@ -172,6 +173,58 @@ func test_tool_choice() -> void:
 	r.start(0,2)
 	assert(r.tools.held=="" and r.tools.offer==offered)
 	slot.clear()
+
+func test_encounters() -> void:
+	var r := Run.new(true)
+	r.start(0,123)
+	var kinds := []
+	for stage in 4:
+		r.stage=stage
+		r.enter_stage()
+		assert(r.encounter.kind not in kinds and r.encounter.foot.is_finite())
+		kinds.append(r.encounter.kind)
+	for kind in Run.Encounter.TITLES.size():
+		r.prepare_run(0,123)
+		assert(r.begin_prepared_stage())
+		var event := r.encounter
+		event.kind=kind
+		r.p=event.foot
+		r.grounded=true
+		assert(r.world_action()=="encounter")
+		if kind==Run.Encounter.Kind.FORGE:
+			assert(not event.choose(r,0))
+			r.shop.add_gold(30)
+			assert(r.shop.buy("edge"))
+		if kind==Run.Encounter.Kind.VAULT:
+			assert(not event.choose(r,0))
+			r.tools.held="hook"
+		if kind==Run.Encounter.Kind.MERCHANT:
+			assert(not event.choose(r,0))
+			r.shop.add_gold(105)
+		var gold: int = r.shop.gold
+		assert(event.choose(r,0) and not event.choose(r,0))
+		match kind:
+			Run.Encounter.Kind.ALTAR:
+				assert(r.cursed and r.max_hp<r.stats().hp)
+			Run.Encounter.Kind.MERCHANT:
+				assert(r.blessing=="armor" and r.shop.gold==gold-105)
+			Run.Encounter.Kind.FORGE:
+				assert(r.shop.item_tier("edge")==2 and r.shop.gold==gold)
+			Run.Encounter.Kind.CHESTS:
+				assert(r.shop.gold==gold+55 and not event.choose(r,1))
+			Run.Encounter.Kind.VAULT:
+				assert(r.shop.gold==gold+45)
+			_:
+				for wave in (3 if kind==Run.Encounter.Kind.WAVES else 1):
+					assert(event.fighters.size()==wave+1)
+					for enemy in event.fighters: r.harm(enemy,9999)
+					r.advance(.016,0,false)
+					r.elapsed+=1.4
+					event.step(r)
+				assert(event.complete and r.shop.gold==gold+(75 if kind==Run.Encounter.Kind.WAVES else 65))
+		assert(slot.save(r))
+		var restored=slot.restore(slot.read(),false)
+		assert(restored!=null and restored.blessing==r.blessing and restored.cursed==r.cursed)
 
 func test_pull() -> void:
 	var r := Run.new(true)
@@ -464,6 +517,18 @@ func test_menu() -> void:
 	view.pointer_down(2,view.hud_action_rect("loot").get_center())
 	assert(offered!="" and view.model.tools.held==offered and slot.read().tool==offered)
 	assert(view.at(view.ToolInk.button(view).get_center())=="tool")
+	view.model.tools.held="hook"
+	var tool_box: Rect2=view.ToolInk.button(view)
+	assert(tool_box.get_center().x>view.control_area().get_center().x)
+	for key in view.CONTROLS: assert(not tool_box.intersects(view.hud_control_rect(key)))
+	assert(not tool_box.intersects(view.hud_action_rect("loot")))
+	view.begin(0,123)
+	view.model.p=view.model.encounter.foot
+	view.model.encounter.kind=Run.Encounter.Kind.CHESTS
+	view.pointer_down(3,view.hud_action_rect("loot").get_center())
+	assert(view.overlay=="encounter")
+	view.pointer_down(4,view.EncounterInk.choice(0,3,true).get_center())
+	assert(view.overlay=="" and view.model.shop.gold==75)
 	view.begin(0,123456)
 	assert(view.checkpoint_ok)
 	view.menu()
