@@ -9,6 +9,8 @@ var muted := false
 var debug_hitboxes := false
 var ghost_enabled := false
 var volume := .70
+var music := .65
+var shake := 1
 
 func load_saved() -> void:
 	var cfg := ConfigFile.new()
@@ -20,6 +22,10 @@ func load_saved() -> void:
 	var gain: Variant = cfg.get_value("audio","volume",.70)
 	muted = mute_flag is bool and mute_flag
 	volume = clampf(float(gain),0.0,1.0) if (gain is float or gain is int) and is_finite(float(gain)) else .70
+	var music_gain = cfg.get_value("audio","music",.65)
+	music = clampf(float(music_gain),0,1) if (music_gain is float or music_gain is int) and is_finite(float(music_gain)) else .65
+	var level = cfg.get_value("graphics","shake",1)
+	shake = level if level is int and level in [0,1,2] else 1
 
 func save() -> bool:
 	var cfg := ConfigFile.new()
@@ -28,6 +34,8 @@ func save() -> bool:
 	cfg.set_value("game","ghost_enabled",ghost_enabled)
 	cfg.set_value("audio","muted",muted)
 	cfg.set_value("audio","volume",volume)
+	cfg.set_value("audio","music",music)
+	cfg.set_value("graphics","shake",shake)
 	var temp := save_path+".tmp"
 	if cfg.save(temp)!=OK: return false
 	var result := DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(save_path))

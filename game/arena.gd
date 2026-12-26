@@ -72,8 +72,11 @@ const DEBUG_SETTING := Rect2(157,390,310,44)
 const GHOST_SETTING := Rect2(493,390,310,44)
 const MOVE_OPTION = preload("res://assets/hud/settings_reposition.svg")
 const SOUND_OPTION = preload("res://assets/hud/settings_audio.svg")
-const AUDIO_OPTIONS := [Rect2(254,182,452,54),Rect2(254,253,452,54)]
-const MASTER_VOLUME := Rect2(310,347,340,50)
+const AUDIO_OPTIONS := [Rect2(206,150,260,46),Rect2(494,150,260,46)]
+const MASTER_VOLUME := Rect2(431,210,303,52)
+const MUSIC_VOLUME := Rect2(431,272,303,52)
+const SHAKE_OPTIONS := [Rect2(206,380,174,47),Rect2(393,380,174,47),Rect2(580,380,174,47)]
+var music_drag := false
 const LAYBACK := Rect2(788,15,144,48)
 const LAYRESET := Rect2(618,15,156,48)
 const NORMAL_MODE:=Rect2(28,15,186,48)
@@ -135,6 +138,7 @@ var ice_bridge_ink := IceBridgeInk.new()
 var swing_ink := SwingPlatformInk.new()
 var prop_contact = PropContact.new()
 var soundscape = null
+var battle := preload("res://game/battle_ink.gd").new()
 var tex: Dictionary = {}
 var font: Font = preload("res://assets/fonts/Manrope_400Regular.ttf")
 var expansion_motion = preload("res://game/expansion_motion.gd").new()
@@ -246,6 +250,7 @@ func setup_audio() -> void:
 	soundscape=GameSoundscape.new()
 	add_child(soundscape)
 	model.audio_cue.connect(_cue)
+	model.impact_cue.connect(battle.strike)
 	if has_method("apply_audio_preferences"): call("apply_audio_preferences")
 
 func _cue(id: String) -> void:
@@ -463,6 +468,7 @@ func movement_axis(left: bool, right: bool) -> float:
 
 func _physics_process(dt: float) -> void:
 	if overlay != "" or model.state != "combat": return
+	if battle.hold(dt): return
 	var actions := held.values()
 	var axis := movement_axis(actions.has("left") or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A),actions.has("right") or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D))
 	var old_x: float = model.p.x
@@ -559,8 +565,9 @@ func _process(dt: float) -> void:
 	outcome.advance(dt)
 	update_home_visibility()
 	if home_art.visible: home_art.advance(dt)
-	if soundscape!=null: soundscape.set_scene(model.stage,model.state=="combat" and overlay=="")
+	if soundscape!=null: soundscape.mix_run(model,model.state=="combat" and overlay=="",dt)
 	if overlay == "" and not OutcomeInk.terminal(model.state):
+		if model.state=="combat": battle.tick(dt)
 		clock += dt
 		use_note_time = maxf(0.0,use_note_time-dt)
 	queue_redraw()
@@ -579,6 +586,7 @@ func resume_run() -> void:
 		return
 	model = restored
 	model.audio_cue.connect(_cue)
+	model.impact_cue.connect(battle.strike)
 	saved_run.clear()
 	hero_unlocked_notice = false
 	newest_unlock = -1
@@ -672,6 +680,8 @@ func start_prepared() -> void:
 	save_boundary()
 
 func reset_motion() -> void:
+	battle.enter()
+	if soundscape: soundscape.score.reset()
 	camera_lift=0.0
 	ink_moving_shot=-1.0
 	ink_move_age=-1.0
@@ -1260,7 +1270,7 @@ func draw_settings() -> void:
 	ui_divider(122)
 	draw_settings_card(LAYOUT_MENU,MOVE_OPTION,"Управление","Раскладка и размер кнопок")
 	var sound_note := "Звук выключен" if appearance.muted else "Громкость · %d%%" % roundi(appearance.volume*100.0)
-	draw_settings_card(AUDIO_MENU,SOUND_OPTION,"Звук",sound_note)
+	draw_settings_card(AUDIO_MENU,SOUND_OPTION,"Звук и камера",sound_note)
 	var d:int=challenge.selected
 	for i in 3:
 		var r:=difficulty_rect(i)
@@ -1311,6 +1321,7 @@ func draw_settings_card(r:Rect2, icon:Texture2D, title:String, detail:String) ->
 func apply_audio_preferences() -> void:
 	var sound = get("soundscape")
 	if sound!=null:
+		sound.score.music = appearance.music
 		sound.set_volume(appearance.volume)
 		sound.set_muted(appearance.muted)
 
@@ -1326,12 +1337,21 @@ func audio_pointer(id: int, point: Vector2) -> void:
 		var sound = get("soundscape")
 		if sound!=null and not appearance.muted: sound.cue("tap")
 		return
-	if MASTER_VOLUME.has_point(point):
+	for i in SHAKE_OPTIONS.size():
+		if SHAKE_OPTIONS[i].has_point(point):
+			appearance.shake = i
+			appearance.save()
+			return
+	if MASTER_VOLUME.has_point(point) or MUSIC_VOLUME.has_point(point):
+		music_drag = MUSIC_VOLUME.has_point(point)
 		audio_drag_id = id
 		set_audio_volume(point.x)
 
 func set_audio_volume(pos_x: float) -> void:
-	appearance.volume = snappedf(clampf((pos_x-MASTER_VOLUME.position.x)/MASTER_VOLUME.size.x,0.0,1.0),.01)
+	var box: Rect2 = MUSIC_VOLUME if music_drag else MASTER_VOLUME
+	var value := snappedf(clampf((pos_x-box.position.x)/box.size.x,0.0,1.0),.01)
+	if music_drag: appearance.music = value
+	else: appearance.volume = value
 	apply_audio_preferences()
 
 func save_audio_drag() -> void:
@@ -1341,9 +1361,9 @@ func save_audio_drag() -> void:
 
 func draw_audio_settings() -> void:
 	ui_backdrop(0)
-	ui_section("ПАРАМЕТРЫ","Звук","Настрой музыку окружения и эффекты одним ползунком.")
+	ui_section("ПАРАМЕТРЫ","Звук и камера","Громкость музыки зависит и от общей громкости.")
 	ui_divider(130)
-	var section := Rect2(224,150,512,276)
+	var section := Rect2(182,136,596,308)
 	ui_face(section,Color("#162639"),Color("#48617a"),18)
 	for i in range(AUDIO_OPTIONS.size()):
 		var selected: bool = appearance.muted==(i==1)
@@ -1353,13 +1373,22 @@ func draw_audio_settings() -> void:
 		draw_arc(indicator,8.0,0.0,TAU,19,GOLD if selected else MUTED,1.6,true)
 		if selected: draw_circle(indicator,4.0,GOLD,true,-1,true)
 		txt(r.position+Vector2(48,35),"Звук включён" if i==0 else "Без звука",20,GOLD if selected else LIGHT)
-	var vol: float = appearance.volume
-	middle(Rect2(254,320,452,25),"Громкость: %d%%" % roundi(vol*100.0),16,FX.ICE_CORE if not appearance.muted else MUTED)
-	var track := Rect2(MASTER_VOLUME.position+Vector2(0,20),Vector2(MASTER_VOLUME.size.x,9))
+	draw_gain(MASTER_VOLUME,"Общая",appearance.volume)
+	draw_gain(MUSIC_VOLUME,"Музыка",appearance.music)
+	middle(Rect2(206,330,548,38),"Тряска камеры при ударе",18,LIGHT)
+	for i in SHAKE_OPTIONS.size():
+		var active: bool = appearance.shake==i
+		var box: Rect2 = SHAKE_OPTIONS[i]
+		ui_face(box,Color("#2a3d50") if active else Color("#1c2e41"),GOLD if active else MUTED,10)
+		middle(box,["Выкл.","Слабая","Сильная"][i],17,GOLD if active else LIGHT)
+	btn(GUIDEBACK,"Назад")
+
+func draw_gain(box: Rect2,caption: String,vol: float) -> void:
+	txt(Vector2(223,box.position.y+32),"%s   %d%%" % [caption,roundi(vol*100)],18,MUTED if appearance.muted else LIGHT)
+	var track := Rect2(box.position+Vector2(0,20),Vector2(box.size.x,9))
 	ui_face(track,Color("#0d1a2b"),Color("#53697f"),5)
 	if vol>.005: ui_face(Rect2(track.position,Vector2(track.size.x*vol,track.size.y)),Color("#cba269"),Color("#ecd5a7"),5)
 	draw_circle(track.position+Vector2(track.size.x*vol,4.5),9.2,GOLD,true,-1,true)
-	btn(GUIDEBACK,"Назад")
 
 func hero_accent(i:int)->Color:
 	return [Color("#ffa28e"),FX.ICE_EDGE,BUTCHER_ACCENT][clampi(i,0,2)]
@@ -1722,16 +1751,25 @@ func _draw() -> void:
 			"heroes": draw_hero_picker()
 			_: draw_home()
 		return
+	var saved_cam := cam
+	var saved_lift := camera_lift
+	if overlay=="" and model.state=="combat":
+		var offset := battle.offset(appearance.shake)
+		cam += offset.x
+		camera_lift += offset.y
 	draw_world()
 	_world_draw_y=0.0
 	draw_set_transform(Vector2.ZERO)
+	if model.state=="combat" and overlay=="": battle.arrival(self)
 	if model.state=="combat": draw_low_health()
 	# Final world pass: nothing in the scene can obscure collision ink; HUD stays on top.
 	if appearance.debug_hitboxes: DebugHitboxInk.draw(self)
-	draw_hud()
+	cam = saved_cam
+	camera_lift = saved_lift
 	if model.state!="combat":
 		outcome.draw(self)
 		return
+	draw_hud()
 	draw_controls()
 	if overlay=="pause": draw_pause()
 
@@ -1912,6 +1950,7 @@ func draw_world() -> void:
 	var layout_region := Run.World.region_layout(model.stage) if not variant else null
 	if pilot: pilot.distant(self,cam)
 	Weather.sky(self,bounds)
+	battle.air(self,bounds)
 	expansion_motion.weather(self,model.stage,cam,model.elapsed)
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
@@ -2176,6 +2215,9 @@ func draw_world() -> void:
 		actor_transform(Vector2.ZERO)
 	for fx in model.effects:
 		var origin: Vector2 = fx.pos-Vector2(cam,0)
+		if fx.kind=="dissolve":
+			battle.dissolve(self,fx,origin)
+			continue
 		if fx.kind=="xp": expansion_motion.reward(self,origin+Vector2(0,34),.76-float(fx.life))
 		if fx.kind=="hurt": expansion_motion.play(self,"hit",origin+Vector2(0,58),.46-float(fx.life))
 		if fx.kind=="loot_gold": expansion_motion.reward(self,origin+Vector2(0,12),.76-float(fx.life))
@@ -2214,7 +2256,6 @@ func draw_world() -> void:
 			else:
 				impact_sparks(origin,fx.life,FX.MARK_CORE if boosted else Color("#ffe6b2"))
 		var positive: bool = fx.kind in ["xp","heal","mana","mana_well","loot_gold","loot_potion"]
-		var fade := clampf(float(fx.life)*3,0.0,1.0)
 		var c := FX.MARK_CORE if boosted else LIGHT
 		var label := "%d · в спину"%fx.amount if fx.get("backstab",false) else str(fx.amount)
 		if fx.get("backstab",false): c=GOLD
@@ -2226,8 +2267,7 @@ func draw_world() -> void:
 			"mana": c = BLUE; label = "+%d MP" % fx.amount
 			"mana_well": c = BLUE; label = "Мана восстановлена"
 			"hurt": c = RED
-		var rise: float = 31.0*(1.0-fx.life/(.76 if positive else .46))
-		txt(origin-Vector2(14,rise),label,16,Color(c,fade))
+		battle.number(self,fx,origin,label,c,positive)
 	ToolInk.reticle(self)
 	if model.rupture_left>0:
 		var blood_pos:Vector2=model.p-Vector2(cam,0)

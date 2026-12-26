@@ -3,11 +3,11 @@ extends RefCounted
 ## It ticks independently of the already stopped combat simulation.
 const Type = preload("res://game/menu_ink.gd")
 const Hud = preload("res://game/hud_ink.gd")
-const SIZE := Vector2(492,354)
+const SIZE := Vector2(694,444)
 const ENTER_TIME := .32
 const RISE := 20.0
-const PRIMARY := Rect2(255,280,213,50)
-const SECONDARY := Rect2(24,280,215,50)
+const PRIMARY := Rect2(356,368,310,52)
+const SECONDARY := Rect2(28,368,310,52)
 const LIGHT := Color("#f9f0e2")
 const MUTED := Color("#aebbbd")
 const LOW := Color("#18252c")
@@ -94,62 +94,67 @@ static func timer(seconds: float) -> String:
 static func label(v, at: Vector2, text: String, size: int, c: Color, width: float, bold:=false) -> void:
 	Type.label(v,at,text,size,c,width,bold)
 
-static func sigil(v, p: Vector2, won: bool, tint: Color, opacity: float) -> void:
-	v.ui_face(Rect2(p-Vector2(29,29),Vector2(58,58)),Color("#283439",opacity),Color(tint,.60*opacity),13)
-	v.draw_circle(p,18,Color(tint,.10*opacity),true,-1,true)
-	var pts:PackedVector2Array
-	if won:
-		pts=PackedVector2Array([p+Vector2(-13,-3),p+Vector2(-4,7),p+Vector2(14,-10)])
-		v.draw_polyline(pts,Color(tint,opacity),2.7,true)
-		for sgn in [-1.0,1.0]:
-			var q:Vector2=p+Vector2(21,0)*sgn
-			v.draw_line(q-Vector2(0,4),q+Vector2(0,4),Color(tint,.48*opacity),1.25,true)
-	else:
-		pts=PackedVector2Array([p+Vector2(0,-14),p+Vector2(13,0),p+Vector2(0,14),p+Vector2(-13,0),p+Vector2(0,-14)])
-		v.draw_polyline(pts,Color(tint,opacity),2.0,true)
-		v.draw_polyline(PackedVector2Array([p+Vector2(1,-8),p+Vector2(-3,0),p+Vector2(4,2),p+Vector2(-.5,9)]),Color(tint,opacity),1.75,true)
-
 func draw(v) -> void:
-	var opacity:=fade()
-	if opacity<=0.0: return
-	var won:bool=v.model.state=="won"
-	var tint:=PALE_GOLD if won else SALMON
-	var unlocked:bool=won and v.hero_unlocked_notice
-	var r:=panel(v.hud_safe())
+	var opacity := fade()
+	if opacity<=0: return
+	var m = v.model
+	var won: bool = m.state=="won"
+	var tint := PALE_GOLD if won else SALMON
+	var unlocked: bool = won and v.hero_unlocked_notice
+	var r := panel(v.hud_safe())
+	var ink := Color(LIGHT,opacity)
+	var dim := Color(MUTED,opacity)
+	var gold := Color(tint,opacity)
 	v.draw_rect(Rect2(Vector2.ZERO,v.BOARD),shade())
 	v.draw_set_transform(r.position,0.0,Vector2.ONE*(r.size.x/SIZE.x))
 	v.ui_face(Rect2(1,6,SIZE.x-2,SIZE.y),Color("#101619",.70*opacity),Color("#101619",.38*opacity),17)
-	v.ui_face(Rect2(Vector2.ZERO,SIZE),Color("#1a282f",opacity),Color(tint,.52*opacity),16)
-	v.draw_line(Vector2(20,1),Vector2(SIZE.x-20,1),Color(tint,.37*opacity),1.6,true)
-	sigil(v,Vector2(54,58),won,tint,opacity)
-	label(v,Vector2(97,46),"ЗАБЕГ ЗАВЕРШЁН",13,Color(tint,.95*opacity),364,true)
-	label(v,Vector2(96,82),"Победа" if won else "Поражение",35,Color(LIGHT,opacity),366,true)
-	var sub: String="Все локации пройдены" if won else v.Run.World.NAMES[v.model.stage]
-	label(v,Vector2(97,111),sub,16,Color(MUTED,opacity),365)
-	v.draw_line(Vector2(24,131),Vector2(468,131),Color("#526369",.80*opacity),1.0,true)
-	var values:=PackedStringArray([timer(v.model.elapsed),str(v.model.level),str(v.model.shop.gold)])
-	var names:=PackedStringArray(["Время","Уровень","Золото"])
-	for i in range(3):
-		var x:=24.0+i*151.0
-		v.ui_face(Rect2(x,147,142,65),Color(LOW,opacity),Color("#495953",.80*opacity),8)
-		label(v,Vector2(x+11,168),names[i],13,Color(MUTED,opacity),119)
-		label(v,Vector2(x+11,195),values[i],20,Color(LIGHT,opacity),119,true)
-	if unlocked:
-		v.ui_face(Rect2(24,224,444,42),Color("#313b38",opacity),Color(tint,.35*opacity),8)
-		Type.motif(v,Vector2(35,236),"spark",.63,Color(tint,opacity))
-		var character: String="Мясник открыт" if v.newest_unlock==2 else "Ледяная лучница открыта"
-		label(v,Vector2(60,251),character,15,Color(tint,opacity),392,true)
-	else:
-		var avatar:=Rect2(24,227,36,36)
-		v.ui_face(avatar,Color("#28353a",opacity),Color("#4e5e62",opacity),7)
-		Hud.icon(v,Hud.FACES[clampi(v.model.hero,0,2)],avatar.get_center(),30.0,Color(1.0,1.0,1.0,opacity))
-		label(v,Vector2(70,251),v.model.hero_name(),15,Color(MUTED,opacity),398,true)
-	var primary_label:="Выбрать героя" if unlocked else "Играть снова"
-	var flat := tint.darkened(.17) if press_action==1 else tint
-	var secondary_fill := SURFACE.lightened(.09) if press_action==2 else SURFACE
-	v.ui_face(SECONDARY,Color(secondary_fill,opacity),Color("#748079",.78*opacity),9)
-	v.ui_face(PRIMARY,Color(flat,opacity),Color(LIGHT,.65*opacity),9)
-	label(v,SECONDARY.position+Vector2(17,32),"Главное меню",17,Color(LIGHT,opacity),SECONDARY.size.x-25,true)
-	label(v,PRIMARY.position+Vector2(16,32),primary_label,17,Color("#262b28",opacity),PRIMARY.size.x-54,true)
-	Type.motif(v,PRIMARY.end-Vector2(37,34),"arrow",.74,Color("#262b28",opacity))
+	v.ui_face(Rect2(Vector2.ZERO,SIZE),Color("#14212b",opacity),Color(tint,.54*opacity),16)
+	var bg: String = ["plain","cave","ice_bg","night_plain"][m.stage]
+	if v.tex.has(bg):
+		v.draw_texture_rect(v.tex[bg],Rect2(8,8,678,106),false,Color(1,1,1,.28*opacity))
+	v.ui_face(Rect2(28,25,70,70),Color(LOW,opacity),gold,12)
+	Hud.icon(v,Hud.FACES[m.hero],Vector2(63,59),62,Color(1,1,1,opacity))
+	label(v,Vector2(115,49),m.hero_name()+"   ·   Ур. "+str(m.level),16,ink,307,true)
+	label(v,Vector2(114,87),"Победа" if won else "Поражение",34,gold,300,true)
+	var sub: String = "Все локации пройдены" if won else v.battle.REGIONS[m.stage]
+	if unlocked: sub = "Открыт Мясник" if v.newest_unlock==2 else "Открыта Ледяная лучница"
+	Type.label(v,Vector2(388,52),sub,18,ink,273,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	Type.label(v,Vector2(388,81),v.Run.Challenge.NAMES[m.difficulty]+"   ·   "+timer(m.elapsed),16,ink,273,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	var stats := [str(m.run_kills),str(m.shop.gold),str(m.shop.net_worth())]
+	for i in 3:
+		var x := 28+i*216
+		label(v,Vector2(x,144),["Побеждено врагов","Золото","Нетворс"][i],14,dim,198)
+		label(v,Vector2(x,173),stats[i],23,ink,196,true)
+		if i>0: v.draw_line(Vector2(x-22,134),Vector2(x-22,176),Color(dim,.22*opacity))
+	v.draw_line(Vector2(28,191),Vector2(666,191),Color(dim,.25*opacity))
+	label(v,Vector2(28,218),"СНАРЯЖЕНИЕ",13,gold,274,true)
+	label(v,Vector2(356,218),"ПАССИВКИ",13,gold,274,true)
+	var gear: Array = m.shop.equipment
+	var cards: Array = m.active_passive_info()
+	if gear.is_empty(): label(v,Vector2(28,249),"Без экипировки",16,dim,290)
+	if cards.is_empty(): label(v,Vector2(356,249),"Нет пассивок",16,dim,290)
+	for i in gear.size():
+		var id: String = gear[i]
+		var y := 243+i*32
+		if opacity>.55: v.ui_item_icon(id,Vector2(42,y),29)
+		label(v,Vector2(65,y+6),m.shop.item_name(id)+"  "+m.shop.tier_label(m.shop.item_tier(id)),16,ink,260,true)
+	for i in cards.size():
+		var y := 243+i*32
+		v.draw_circle(Vector2(363,y),4,gold)
+		label(v,Vector2(379,y+6),cards[i].name,16,ink,282,true)
+	var tool: String = m.tools.held
+	if tool!="":
+		if opacity>.55: v.ToolInk.icon(v,tool,Vector2(42,340))
+		label(v,Vector2(65,346),m.tools.NAMES[tool],15,dim,240)
+	if m.has_dash_sigil(): label(v,Vector2(356,346),"Печать рывка",15,gold,185,true)
+	if opacity>.55:
+		for i in m.shop.consumables.size():
+			var x: int = 576+54*i
+			v.ui_item_icon(m.shop.consumables[i],Vector2(x,340),26)
+			label(v,Vector2(x+14,346),"×"+str(m.shop.stack_count(i)),14,ink,33)
+	var primary_label := "Выбрать героя" if unlocked else "Играть снова"
+	v.ui_face(SECONDARY,Color(SURFACE.lightened(.09) if press_action==2 else SURFACE,opacity),Color("#748079",opacity),9)
+	v.ui_face(PRIMARY,Color(tint.darkened(.17) if press_action==1 else tint,opacity),ink,9)
+	Type.ink(v,SECONDARY,"Главное меню",18,ink)
+	Type.ink(v,PRIMARY,primary_label,18,Color("#262b28",opacity))
 	v.draw_set_transform(Vector2.ZERO)

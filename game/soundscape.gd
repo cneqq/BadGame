@@ -1,7 +1,6 @@
 extends Node
 ## Original offline sound bank. Arena owns actual game events and preferences.
-## All sounds are short one-shots except the single stage bed. Master volume
-## 0.0..1.0; neither mute nor changing an overlay replays a queued effect.
+var score := preload("res://game/score.gd").new()
 const BANK := {
 	"step": preload("res://assets/audio/step.wav"),
 	"rung": preload("res://assets/audio/rung.wav"),
@@ -53,6 +52,7 @@ var _active := false
 var _backgrounded := false
 
 func _ready() -> void:
+	add_child(score)
 	bed = AudioStreamPlayer.new()
 	bed.name = "Environment"
 	add_child(bed)
@@ -84,11 +84,14 @@ func set_volume(value: float) -> void:
 
 func _update_levels() -> void:
 	if bed == null: return
-	# Full-volume bound: four 0.30-peak cues at -3dB, plus one
-	# 0.22-peak bed at -13dB. Normal gameplay is substantially quieter.
 	var db := linear_to_db(maxf(volume,.00001))
 	bed.volume_db = db-13.0
-	for player in voices: player.volume_db = db-3.0
+	for player in voices: player.volume_db = db-6.0
+
+func mix_run(r, active: bool, dt: float) -> void:
+	set_scene(r.stage,active)
+	if _active and not muted and volume>0 and not _backgrounded:
+		score.update(r,dt,volume)
 
 func set_scene(stage: int, active: bool) -> void:
 	var valid_stage := stage if stage >= 0 and stage < STAGES.size() else -1
@@ -101,6 +104,7 @@ func set_scene(stage: int, active: bool) -> void:
 func _sync_bed() -> void:
 	if bed == null: return
 	if not _active or muted or _backgrounded or volume <= 0 or _stage < 0:
+		score.pause()
 		if bed.playing: bed.stop()
 		return
 	if bed.stream != STAGES[_stage]:
@@ -133,6 +137,7 @@ func cue(id: String) -> bool:
 	return true
 
 func _silence() -> void:
+	score.pause()
 	if bed != null: bed.stop()
 	for player in voices: player.stop()
 	_last.clear()

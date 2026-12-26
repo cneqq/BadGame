@@ -18,6 +18,8 @@ func test_game() -> void:
 	test_economy()
 	test_tool_choice()
 	test_pull()
+	test_battle_feedback()
+	await test_sound()
 	await test_menu()
 	slot.clear()
 	print("BadGame tests passed")
@@ -206,12 +208,89 @@ func test_pull() -> void:
 	for frame in 40: r.move(1.0/60,0,0)
 	assert(r.grounded and r.p.y==deck.position.y and r.p.x>=deck.position.x)
 
+func test_battle_feedback() -> void:
+	var r := Run.new(true)
+	var fx := preload("res://game/battle_ink.gd").new()
+	r.impact_cue.connect(fx.strike)
+	r.start(0,100)
+	var foe: Dictionary = r.foes[0]
+	foe.x = r.p.x+55
+	foe.facing = -1
+	foe.y = r.p.y
+	foe.hover = 0.0
+	r.passives._owned.append("third_cut")
+	r.passives._landed_swings = 2
+	r.attack()
+	assert(r.effects.any(func(e): return e.get("critical",false)))
+	assert(fx.hold(.017) and fx.hold(.017) and not fx.hold(.017))
+	assert(fx.offset(0)==Vector2.ZERO and fx.offset(2).length()>fx.offset(1).length())
+	r.harm(foe,99999)
+	r.advance(.016,0,false)
+	assert(r.effects.any(func(e): return e.kind=="dissolve"))
+	assert(not r.foes.has(foe))
+	fx.tick(1.0)
+	assert(fx.offset(2)==Vector2.ZERO)
+
+func test_sound() -> void:
+	var sound := preload("res://game/soundscape.gd").new()
+	root.add_child(sound)
+	var score := sound.score
+	var r := Run.new(true)
+	r.start(0,100)
+	for track in score.TRACKS: assert(track.loop and track.get_length()>30)
+	sound.mix_run(r,true,1.2)
+	var first := score.selected
+	assert(score.players[first].stream==score.TRACKS[0] and score.players[first].playing)
+	sound.mix_run(r,false,.01)
+	assert(score.players[first].stream_paused)
+	r.stage = 2
+	r.enter_stage()
+	var boss: Dictionary = r.foes.filter(func(e): return e.is_boss and not e.mini_boss)[0]
+	r.p = Vector2(boss.x-115,boss.y)
+	sound.mix_run(r,true,.3)
+	assert(score.players[score.selected].stream==score.TRACKS[score.BOSS])
+	assert(score.blend[0]>0 and score.blend[1]>0)
+	r.foes.erase(boss)
+	sound.mix_run(r,true,1.2)
+	assert(score.players[score.selected].stream==score.TRACKS[2])
+	assert(score.bpm(5.4)==70 and score.bpm(0)==140 and score.bpm(3)>70)
+	r.timed_room.phase="active"
+	r.timed_room.started = r.elapsed
+	sound.mix_run(r,true,.01)
+	assert(score.pulse.playing and score.next_beat>r.elapsed+.8)
+	r.elapsed+=5
+	sound.mix_run(r,true,.01)
+	assert(score.next_beat-r.elapsed<.5)
+	r.timed_room.phase="success"
+	sound.mix_run(r,true,.01)
+	assert(not score.pulse.playing)
+	sound.set_muted(true)
+	assert(score.players[score.selected].stream_paused)
+	sound.set_muted(false)
+	score.music = 0
+	sound.mix_run(r,true,.01)
+	assert(score.selected==-1 and sound.bed.playing)
+	sound.queue_free()
+	await create_timer(.14).timeout
+
 func test_menu() -> void:
 	var view = Arena.instantiate()
 	view.checkpoint = slot
 	root.add_child(view)
 	view.soundscape.set_muted(true)
 	view.set_physics_process(false)
+	view.appearance.save_path = slot.path+".prefs"
+	view.open_overlay("audio")
+	view.pointer_down(1,view.SHAKE_OPTIONS[0].get_center())
+	view.pointer_down(2,view.MUSIC_VOLUME.get_center())
+	view.pointer_up(2,view.MUSIC_VOLUME.get_center())
+	var settings := preload("res://game/ui_prefs.gd").new()
+	settings.save_path = view.appearance.save_path
+	settings.load_saved()
+	assert(settings.shake==0 and settings.music==.5)
+	DirAccess.remove_absolute(settings.save_path)
+	view.back()
+	view.soundscape.set_muted(true)
 	view.challenge.file = slot.path+".cfg"
 	view.begin(0,100)
 	view.model.p.x = view.model.world.cabin(0)
@@ -245,6 +324,11 @@ func test_menu() -> void:
 	view.model.hp = 0
 	view._physics_process(1.0/60)
 	assert(view.model.state=="lost" and slot.read().is_empty())
+	view.outcome.advance(.6)
+	var button: Vector2 = view.outcome_button_rect(2).get_center()
+	view.pointer_down(1,button)
+	view.pointer_up(1,button)
+	assert(view.model.state=="menu")
 	DirAccess.remove_absolute(view.challenge.file)
 	view.queue_free()
 	await process_frame

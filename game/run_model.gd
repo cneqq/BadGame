@@ -1,6 +1,7 @@
 extends RefCounted
 
 signal audio_cue(id: String)
+signal impact_cue(heavy: bool)
 
 const Spawn := preload("res://game/foe_spawn.gd")
 const CreepContact := preload("res://game/creep_contact.gd")
@@ -884,7 +885,7 @@ func jump() -> void:
 		effects.append({"pos":p,"kind":"dust","life":0.29,"amount":0})
 		audio_cue.emit("jump")
 
-func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="", shot_dir:Vector2=Vector2.ZERO) -> void:
+func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="", shot_dir:Vector2=Vector2.ZERO, critical:=false) -> void:
 	if e.hp <= 0.0 or amount <= 0.0 or state != "combat": return
 	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
 	var direct:=_blood_altar.damage_scale(stage,elapsed,shot_kind)
@@ -922,7 +923,14 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 		impact["shot_kind"] = shot_kind
 		impact["shot_dir"] = shot_dir
 	impact["backstab"]=backstab
+	impact["critical"]=critical
+	impact["lane"]=0
+	for recent in effects:
+		if recent.kind=="damage" and recent.life>.27 and Vector2(recent.pos).distance_squared_to(impact.pos)<2500:
+			impact.lane = 1 if recent.get("lane",0)==0 else -1
 	effects.append(impact)
+	if real_loss>0 and shot_kind!="passive_bleed" and absf(e.x-p.x)<540 and (critical or backstab or dealt>=100 or e.hp<=0):
+		impact_cue.emit(true)
 	if shot_kind!="passive_bleed": audio_cue.emit("hit")
 
 func take_hit(e: Dictionary) -> void:
@@ -947,6 +955,7 @@ func _apply_incoming(base:float,e:Dictionary) -> void:
 	if not e.is_empty(): elites.after_hit(self,e,before-hp)
 	immunity = 0.34
 	effects.append({"pos":p-Vector2(0,83),"kind":"hurt","life":0.46,"amount":roundi(damage)})
+	impact_cue.emit(false)
 	audio_cue.emit("hurt")
 
 func show_attack(duration: float, art_kind: String="attack") -> void:
@@ -1031,7 +1040,7 @@ func attack() -> void:
 		var ahead: float = (e.x-p.x)*face
 		if e.hp > 0 and ahead >= -25 and ahead <= 108 and absf(aim.y-foe_center(e).y) < 76 and clear_line(aim,foe_center(e)):
 			if swing_bonus==0.0: swing_bonus=passives.hunter_swing_multiplier()
-			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0)*swing_bonus)
+			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0)*swing_bonus,true,"",Vector2.ZERO,swing_bonus>1)
 			passives.refresh_bleed(e,elapsed)
 	loot.melee(self,aim,face,25.0,108.0,76.0)
 
@@ -1257,6 +1266,11 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				hp += restored
 				if (hero==0 or hero==2) and restored>=.5:
 					effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":roundi(restored)})
+			var body := e.duplicate()
+			body.wind = 0.0
+			body.charge_timer = 0.0
+			body.boss_cast_timer = 0.0
+			effects.append({"pos":foe_center(e),"kind":"dissolve","body":body,"size":e.h,"dir":signf(e.x-p.x),"life":.55,"amount":0})
 			effects.append({"pos":Vector2(e.x,e.y-foe_hover(e)-85),"kind":"xp","life":0.76,"amount":e.xp})
 			foes.remove_at(i)
 		elif e.get("elite_add",false) and elites.expired(self,e): foes.remove_at(i)
