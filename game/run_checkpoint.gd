@@ -18,11 +18,23 @@ func save(r: Run) -> bool:
 		"version":VERSION, "hero":r.hero, "difficulty":r.difficulty,
 		"seed":r.world.run_seed, "rng":r.rng.state, "portal":r.has_passive_draft(),
 		"shop":r.shop.snapshot(), "passives":r.passives._owned,
+		"tool":r.tools.held, "tool_ready":r.tools.ready_at,
 		"swings":r.passives._landed_swings, "dash":r.gear_dash._ready_at,
 		"cooldowns":r.cooldowns, "frames":r.ghost_trace._frames,
 		"map":r.ghost_trace._map
 	}
 	for key in FIELDS: data[key] = r.get(key)
+	return _write(data)
+
+# Commit only the unique choice, keeping all other progress at stage entry.
+func remember_tool(r: Run) -> bool:
+	var data := read()
+	if data.is_empty() or data.seed!=r.world.run_seed or data.stage!=r.stage or data.portal: return false
+	if data.get("tool","")!="" or r.tools.held not in Run.FieldTools.IDS: return false
+	data.tool = r.tools.held
+	return _write(data)
+
+func _write(data: Dictionary) -> bool:
 	var bytes := var_to_bytes(data)
 	bytes.append_array(Run.GhostTrace._sha(bytes))
 	var file := FileAccess.open(path+".tmp",FileAccess.WRITE)
@@ -79,6 +91,10 @@ func restore(data: Dictionary, show_ghost: bool) -> Run:
 	r.cooldowns.assign(data.cooldowns)
 	r.skill_ranks.fill(mini(r.level,Run.MAX_SKILL_RANK))
 	r.gear_dash._ready_at = data.dash
+	var tool: String = data.get("tool","")
+	if tool!="" and tool not in Run.FieldTools.IDS: return null
+	r.tools.held = tool
+	r.tools.ready_at = data.get("tool_ready",0.0)
 	r.rng.state = data.rng
 	r.ghost_trace._frames = data.frames
 	r.ghost_trace._recording = not data.frames.is_empty()

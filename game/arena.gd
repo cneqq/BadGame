@@ -1,5 +1,6 @@
 extends Node2D
 const CabinInk = preload("res://game/cabin_ink.gd")
+const ToolInk = preload("res://game/field_tool_ink.gd")
 const TerrainInk=preload("res://game/terrain_ink.gd")
 const GhostInk=preload("res://game/ghost_ink.gd")
 const DebugHitboxInk=preload("res://game/debug_hitbox_ink.gd")
@@ -381,6 +382,7 @@ func _input(event: InputEvent) -> void:
 			KEY_Q, KEY_L: model.ability(0)
 			KEY_E, KEY_K: model.ability(1)
 			KEY_J: model.press_attack()
+			KEY_R: use_tool()
 			KEY_1, KEY_2: use_slot(event.keycode-KEY_1)
 
 func press_direction(direction:int,owner:int=-2) -> void:
@@ -633,9 +635,20 @@ func outcome_action(action: int) -> void:
 	update_home_visibility()
 
 func use_world_action()->void:
+	var before: String = model.tools.held
 	if not model.interact_world(): return
 	clear_control_input()
+	if before!=model.tools.held:
+		var saved := checkpoint.remember_tool(model)
+		use_note = Run.FieldTools.NAMES[model.tools.held] if saved else "Не удалось сохранить выбор"
+		use_note_time = 2.0
 	if model.merchant_shop and model.state=="preparing": open_shop()
+
+func use_tool() -> void:
+	var note: String = model.tools.use(model)
+	if not note.is_empty():
+		use_note = note
+		use_note_time = 1.6
 
 func return_to_counter()->void:
 	model.close_merchant()
@@ -785,6 +798,7 @@ func back() -> void:
 	else: get_tree().quit()
 
 func at(point: Vector2) -> String:
+	if model.tools.held!="" and ToolInk.button(self).has_point(point): return "tool"
 	for name in HUD_ACTIONS:
 		if name == "gate" and not model.near_gate(): continue
 		if name == "loot":
@@ -1048,11 +1062,12 @@ func shop_tree_input(point:Vector2) -> void:
 	if ShopTree.CLOSE.has_point(point) or ShopTree.BACK.has_point(point):
 		shop_preview_id=""
 		return
-	for i in range(1,4):
+	for i in range(4):
 		if not ShopTree.action_rect(i).has_point(point): continue
 		var branch:=ShopNext.ALTERNATE if i==3 else ShopNext.STANDARD
 		var expected:=mini(2,i)
-		if model.upgrade_item(shop_preview_id,expected,branch):
+		var bought:bool = model.buy(shop_preview_id) if i==0 else model.upgrade_item(shop_preview_id,expected,branch)
+		if bought:
 			purchase_age=0.0
 			purchase_at=ShopTree.action_rect(i).get_center()-Vector2(0,22)
 			purchase_kind="branch" if branch==ShopNext.ALTERNATE else "upgrade"
@@ -1161,6 +1176,7 @@ func pointer_down(id: int, point: Vector2) -> void:
 		"pause": open_overlay("pause")
 		"gate": try_gate()
 		"loot": use_world_action()
+		"tool": use_tool()
 
 func txt(pos: Vector2,s: String,size: int,color: Color=LIGHT) -> void:
 	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
@@ -1995,6 +2011,7 @@ func draw_world() -> void:
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
 	arena_challenge_ink.signals(self,challenge)
 	LootInk.warnings(self,bounds)
+	ToolInk.world(self,bounds)
 	for m in model.marks:
 		var center := Vector2(m.x-cam,m.y-6)
 		var progress := 1.0-FX.timer_part(float(m.timer),.28 if m.hit else Run.MARK_DELAY)
@@ -2211,6 +2228,7 @@ func draw_world() -> void:
 			"hurt": c = RED
 		var rise: float = 31.0*(1.0-fx.life/(.76 if positive else .46))
 		txt(origin-Vector2(14,rise),label,16,Color(c,fade))
+	ToolInk.reticle(self)
 	if model.rupture_left>0:
 		var blood_pos:Vector2=model.p-Vector2(cam,0)
 		draw_arc(blood_pos-Vector2(0,5),23,-PI/2,-PI/2+TAU*model.rupture_left/4.0,36,Color("#ff4859"),3,true)
@@ -2276,6 +2294,7 @@ func draw_low_health() -> void:
 
 func draw_hud() -> void:
 	HudInk.vitals(self)
+	ToolInk.hud(self)
 
 func draw_controls(edit: bool=false) -> void:
 	HudInk.battle_controls(self,edit)

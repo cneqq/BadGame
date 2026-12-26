@@ -133,8 +133,8 @@ static func product(v,i:int,it:Dictionary,upgrading:bool) -> void:
 		desc=v.model.shop.tier_description(id,next_tier)
 		var tier_text:String=v.model.shop.tier_label(current) if at_cap else "%s → %s" % [v.model.shop.tier_label(current),v.model.shop.tier_label(next_tier)]
 		label(v,at+Vector2(10,24),tier_text,13,GOLD,95,true)
-	card_details(v,at+Vector2(12,158),desc,176)
-	line(v,at+Vector2(12,199),at+Vector2(188,199),LINE)
+	card_details(v,at+Vector2(12,155),desc,176)
+	line(v,at+Vector2(12,203),at+Vector2(188,203),LINE)
 	var price:int=v.model.shop.upgrade_cost(id) if upgrading else it.price
 	if not at_cap and not tree and not purchased:
 		if v.tex.has("coin"): v.draw_texture_rect(v.tex["coin"],Rect2(at+Vector2(9,221),Vector2(21,21)),false)
@@ -196,6 +196,8 @@ static func shop(v) -> void:
 	v.ui_face(v.SHOP_EXIT,LOW,LINE,9)
 	ink(v,v.SHOP_EXIT,"Назад" if v.model.merchant_shop else ("К героям" if v.model.pending_stage==0 else "В меню"),16,MUTED)
 	var msg:String=v.shop_note if v.shop_note!="" else "Покупки действуют до конца забега."
+	if v.model.next_shop and v.shop_tab==0 and v.shop_note=="":
+		msg="Нажми на предмет, чтобы увидеть все улучшения."
 	label(v,Vector2(174,501),msg,16,GOLD if v.shop_note!="" else MUTED,510)
 	var dest:String=["Начать уровень","В пещеру","В ледяную пещеру","На ночную равнину"][clampi(v.model.pending_stage,0,3)]
 	cta(v,v.GUIDEBACK,"Вернуться в дом" if v.model.merchant_shop else dest,true)

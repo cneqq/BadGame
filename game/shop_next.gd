@@ -1,15 +1,14 @@
 extends RefCounted
-## Run-local inventory for the proposed fixed-stock shop.
-## Pure transactions/data: the run owns rewards, stage restrictions and combat effect application.
+## Run-local inventory shared by the merchant and the shops between stages.
 const EQUIPMENT_SLOTS := 2
 var equipment_limit:=EQUIPMENT_SLOTS
 const CONSUMABLE_SLOTS := 2
 const MAX_GOLD := 999999
 const MAX_STACK := 3  # Retain today's per-slot stack cap.
 const MAX_TIER := 3
-const BUY := 35
-const SECOND := 45
-const FINAL := 65
+const BUY := 50
+const SECOND := 65
+const FINAL := 90
 const DASH_SIGIL := "dash_sigil"
 const DASH_PRICE := BUY+SECOND+FINAL
 const SEEKER_DASH_FACTOR := 0.75
@@ -28,11 +27,11 @@ const GEAR_ORDER := ["edge","heart","well"]
 const GEAR_ICON := {"edge":"fang","heart":"heart","well":"shard"}
 const ALTERNATE_ICON := {"edge":"fang_vampire","heart":"heart_stone","well":"shard_absorb"}
 const DRINKS := {
-	"health_potion":{"name":"Зелье лечения","price":25,"hp":200,"mana":0},
-	"mana_potion":{"name":"Зелье маны","price":20,"hp":0,"mana":115},
-	"field_tonic":{"name":"Походный тоник","price":35,"hp":125,"mana":80},
-	"haste_potion":{"name":"Зелье ярости","price":35,"hp":0,"mana":0,"effect":"attack_speed","seconds":10.0,"amount":0.35},
-	"guard_potion":{"name":"Зелье защиты","price":40,"hp":0,"mana":0,"effect":"incoming_reduction","seconds":8.0,"amount":0.40},
+	"health_potion":{"name":"Зелье лечения","price":35,"hp":200,"mana":0},
+	"mana_potion":{"name":"Зелье маны","price":30,"hp":0,"mana":115},
+	"field_tonic":{"name":"Походный тоник","price":50,"hp":125,"mana":80},
+	"haste_potion":{"name":"Зелье ярости","price":50,"hp":0,"mana":0,"effect":"attack_speed","seconds":10.0,"amount":0.35},
+	"guard_potion":{"name":"Зелье защиты","price":55,"hp":0,"mana":0,"effect":"incoming_reduction","seconds":8.0,"amount":0.40},
 }
 const DRINK_ORDER := ["health_potion","mana_potion","field_tonic","haste_potion","guard_potion"]
 const DRINK_ICON := {"health_potion":"health","mana_potion":"mana","field_tonic":"tonic","haste_potion":"rage","guard_potion":"defense"}
@@ -218,8 +217,8 @@ static func describe(data: Dictionary) -> String:
 			"max_hp": out.append("+%d здоровья"%value)
 			"max_mana": out.append("+%d маны"%value)
 			"speed": out.append("+%d к скорости"%value)
-			"hp_regen_bonus": out.append("+%d%% к базовому восстановлению HP"%roundi(100.0*value))
-			"mana_regen_bonus": out.append("+%d%% к базовому восстановлению маны"%roundi(100.0*value))
+			"hp_regen_bonus": out.append("регенерация HP +%d%%"%roundi(100.0*value))
+			"mana_regen_bonus": out.append("регенерация маны +%d%%"%roundi(100.0*value))
 			"lifesteal": out.append("%d%% нанесённого урона лечит героя"%roundi(100.0*value))
 			"incoming_reduction": out.append("−%d%% получаемого урона"%roundi(100.0*value))
 			"ability_damage_to_mana": out.append("%d%% урона способностей возвращает ману"%roundi(100.0*value))

@@ -9,6 +9,8 @@ const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
 const ShopNext = preload("res://game/shop_next.gd")
+const FieldTools = preload("res://game/field_tools.gd")
+var tools := FieldTools.new()
 const ArenaChallenge := preload("res://game/arena_challenge.gd")
 const BloodAltar := preload("res://game/blood_altar.gd")
 const DrowBoss := preload("res://game/drow_boss.gd")
@@ -484,6 +486,7 @@ func buy(id: String) -> bool:
 
 func equipment_tier_cap() -> int:
 	if state!="preparing": return 1
+	if next_shop: return ShopNext.MAX_TIER
 	match pending_stage:
 		2: return 2
 		3: return Shop.MAX_TIER
@@ -619,6 +622,7 @@ func begin_prepared_stage() -> bool:
 	return true
 
 func setup_run(which: int, explicit_seed: int) -> void:
+	tools = FieldTools.new()
 	ghost_trace.reset_run()
 	_crumble.reset()
 	_ice_slide.reset()
@@ -746,6 +750,7 @@ func enter_stage() -> void:
 		_ice_icicle.enter(world)
 	if stage==BloodAltar.STAGE: _blood_altar.enter(world)
 	_refresh_combat_geometry()
+	tools.enter(self)
 	Spawn.populate(world,stage,foes)
 	elites.assign(self)
 	var candidates:Array=[]
@@ -780,6 +785,7 @@ func close_merchant()->void:
 		state="combat"
 
 func world_action() -> String:
+	if tools.nearby(self): return "take_tool"
 	if near_trader(): return "merchant"
 	if world.crossing(stage).lever(self): return "bridge"
 	var gap=world.short_gap(stage)
@@ -801,6 +807,7 @@ func mine_lift_boarding_hint() -> bool:
 	return _mine_lift.status(self)==MineLift.BOARD_HINT
 
 func interact_world() -> bool:
+	if tools.take(self): return true
 	if near_trader():
 		_crumble.detach(self)
 		_swing.detach(self)
@@ -1141,7 +1148,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		down_until=-1
 		if diving: finish_dive()
 	var voluntary_ascent:=controlled and (auto_ascent or ((on_rail or climbing) and climb_axis!=0))
-	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame),voluntary_ascent)
+	tick_rupture(dt,before_move,controlled and (absf(axis)>.05 or dash_contact_frame or tools.active()),voluntary_ascent)
 	_update_ice_bridge()
 	timed_room.step(self)
 	if stage==IceIcicle.STAGE: _ice_icicle.step(self,before_move,dt)
@@ -1330,7 +1337,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		creep_ride.leave(self)
 		state = "won"
 		butcher.reset()
-	if state=="combat": ghost_trace.capture(self)
+	if state=="combat":
+		tools.preview(self)
+		ghost_trace.capture(self)
 	else: ghost_trace.finish(self)
 
 func _refresh_combat_geometry() -> void:
@@ -1424,6 +1433,8 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	if not _fork.is_empty() and grounded and p.x>=_fork.left-24.0 and p.x<=_fork.right+24.0 and not gear_dash.active() and dt>0.0 and absf(p.y-floor_y_at(p.x))<.08:
 		v.x=World.PathFork.surface_dx(_fork,p.x,v.x*dt)/dt
 	v.y += 1040.0*dt
+	var was_pulling := tools.active()
+	tools.pull(self,dt)
 	var old_p:=p
 	var old_x := p.x
 	if gust_push!=0.0:
@@ -1484,6 +1495,8 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		grounded = true
 		dropping_through = false
 
+	# Consume the last segment, then release the cable without launching the hero.
+	if was_pulling and not tools.active(): v.y = 0.0
 	_crumble.finish(self)
 
 	if step_from!=INF and not world.entry_variant(stage):
@@ -1555,10 +1568,10 @@ func foe_center(e: Dictionary) -> Vector2:
 
 # First obstructed position along the segment. Scaffold planks and solid rocks
 # stop attacks/projectiles, while their decorative cross-braces don't.
-func segment_limit(a: Vector2, b: Vector2) -> float:
+func segment_limit(a: Vector2, b: Vector2, rocks_only:=false) -> float:
 	var delta := b-a
 	var near := 1.0
-	for r in combat_solids:
+	for r in (rocks() if rocks_only else combat_solids):
 		var hit_start := 0.0
 		var hit_end := near
 		var impossible := false
