@@ -72,25 +72,10 @@ static func vitals(v) -> void:
 	counter(v,p+Vector2(63,7),"heart",m.hp,m.max_hp,CORAL)
 	counter(v,p+Vector2(149,7),"drop",m.mana,m.max_mana,CYAN)
 	var center:Vector2=(v.hud_left_offset()+v.hud_right_offset())*.5
-	var boss:Dictionary={}
-	var best:=INF
-	for e in m.foes:
-		var distance:=absf(float(e.x)-float(m.p.x))
-		if not e.get("is_boss",false) or distance>540.0 or absf(e.y-m.p.y)>200: continue
-		var priority := distance+(550.0 if e.get("mini_boss",false) else 0.0)
-		if priority<best:
-			boss=e
-			best=priority
-	var boss_bar:=not boss.is_empty()
-	if boss_bar:
-		var br:=Rect2(Vector2(365,15)+center,Vector2(230,32))
-		panel(v,br)
-		v.ui_heading(Rect2(br.position+Vector2(3,0),br.size-Vector2(6,6)),"%s   %d" % [boss.name,ceili(boss.hp)],15,CREAM)
-		var full:=Rect2(br.position+Vector2(10,25),Vector2(210,3))
-		v.draw_rect(full,Color("#47525a"))
-		full.size.x*=clampf(float(boss.hp)/maxf(1,boss.max_hp),0,1)
-		v.draw_rect(full,GOLD if boss.get("mini_boss",false) else (CYAN if m.stage==2 else CORAL))
-	var y:=52.0 if boss_bar else 19.0
+
+	var boss_bar: bool = not v.battle.boss.is_empty()
+	if boss_bar: boss_health(v,center)
+	var y:=64.0 if boss_bar else 19.0
 	if m.night_stun_left>0.0:
 		var r:=Rect2(Vector2(428,y)+center,Vector2(104,24))
 		panel(v,r)
@@ -99,12 +84,29 @@ static func vitals(v) -> void:
 		v.middle(Rect2(Vector2(328,y)+center,Vector2(300,24)),v.use_note if v.use_note_time>0 else "Не хватает маны",16,GOLD if v.use_note_time>0 else CYAN)
 	var timed:Dictionary=m.optional_timed_room()
 	if m.state=="combat" and timed.get("phase","")=="active":
-		var plate:=Rect2(Vector2(414,82.0 if boss_bar else 49.0)+center,Vector2(132,31))
+		var plate:=Rect2(Vector2(414,94.0 if boss_bar else 49.0)+center,Vector2(132,31))
 		panel(v,plate)
 		var left:float=timed.left
 		v.middle(Rect2(plate.position,Vector2(plate.size.x,25)), "Обвал  %.1f"%left,15,CORAL if left<1.6 else CREAM)
 		v.draw_rect(Rect2(plate.position+Vector2(7,25),Vector2(118,2)),RIM)
 		v.draw_rect(Rect2(plate.position+Vector2(7,25),Vector2(118*clampf(left/timed.duration,0,1),2)),GOLD)
+
+static func boss_health(v, center: Vector2) -> void:
+	var boss: Dictionary = v.battle.boss
+	var tint := GOLD if boss.mini_boss else (CYAN if v.model.stage==2 else CORAL)
+	var box := Rect2(center+Vector2(303,14),Vector2(354,44))
+	panel(v,box)
+	v.txt(box.position+Vector2(12,21),boss.name,17,CREAM)
+	var hp := "%d / %d" % [ceili(boss.hp),ceili(boss.max_hp)]
+	var size: Vector2 = v.font.get_string_size(hp,HORIZONTAL_ALIGNMENT_LEFT,-1,15)
+	v.txt(Vector2(box.end.x-size.x-12,box.position.y+21),hp,15,tint)
+	var track := Rect2(box.position+Vector2(12,29),Vector2(box.size.x-24,7))
+	v.draw_rect(track,Color("#46505a"))
+	var trail := Rect2(track.position,Vector2(track.size.x*v.battle.boss_trail,track.size.y))
+	v.draw_rect(trail,tint.lightened(.42))
+	var fill := Rect2(track.position,Vector2(track.size.x*v.battle.boss_ratio(boss),track.size.y))
+	v.draw_rect(fill,tint)
+	if v.overlay=="": v.battle.boss_title(v,center,tint)
 
 # Same text and priority rules for the two contextual states. A different
 # action (e.g. a nearby chest) takes precedence over a disabled altar hint.

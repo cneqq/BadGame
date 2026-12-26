@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="BadGame"
-config/version="0.4.11"
+config/version="0.4.12"
 config/icon="res://assets/hunter.svg"
 config/description="Альфа • автономное PvE"
 run/main_scene="res://game/arena.tscn"

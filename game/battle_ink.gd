@@ -6,12 +6,21 @@ var shake_left := 0.0
 var freeze := 0.0
 var recovery := 0.0
 var entry := 0.0
+const BOSS_INTRO_TIME := 1.25
+var boss: Dictionary = {}
+var boss_intro := 0.0
+var boss_trail := 0.0
+var introduced_bosses: Dictionary[int,bool] = {}
 
 func enter() -> void:
 	shake_left = 0
 	freeze = 0
 	recovery = 0
 	entry = 1.65
+	boss = {}
+	boss_intro = 0.0
+	boss_trail = 0.0
+	introduced_bosses.clear()
 
 func strike(heavy: bool) -> void:
 	shake_left = maxf(shake_left,.17 if heavy else .09)
@@ -28,6 +37,53 @@ func hold(dt: float) -> bool:
 func tick(dt: float) -> void:
 	shake_left = maxf(0,shake_left-dt)
 	entry = maxf(0,entry-dt)
+
+func track_boss(r, visible: Rect2, dt: float) -> void:
+	var nearest := INF
+	var target: Dictionary = {}
+	for foe in r.foes:
+		if not foe.is_boss or foe.hp<=0.0: continue
+		var distance := absf(foe.x-r.p.x)
+		if distance>540.0 or absf(foe.y-r.p.y)>200.0: continue
+		if foe.style=="archer_boss" and not r.world.crossing(r.stage).pit(): continue
+		var body := Rect2(foe.x-20.0,foe.y-foe.h,40.0,foe.h)
+		if not visible.intersects(body): continue
+		var score := distance+(550.0 if foe.mini_boss else 0.0)
+		if score>=nearest: continue
+		nearest = score
+		target = foe
+	if target.is_empty():
+		boss = {}
+		boss_intro = 0.0
+		boss_trail = 0.0
+		return
+	var ratio := boss_ratio(target)
+	var id: int = target.combat_id
+	if boss.is_empty() or boss.combat_id!=id:
+		boss_intro = 0.0
+		boss_trail = ratio
+		if not target.mini_boss and not introduced_bosses.has(id):
+			introduced_bosses[id]=true
+			boss_intro = BOSS_INTRO_TIME
+	else:
+		boss_intro = maxf(0.0,boss_intro-dt)
+		boss_trail = maxf(ratio,move_toward(boss_trail,ratio,dt*.65))
+	boss = target
+
+func boss_ratio(foe: Dictionary) -> float:
+	return clampf(float(foe.hp)/maxf(1.0,foe.max_hp),0.0,1.0)
+
+func boss_title(v, center: Vector2, tint: Color) -> void:
+	if boss_intro<=0.0 or entry>1.0: return
+	var t := BOSS_INTRO_TIME-boss_intro
+	var alpha := smoothstep(0,.18,t)*smoothstep(0,.38,boss_intro)
+	var progress := smoothstep(0,.32,t)
+	var y := 144.0-10.0*progress
+	var mid := center+Vector2(480,y)
+	v.Venom.glow(v,mid,500,78,Color("#081321"),.86*alpha)
+	v.ui_heading(Rect2(mid-Vector2(202,22),Vector2(404,44)),boss.name,28,Color("#fff6e3",alpha))
+	for side in [-1,1]:
+		v.draw_line(mid+Vector2(side*16,24),mid+Vector2(side*(16+105*progress),24),Color(tint,alpha),1.6,true)
 
 func offset(level: int) -> Vector2:
 	if level==0 or shake_left<=0: return Vector2.ZERO

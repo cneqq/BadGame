@@ -19,6 +19,7 @@ func test_game() -> void:
 	test_tool_choice()
 	test_pull()
 	test_battle_feedback()
+	test_boss_hud()
 	test_shieldbearer()
 	await test_sound()
 	await test_menu()
@@ -267,6 +268,32 @@ func test_shieldbearer() -> void:
 	r.cooldowns[1]=Run.SHIELD_GUARD_COOLDOWN-Run.SHIELD_GUARD_TIME-.01
 	assert(not r.shield_guarding())
 	assert(Run.GhostTrace._allowed_slot(r.hero,0))
+
+func test_boss_hud() -> void:
+	var model := Run.new(true)
+	model.start(0,100)
+	var hud := preload("res://game/battle_ink.gd").new()
+	var visible := Rect2(model.p-Vector2(100,160),Vector2(400,200))
+	var boss: Dictionary = model.foes[0]
+	boss.is_boss=true
+	boss.mini_boss=false
+	boss.x=model.p.x+80.0
+	boss.y=model.p.y
+	hud.enter()
+	hud.track_boss(model,visible,.016)
+	assert(hud.boss==boss and hud.boss_intro==hud.BOSS_INTRO_TIME)
+	boss.hp=boss.max_hp*.5
+	hud.track_boss(model,visible,.016)
+	assert(hud.boss_ratio(boss)==.5 and hud.boss_trail>.5)
+	hud.track_boss(model,visible,1.0)
+	assert(hud.boss_trail==.5)
+	hud.track_boss(model,Rect2(),.016)
+	assert(hud.boss.is_empty())
+	hud.track_boss(model,visible,.016)
+	assert(hud.boss==boss and hud.boss_intro==0)
+	boss.hp=0.0
+	hud.track_boss(model,visible,.016)
+	assert(hud.boss.is_empty())
 
 func test_sound() -> void:
 	var sound := preload("res://game/soundscape.gd").new()

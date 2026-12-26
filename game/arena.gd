@@ -574,7 +574,11 @@ func _process(dt: float) -> void:
 	if home_art.visible: home_art.advance(dt)
 	if soundscape!=null: soundscape.mix_run(model,model.state=="combat" and overlay=="",dt)
 	if overlay == "" and not OutcomeInk.terminal(model.state):
-		if model.state=="combat": battle.tick(dt)
+		if model.state=="combat":
+			battle.tick(dt)
+			var visible: Rect2 = gutter.area
+			visible.position += Vector2(cam,-camera_lift)
+			battle.track_boss(model,visible,dt)
 		clock += dt
 		use_note_time = maxf(0.0,use_note_time-dt)
 	queue_redraw()
