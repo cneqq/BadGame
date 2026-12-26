@@ -42,12 +42,15 @@ func track_boss(r, visible: Rect2, dt: float) -> void:
 	var nearest := INF
 	var target: Dictionary = {}
 	for foe in r.foes:
-		if not foe.is_boss or foe.hp<=0.0: continue
+		if not foe.is_boss or foe.hp<=0.0 or foe.get("mirror",false): continue
 		var distance := absf(foe.x-r.p.x)
+		if foe.style=="archer_boss" and not r.phases.mirror.is_empty():
+			distance=minf(distance,absf(r.phases.mirror.x-r.p.x))
 		if distance>540.0 or absf(foe.y-r.p.y)>200.0: continue
 		if foe.style=="archer_boss" and not r.world.crossing(r.stage).pit(): continue
 		var body := Rect2(foe.x-20.0,foe.y-foe.h,40.0,foe.h)
-		if not visible.intersects(body): continue
+		var split: bool = foe.style=="archer_boss" and not r.phases.mirror.is_empty()
+		if not split and not visible.intersects(body): continue
 		var score := distance+(550.0 if foe.mini_boss else 0.0)
 		if score>=nearest: continue
 		nearest = score

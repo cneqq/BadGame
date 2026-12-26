@@ -98,6 +98,7 @@ static func boss_health(v, center: Vector2) -> void:
 	panel(v,box)
 	v.txt(box.position+Vector2(12,21),boss.name,17,CREAM)
 	var hp := "%d / %d" % [ceili(boss.hp),ceili(boss.max_hp)]
+	if v.model.phases.protected(v.model,boss): hp="Неуязвим"
 	var size: Vector2 = v.font.get_string_size(hp,HORIZONTAL_ALIGNMENT_LEFT,-1,15)
 	v.txt(Vector2(box.end.x-size.x-12,box.position.y+21),hp,15,tint)
 	var track := Rect2(box.position+Vector2(12,29),Vector2(box.size.x-24,7))

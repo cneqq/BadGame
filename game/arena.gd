@@ -480,6 +480,11 @@ func _physics_process(dt: float) -> void:
 	var bank_lip:=walking_bank_lip(bank,axis)
 	var before_elapsed:float=model.elapsed
 	model.advance(dt,axis,actions.has("attack") or Input.is_key_pressed(KEY_J))
+	if model.phases.cinematic:
+		clear_control_input()
+		cam=lerpf(cam,clampf((model.p.x+model.phases.seeker.x)*.5-480.0,0,model.width()-960),1-exp(-8*dt))
+		update_camera_lift(model.p.y,dt)
+		return
 	update_bank_jump(bank,bank_lip,before_elapsed)
 	consume_landing_tap()
 	if model.state in ["lost","won"]:
@@ -1784,7 +1789,7 @@ func _draw() -> void:
 		outcome.draw(self)
 		return
 	draw_hud()
-	draw_controls()
+	if not model.phases.cinematic: draw_controls()
 	if overlay=="pause": draw_pause()
 
 func stat_seconds(value: float) -> String:
@@ -1921,6 +1926,8 @@ func draw_props(lift:Dictionary={}) -> void:
 		if not art: continue
 		if id in PropContact.DRESSING:
 			r = prop_contact.seat(r,id,Vector2(prop.x,prop.y),model.stage,Run.FLOOR,decks,rocks)
+		if model.stage==1 and prop.x>=model.world.crossing(1).left+model.world.crossing(1).span():
+			r.position.y+=model.world.crossing(1).descent
 		if id == "prop_lantern":
 			var pulse := .08+.026*sin(clock*2.7+float(prop.x)*.017)
 			draw_circle(r.get_center(),h*1.35,Color(1.0,.62,.31,pulse))
@@ -2057,6 +2064,10 @@ func draw_world() -> void:
 			expansion_motion.well(self,well,model.elapsed-used if used>=0 else -1.0,model.elapsed)
 	if model.stage<Run.World.NAMES.size()-1 and (model.stage!=2 or path.pit()): draw_gate(model.floor_y_at(model.gate_x()))
 	var world_lights: Array = model.world.lights(model.stage) if model.world.has_method("lights") else []
+	if model.stage==1 and path.descent>0:
+		world_lights=world_lights.duplicate(true)
+		for light in world_lights:
+			if light.x>=path.left+path.span(): light.y+=path.descent
 	draw_set_transform(Vector2.ZERO)
 	if margin>0:
 		var dim:=Color(Color("#0d1424"),AmbientLighting.darkness(model.stage))
@@ -2079,9 +2090,11 @@ func draw_world() -> void:
 		FX.ground_mark(self,center,m.radius,progress,m.hit)
 	CreepCombatInk.pools(self)
 	EliteInk.field(self,model.elites,model.elapsed,cam)
+	model.phases.draw(self)
 	for e in model.foes:
 		var x: float = e.x-cam
 		if x < -110-margin or x > 1070+margin: continue
+		if model.phases.cinematic and model.phases.age<.32 and (e.get("reborn",false) or e.get("elite_add",false)): continue
 		var frost := FX.root_part(e,Run.FROST_ROOT)
 		var mark := FX.timer_part(float(e.get("marked",0.0)),float(e.get("mark_total",Run.MARK_DURATION)))
 		var toe := foe_ink_feet(e)-Vector2(cam,0)

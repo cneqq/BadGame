@@ -629,6 +629,9 @@ func starter_cuts(stage:int)->Array:
 	return EntryRoutes.edges(stage,variant) if variant else [Forest.SLOPE_EDGES,Cave.BREAKS,Ice.RIDGE_X,NightRoute.XS][stage]
 
 func floor_y_at(stage: int,x: float) -> float:
+	if stage==1:
+		var shaft: Crossing = _stages[stage].crossing
+		if shaft.descent>0 and x>=shaft.left+shaft.span(): return FLOOR+shaft.descent
 	var gap=short_gap(stage)
 	if gap and gap.inside(x): return gap.height(x)
 	if _stages[stage].crossing.inside(x): return _stages[stage].crossing.height(x)
@@ -646,7 +649,7 @@ func terrain_segment_limit(stage: int, a: Vector2, b: Vector2) -> float:
 	var variant:=entry_variant(stage)
 	if variant: return minf(limit,EntryRoutes.segment_limit(stage,variant,a,b))
 	return minf(limit,region.segment_limit(a,b) if region else 1.0)
-func width(stage: int) -> float: return _stages[stage].width
+func width(stage: int) -> float: return _stages[stage].width + _stages[stage].crossing.widening
 func gate_x(stage: int) -> float: return _stages[stage].gate_x
 func rocks(stage: int) -> Array: return _stages[stage].rocks
 func scaffolds(stage: int) -> Array: return _stages[stage].scaffolds

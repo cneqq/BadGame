@@ -26,6 +26,8 @@ static func destination(r,e:Dictionary)->Vector2:
 	if absf(start.y-r.floor_y_at(start.x))>1.0 or e.rooted>0.0: return Vector2.INF
 	var delta:=clampf(r.p.x-start.x,-DISTANCE-32.0,DISTANCE+32.0)
 	var x:=clampf(start.x+delta-signf(delta)*32.0,maxf(20.0,e.home-r.FOE_LEASH+1.0),minf(r.width()-20.0,e.home+r.FOE_LEASH-1.0))
+	if e.hp<=e.max_hp*.5 and absf(r.p.x-start.x)>=175.0:
+		x=clampf(r.p.x,maxf(20.0,e.home-r.FOE_LEASH+1.0),minf(r.width()-20.0,e.home+r.FOE_LEASH-1.0))
 	var goal:=Vector2(x,r.floor_y_at(x))
 	if absf(goal.y-start.y)>46.0 or absf(goal.x-start.x)<16.0: return Vector2.INF
 	var prev:=start

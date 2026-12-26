@@ -68,15 +68,16 @@ static func done(e:Dictionary)->void:
 static func special(r,e:Dictionary,dt:float,line:bool)->bool:
 	if not e.has("mine_cast"):
 		if not e.alert or e.rooted>0 or e.wind>0 or e.cooldown>0: return false
+		var reborn: bool = e.get("reborn",false)
 		var distance:=absf(r.p.x-e.x)
 		if distance>RUNE_RANGE or absf(r.p.y-e.y)>RUNE_HEIGHT or not line: return false
 		var rune:bool=r.elapsed>=float(e.get("rune_ready",0.0)) and r.rupture_left<=0.0 and (distance>e.range or int(e.boss_cast_count)%3==1)
-		var dash:bool=distance>=DASH_MIN and distance<=DASH_RANGE+12 and r.elapsed>=float(e.get("dash_ready",0.0))
+		var dash:bool=distance>=(38.0 if reborn else DASH_MIN) and distance<=DASH_RANGE+12 and r.elapsed>=float(e.get("dash_ready",0.0))
 		var direction:int=1 if r.p.x>=e.x else -1
 		var end:float=e.x
-		if dash and (not rune or e.get("last_special","")=="rupture"):
+		if dash and (reborn or not rune or e.get("last_special","")=="rupture"):
 			end=reachable(r,e,e.x+direction*minf(distance+38.0,DASH_RANGE))
-			dash=absf(end-e.x)>=maxf(DASH_MIN,distance-18.0)
+			dash=absf(end-e.x)>=maxf(38.0 if reborn else DASH_MIN,distance-18.0)
 			if dash: rune=false
 		if not rune and not dash: return false
 		var kind:="rupture" if rune else "blood_dash"
@@ -89,7 +90,7 @@ static func special(r,e:Dictionary,dt:float,line:bool)->bool:
 		e.wind=e.windup
 		e.mine_cast={"end":end,"moving":false,"hit":false,"last":Vector2(e.x,e.y)}
 		if rune: e.rune_ready=r.elapsed+RUNE_CD
-		else: e.dash_ready=r.elapsed+DASH_CD
+		else: e.dash_ready=r.elapsed+(2.2 if reborn else DASH_CD)
 		return true
 	var cast:Dictionary=e.mine_cast
 	if Vector2(e.x,e.y).distance_squared_to(cast.last)>1.0:
@@ -108,7 +109,7 @@ static func special(r,e:Dictionary,dt:float,line:bool)->bool:
 			done(e)
 			return true
 		cast.moving=true
-	var travel:=minf(DASH_SPEED*dt*(.6 if e.chill>0 else 1.0),absf(float(cast.end)-float(e.x)))
+	var travel:=minf(DASH_SPEED*(1.55 if e.get("reborn",false) else 1.0)*dt*(.6 if e.chill>0 else 1.0),absf(float(cast.end)-float(e.x)))
 	while travel>.001:
 		var step:=minf(FOOT_STEP,travel)
 		var old:=Vector2(e.x,e.y)

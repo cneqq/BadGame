@@ -58,7 +58,9 @@ static func tick_arrow(r,b:Dictionary,dt:float)->bool:
 			# All lanes belong to one cast (at most one hit). Normal mitigation
 			# and invincibility remain authoritative.
 			b.cast.spent=true
+			var before: float = r.hp
 			r.take_hit(b.source)
+			if r.hp<before: r.chill_left=maxf(r.chill_left,2.0)
 			return true
 	return stop<1.0 or b.pos.y>=b.floor_y
 

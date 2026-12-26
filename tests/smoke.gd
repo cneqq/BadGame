@@ -20,6 +20,7 @@ func test_game() -> void:
 	test_pull()
 	test_battle_feedback()
 	test_boss_hud()
+	test_second_phases()
 	test_shieldbearer()
 	await test_sound()
 	await test_menu()
@@ -294,6 +295,96 @@ func test_boss_hud() -> void:
 	boss.hp=0.0
 	hud.track_boss(model,visible,.016)
 	assert(hud.boss.is_empty())
+
+func test_second_phases() -> void:
+	var r := Run.new(true)
+	r.start(0,123)
+	r.stage=1
+	r.enter_stage()
+	var boss: Dictionary = r.foes.filter(func(e): return e.style=="seeker_boss")[0]
+	r.p=Vector2(boss.x-115,boss.y)
+	var gold: int = r.shop.gold
+	r.harm(boss,99999)
+	r.advance(.016,0,false)
+	assert(r.phases.cinematic and not r.gate_open() and r.shop.gold==gold)
+	var x := r.p.x
+	for i in 200: r.advance(1.0/60,0,false)
+	assert(not r.phases.cinematic and r.p.x==x and r.p.y>Run.FLOOR+150)
+	assert(is_equal_approx(r.p.y,r.floor_y_at(x)) and r.phases.protected(r,boss))
+	r.harm(boss,99999)
+	assert(boss.hp>0)
+	for e in r.foes:
+		if e.get("elite_owner",-1)==boss.combat_id: r.harm(e,99999)
+	assert(not r.phases.protected(r,boss))
+	r.phases.next_wave=r.elapsed
+	r.phases.step(r,.016)
+	assert(r.phases.protected(r,boss))
+	for e in r.foes:
+		if e.get("elite_owner",-1)==boss.combat_id: r.harm(e,99999)
+	var shaft=r.world.crossing(1)
+	shaft.target=r.p
+	shaft.rock_at=shaft.WARNING
+	r.immunity=0
+	var before := r.hp
+	shaft.step(r,shaft.FALL_TIME)
+	assert(r.hp<before and r.night_stun_left>0 and shaft.next_rock<2.0)
+	r.harm(boss,99999)
+	r.advance(.016,0,false)
+	assert(r.mine_boss_defeated and r.shop.gold==gold+boss.gold)
+	r.p=Vector2(r.gate_x(),r.floor_y_at(r.gate_x()))
+	assert(r.enter_gate())
+	r.stage=2
+	r.enter_stage()
+	var path=r.world.crossing(2)
+	path.broken=2.0
+	boss=r.foes.filter(func(e): return e.style=="archer_boss")[0]
+	r.p=Vector2(boss.x-140,boss.y)
+	r.harm(boss,99999)
+	r.advance(.016,0,false)
+	var copy: Dictionary = r.phases.mirror
+	assert(not copy.is_empty())
+	var health: float = boss.hp
+	r.harm(copy,99999)
+	assert(copy.hp==health and boss.hp==health)
+	for i in 70: r.advance(1.0/60,0,false)
+	assert(path.span()>1100 and is_equal_approx(boss.x+copy.x,path.left*2+path.span()))
+	var old_x: float = boss.x
+	var reflected_x: float = copy.x
+	boss.wind=0
+	r.phases.swap_at=r.elapsed
+	r.phases.step(r,.016)
+	assert(is_equal_approx(boss.x,reflected_x) and is_equal_approx(copy.x,old_x))
+	r.immunity=0
+	var lane := {"pos":r.p-Vector2(0,100),"vel":Vector2.DOWN*575,"floor_y":r.p.y,"source":boss,"cast":{"spent":false}}
+	assert(r.DrowBoss.tick_arrow(r,lane,.15) and r.chill_left>0)
+	boss.boss_mode="aim"
+	boss.aim_point=r.p
+	var first := r.bolts.size()
+	r.fire_boss_bow(boss,r.foe_center(boss))
+	assert(r.bolts.size()==first+2 and r.bolts[first].vel.x==-r.bolts[first+1].vel.x)
+	r.harm(boss,99999)
+	r.advance(.016,0,false)
+	assert(r.boss_defeated and not r.foes.has(copy))
+	r.stage=3
+	r.enter_stage()
+	boss=r.foes.filter(func(e): return e.style=="night_butcher")[0]
+	r.p=Vector2(boss.x-300,boss.y)
+	boss.hp=boss.max_hp*.5
+	boss.alert=true
+	boss.cooldown=0.0
+	r.Night.tick(r,boss,.016)
+	assert(boss.boss_mode=="leap" and is_equal_approx(boss.leap_goal.x,r.p.x))
+	r.immunity=0.0
+	r.Night.Leap.begin(r,boss)
+	health=r.hp
+	r.Night.Leap.advance(r,boss,.66)
+	assert(r.hp<health and r.night_stun_left>0)
+	boss.wind=0
+	boss.facing=1
+	r.p.x=boss.x-50
+	health=boss.hp
+	r.harm(boss,100)
+	assert(is_equal_approx(health-boss.hp,145))
 
 func test_sound() -> void:
 	var sound := preload("res://game/soundscape.gd").new()

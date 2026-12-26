@@ -223,6 +223,8 @@ func tick_rupture(dt:float, from:Vector2, walking:bool, ascending:bool)->void:
 	if distance>0 and distance<900.0*dt+1:
 		hp=maxf(0.0,hp-distance*fraction*.18*(1.1 if difficulty==Challenge.HARD else 1.0))
 
+const BossPhases = preload("res://game/boss_phases.gd")
+var phases := BossPhases.new()
 var night_stun_left := 0.0
 const DIVE_RADIUS:=108.0
 var jumped:=false
@@ -289,7 +291,7 @@ func aimed_point(origin:Vector2,speed:float)->Vector2:
 
 
 func night_controls_locked() -> bool:
-	return night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
+	return phases.cinematic or night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
 
 func begin_night_reel(duration: float) -> void:
 	night_hook_latched=true
@@ -704,6 +706,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	phases=BossPhases.new()
 	_crumble.enter(world,stage)
 	_ice_slide.reset()
 	_swing.enter(world,stage)
@@ -799,6 +802,7 @@ func close_merchant()->void:
 		state="combat"
 
 func world_action() -> String:
+	if phases.cinematic: return ""
 	if tools.nearby(self): return "take_tool"
 	if near_trader(): return "merchant"
 	if world.crossing(stage).lever(self): return "bridge"
@@ -840,7 +844,7 @@ func interact_world() -> bool:
 	return World.MineSecretRoom.use(self) or mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _arena_challenge.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
-	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 126.0 and absf(p.y-(FLOOR+world.crossing(stage).depth() if stage==2 else FLOOR))<100.0
+	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 126.0 and absf(p.y-(FLOOR+world.crossing(stage).depth() if stage==2 else floor_y_at(gate_x())))<100.0
 
 func gate_open() -> bool:
 	# Neither the first exit nor normal/optional enemies block onward travel.
@@ -899,7 +903,7 @@ func jump() -> void:
 		audio_cue.emit("jump")
 
 func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="", shot_dir:Vector2=Vector2.ZERO, critical:=false) -> void:
-	if e.hp <= 0.0 or amount <= 0.0 or state != "combat": return
+	if e.hp <= 0.0 or amount <= 0.0 or state != "combat" or phases.protected(self,e): return
 	var boosted: bool = amplify and float(e.get("marked",0.0)) > 0.0
 	var direct:=_blood_altar.damage_scale(stage,elapsed,shot_kind)
 	var backstab:=false
@@ -908,10 +912,12 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 		var incoming:=shot_dir.x if absf(shot_dir.x)>.05 else signf(e.x-p.x)
 		if incoming*facing>.05 and (absf(shot_dir.x)>.05 or absf(e.x-p.x)>10):
 			backstab=true
-			direct*=1.30
+			direct*=1.45 if e.style=="night_butcher" else 1.30
 	var dealt: float = EliteCreeps.incoming(e,elapsed,amount * direct * (1.0+float(e.get("mark_bonus",MARK_BONUS)) if boosted else 1.0))
 	var before: float=e.hp
 	e.hp = maxf(0.0, before-dealt)
+	if e.style=="archer_boss" and phases.archer.is_empty() and before>=e.max_hp*.4:
+		e.hp=maxf(e.hp,e.max_hp*.4)
 	var real_loss:=before-float(e.hp)
 	if real_loss>0 and e.get("peaceful",false):
 		e.peaceful=false
@@ -1170,6 +1176,11 @@ func ability(i: int) -> void:
 func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) -> void:
 	if state != "combat": return
 	elapsed += dt
+	if phases.cinematic:
+		phases.scene(self,dt)
+		ghost_trace.capture(self)
+		return
+	phases.step(self,dt)
 	dive_stun=maxf(0,dive_stun-dt)
 	var path=world.crossing(stage)
 	var intact_ice:bool=stage==2 and not path.pit()
@@ -1294,7 +1305,13 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	if night_stun_left<.000001: night_stun_left=0.0
 	for i in range(foes.size()-1,-1,-1):
 		var e := foes[i]
+		if e.get("mirror",false): continue
+		if e.style=="archer_boss" and phases.archer.is_empty() and e.hp>0 and e.hp<=e.max_hp*.4:
+			phases.split(self,e)
 		if e.hp <= 0:
+			if stage==1 and e.style=="seeker_boss" and not e.get("reborn",false) and hp>0:
+				phases.begin(self,e)
+				return
 			if e.get("elite_add",false):
 				# Summoned helpers never grant gold, XP, kill counters or sustain.
 				foes.remove_at(i)
@@ -1334,6 +1351,12 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			if e.falling: foe_air(e,e.x,dt,false)
 			butcher_chain.pos=foe_center(e)
 		else: update_foe(e,dt)
+	if not phases.mirror.is_empty():
+		if phases.archer.hp<=0:
+			foes.erase(phases.mirror)
+			phases.mirror={}
+			phases.rain={}
+		else: phases.sync(self)
 	creep_ride.after_foes(self,dt)
 	elites.step(self)
 	for i in range(bolts.size()-1,-1,-1):
@@ -1674,6 +1697,8 @@ func foe_slide(e: Dictionary, dx: float, dt: float) -> bool:
 	var old: float = e.x
 	var next := clampf(old+dx,maxf(17.0,e.home-FOE_LEASH),minf(width()-17.0,e.home+FOE_LEASH))
 	var path=world.crossing(stage)
+	if stage==1 and path.descent>0 and old>=path.left+path.span():
+		next=maxf(next,path.left+path.span()+20)
 	var basin=world.short_gap(stage)
 	if basin and basin.inside(next): return true
 	if path.bridge() and not path.ready_to_walk() and path.inside(next): return true
@@ -1854,6 +1879,11 @@ func foe_change_tier(e: Dictionary, dest_x: float, dest_y: float, dt: float) -> 
 	return false
 
 func fire_boss_bow(e: Dictionary, origin: Vector2) -> void:
+	var first := bolts.size()
+	_release_bow(e,origin)
+	phases.reflect(self,first)
+
+func _release_bow(e: Dictionary, origin: Vector2) -> void:
 	if e.boss_mode=="rain":
 		DrowBoss.release(self,e)
 		e.boss_cast="rain"
@@ -1916,6 +1946,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	var line := clear_line(origin,target)
 	var p_home_gap: float = absf(p.x-e.home)
 	var too_far: bool = p_home_gap > FOE_RETURN_TRIGGER or absf(e.x-e.home) >= FOE_RETURN_TRIGGER or absf(gap)>FOE_ALERT_RANGE
+	if e.style=="archer_boss" and not phases.mirror.is_empty(): too_far=false
 	if (e.alert or e.aggro_time > 0.0 or e.charge_timer > 0.0) and too_far:
 		e.returning = true
 		e.alert = false

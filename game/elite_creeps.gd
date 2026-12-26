@@ -145,6 +145,8 @@ func _spawn(r,owner:Dictionary,at:Vector2)->void:
 	var e:=owner.duplicate()
 	for k in e.keys():
 		if str(k).begins_with("creep_") or str(k).begins_with("elite") or k=="slain_by_hero": e.erase(k)
+	for key in ["reborn","mine_cast","mirror","blood_ticks_left","pending_mark_burst","stun","leap_goal","leap_origin"]:
+		e.erase(key)
 	e.is_boss=false
 	e.mini_boss=false
 	e.body_scale=.86
@@ -223,6 +225,7 @@ func _summons(r)->void:
 	if add_count+summons.size()>=SUMMON_GLOBAL_LIMIT: return
 	for e:Dictionary in r.foes:
 		var boss:bool=e.get("is_boss",false) and not e.get("mini_boss",false)
+		if e.get("mirror",false) or e.get("reborn",false): continue
 		if (not boss and kind(e)!="summon") or not e.alert or e.returning or e.rooted>0.0 or e.hp<=0.0: continue
 		if absf(float(e.x)-r.p.x)>(530.0 if boss else 258.0) or absf(float(e.y)-r.p.y)>82.0: continue
 		if r.elapsed<float(e.elite_next_summon) or e.elite_summons>=SUMMON_CAP: continue

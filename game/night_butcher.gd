@@ -129,12 +129,14 @@ static func tick(r,e:Dictionary,dt:float)->void:
 	var mode:=""
 	var pursuing:bool=r.elapsed<float(e.get("pursue_until",0.0))
 	if e.cooldown<=0.0 and absf(r.p.y-e.y)<142.0 and line:
-		if e.rooted<=0.0 and absf(dx)>=60.0 and absf(dx)<=245.0 and r.elapsed>=float(e.get("leap_after",0.0)) and (pursuing or int(e.boss_cast_count)%3==1):
+		var hunt: bool = e.hp<=e.max_hp*.5 and absf(dx)>=175.0
+		var normal_leap: bool = absf(dx)>=60.0 and absf(dx)<=245.0 and (pursuing or int(e.boss_cast_count)%3==1)
+		if e.rooted<=0.0 and r.elapsed>=float(e.get("leap_after",0.0)) and (hunt or normal_leap):
 			var landing:=Leap.destination(r,e)
 			if landing.is_finite():
 				mode="leap"
 				e.leap_goal=landing
-				e.leap_after=r.elapsed+6.5
+				e.leap_after=r.elapsed+(3.8 if hunt else 6.5)
 		if mode.is_empty() and absf(dx)<=115.0:
 			mode=["knife","hook_swing","slam","knife","mist","hook_swing"][int(e.boss_cast_count)%6]
 		elif mode.is_empty() and not pursuing and absf(dx)<=e.range and (int(e.boss_cast_count)%3==0 or absf(dx)>285.0):

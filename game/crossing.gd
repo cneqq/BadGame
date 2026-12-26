@@ -6,9 +6,11 @@ const SPAN := 428.0
 const LENGTH := 560.0
 const ICE_SPAN := 960.0
 const ICE_DEPTH := 400.0
+var descent := 0.0
+var widening := 0.0
 var origin_x:=0.0
 var hinge_near:=false
-func span()->float: return ICE_SPAN if stage==2 else SPAN
+func span()->float: return ICE_SPAN+widening if stage==2 else SPAN
 func depth()->float: return ICE_DEPTH if stage==2 else DEPTH
 func terrain_cuts()->Array[float]:
 	var result:Array[float]=[left,left+span()]
@@ -80,6 +82,8 @@ func draw_span(c,x:float,ink)->void:
 			c.draw_circle(end+Vector2((i-6)*age*12,-sin(age*PI)*(12+i%4*6)),4+age*6,Color(.87,.75,.56,.52*(1-age)))
 
 func configure(index:int,origin:float,near_hinge:bool=false)->void:
+	descent=0.0
+	widening=0.0
 	stage=index
 	return_fx=0.0
 	origin_x=origin
@@ -138,17 +142,23 @@ func step(r,dt:float)->void:
 	if rock_at<WARNING: return
 	# Sweep the entire fall between frames, including raised decks and jumps.
 	var current:=rock_y(rock_at)
-	var hit:bool=absf(r.p.x-target.x)<=r.PLAYER_HALF+ROCK_RADIUS and previous-ROCK_RADIUS<=r.p.y and current+ROCK_RADIUS>=r.p.y-r.PLAYER_HEIGHT
+	var radius := 31.0 if descent>0 else ROCK_RADIUS
+	var hit:bool=absf(r.p.x-target.x)<=r.PLAYER_HALF+radius and previous-radius<=r.p.y and current+radius>=r.p.y-r.PLAYER_HEIGHT
 	if hit or rock_at>=WARNING+FALL_TIME:
 		var impact:=target
 		if hit:
 			impact.y=clampf(r.p.y-r.PLAYER_HEIGHT,previous,current)
+			var before: float = r.hp
 			r.take_environment_hit(r.hazard_damage(ROCK_DAMAGE))
+			if descent>0 and r.hp<before: r.stun_on_night_impact(.65)
 		r.effects.append({"pos":impact,"kind":"dust","life":.31,"amount":0})
 		rock_at=-1
-		next_rock=4.2+fposmod(target.x*.013,2.4)
+		next_rock=1.85 if descent>0 else 4.2+fposmod(target.x*.013,2.4)
 
 func constrain(r,old:float)->void:
+	if descent>0:
+		r.p.x=maxf(r.p.x,left+span()+22)
+		return
 	if not bridge():
 		if stage==2 and pit() and inside(old):
 			var fixed:=clampf(r.p.x,left+WALL_CLEARANCE,left+span()-WALL_CLEARANCE)
@@ -198,7 +208,7 @@ func paint(c,cam:float,ink)->void:
 			var spot:=target-Vector2(cam,0)
 			var k:=clampf((rock_at-WARNING)/FALL_TIME,0,1)
 			c.draw_line(spot-Vector2(34,3),spot+Vector2(34,-3),Color.CORAL,3)
-			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,rock_y(rock_at)),51)
+			ink.sprite(c,"mine",10,Vector2(spot.x+sin(rock_at*67)*2,rock_y(rock_at)),90 if descent>0 else 51)
 			if k>0: ink.sprite(c,"mine",5,Vector2(spot.x-10,lerpf(58,spot.y-13,k*k)),24)
 	var x0:=left-cam
 	if x0>1600 or x0+span()< -640: return

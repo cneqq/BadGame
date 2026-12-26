@@ -266,7 +266,10 @@ static func _within_world(frames:PackedByteArray,world)->bool:
 	for offset:int in range(0,frames.size(),FRAME):
 		var stage:=frames.decode_u8(offset+10)
 		var x:=float(frames.decode_s32(offset+4))/POS_SCALE
-		if x>world.width(stage)+.13: return false
+		var extent: float = world.width(stage)
+		if stage==2:
+			extent+=preload("res://game/boss_phases.gd").EXTRA_WIDTH-world.crossing(2).widening
+		if x>extent+.13: return false
 	return true
 
 static func _read(path:String,hero:int,mode:int)->Dictionary:
