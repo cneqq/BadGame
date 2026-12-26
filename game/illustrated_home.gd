@@ -34,7 +34,6 @@ static func version_label() -> String:
 					version = str(presets.get_value(section+".options","version/name",""))
 					break
 	if version.is_empty(): version = str(ProjectSettings.get_setting("application/config/version",""))
-	if version.ends_with("-alpha"): return "Альфа "+version.trim_suffix("-alpha")
 	return version if not version.is_empty() else "BadGame"
 
 var release_label := version_label()
