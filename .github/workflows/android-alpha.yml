@@ -1,39 +1,35 @@
-name: Publish Android alpha
+name: Check game and build Android alpha
 
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/android-alpha.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: badgame-android-v0.0.1-alpha
-  cancel-in-progress: false
+  group: android-alpha-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  publish:
-    if: github.repository == 'cneqq/BadGame' && github.ref == 'refs/heads/main'
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    env:
-      ALPHA_SOURCE: 492e6d5b027e44213bdced1ac02e1c8caa5248fc
-      RELEASE_TAG: v0.0.1-alpha
-      APK_NAME: BadGame-0.0.1-alpha-arm64.apk
+    timeout-minutes: 25
     steps:
-      - name: Check out the tested alpha source
+      - name: Check out the selected commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: ${{ env.ALPHA_SOURCE }}
           persist-credentials: false
 
       - name: Install verified tools and build the APK
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$ALPHA_SOURCE"
+          version=$(sed -n 's|^version/name="\([^"]*\)"$|\1|p' export_presets.cfg)
+          code=$(sed -n 's|^version/code=\([0-9]*\)$|\1|p' export_presets.cfg)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha$ && "$code" =~ ^[0-9]+$ ]]
+          APK_NAME="BadGame-$version-arm64.apk"
           temp="$RUNNER_TEMP/badgame"
           base='https://github.com/godotengine/godot-builds/releases/download/4.8-stable'
           template_dir="$HOME/.local/share/godot/export_templates/4.8.stable"
@@ -75,25 +71,25 @@ jobs:
           SETTINGS
           mkdir -p build
           "$godot" --headless --editor --path . --import
-          "$godot" --headless --path . --script res://tests/smoke.gd
-          "$godot" --headless --path . --script res://tests/rocks.gd
+          "$godot" --headless --path . --quit-after 300 --script res://tests/smoke.gd 2>&1 | tee "$temp/tests.log"
+          grep -Fxq "BadGame tests passed" "$temp/tests.log"
+          if grep -Eq "SCRIPT ERROR|^ERROR:" "$temp/tests.log"; then exit 1; fi
           "$godot" --headless --path . --export-debug Android "build/$APK_NAME"
           tools="$sdk/build-tools/36.1.0"
           "$tools/apksigner" verify --verbose "build/$APK_NAME"
           "$tools/aapt" dump badging "build/$APK_NAME" >build/badging.txt
-          grep -q "package: name='com.cneqq.badgame'.*versionName='0.0.1-alpha'" build/badging.txt
+          grep -Fq "package: name='com.cneqq.badgame' versionCode='$code' versionName='$version'" build/badging.txt
           grep -q "native-code: 'arm64-v8a'" build/badging.txt
           "$tools/aapt" dump permissions "build/$APK_NAME" >build/permissions.txt
           if grep -Fq android.permission.INTERNET build/permissions.txt; then exit 1; fi
           (cd build && sha256sum "$APK_NAME" > SHA256.txt)
 
-      - name: Publish prerelease with the verified APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh release create "$RELEASE_TAG" "build/$APK_NAME" build/SHA256.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$ALPHA_SOURCE" \
-            --prerelease --latest=false --title "BadGame 0.0.1 · альфа-альфа" \
-            --notes "Офлайн Android-альфа: ARM64, Android 7.0+. Debug APK проверен по подписи и манифесту. На физическом телефоне не проверялся. Сборка GitHub использует отдельный отладочный ключ."
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,assets,url
+      - name: Save verified debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BadGame-arm64-${{ github.sha }}
+          path: |
+            build/*.apk
+            build/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14

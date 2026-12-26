@@ -178,7 +178,7 @@ func draw(v) -> void:
 		v.draw_rect(Rect2(Vector2.ZERO,BOARD),Color("#0b141bd9"))
 		v.ui_face(Rect2(210,160,540,225),LOW,tint,15)
 		Type.ink(v,Rect2(229,183,502,51),"Забег на паузе",28)
-		Type.ink(v,Rect2(229,241,502,35),"Выход в главное меню сбросит забег.",16,MUTED)
+		Type.ink(v,Rect2(229,241,502,35),"Продолжение с выбора пассивки." if v.checkpoint_ok else "Не удалось сохранить забег",16,MUTED)
 		type_button(v,STAY,"Продолжить выбор",1,press_action==RESUME,tint)
 		type_button(v,QUIT,"В главное меню",0,press_action==EXIT)
 	v.draw_set_transform(Vector2.ZERO)

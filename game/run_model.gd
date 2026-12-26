@@ -2,6 +2,7 @@ extends RefCounted
 
 signal audio_cue(id: String)
 
+const Spawn := preload("res://game/foe_spawn.gd")
 const CreepContact := preload("res://game/creep_contact.gd")
 const CreepActions := preload("res://game/creep_behaviors.gd")
 const STATS = preload("res://game/stats.gd")
@@ -17,7 +18,6 @@ const ManaWell := preload("res://game/mana_well.gd")
 const GearDash = preload("res://game/gear_dash.gd")
 const Night = preload("res://game/night_butcher.gd")
 const Mine = preload("res://game/mine_seeker.gd")
-const Mini = preload("res://game/optional_minibosses.gd")
 const Butcher = preload("res://game/butcher_player.gd")
 const Passives = preload("res://game/hero_passives.gd")
 const FLOOR := World.FLOOR
@@ -50,13 +50,6 @@ const START_GOLD := 20
 const MAX_SKILL_RANK := 6
 # Skills grow together through rank VI. The original hero XP curve continues beyond that.
 const XP_STEP := [30,50,64,100,140,200,200,210,220,230]
-const STAGE_XP_MULTIPLIERS := [1,1,2,2]
-const FOE_HP_SCALE := [1.23,1.80,1.96,2.10]
-const FOE_DAMAGE_SCALE := [1.35,2.15,2.35,2.48]
-const FOE_SPEED_SCALE := [1.14,1.24,1.26,1.27]
-const FOE_RECOVERY_SCALE := [0.87,0.82,0.80,0.80]
-const REGULAR_FOE_HP_BUMP := 1.05
-const REGULAR_FOE_DAMAGE_BUMP := 1.04
 const FOE_STAGGER := 0.18
 const FOE_MEMORY_ON_HIT := 9.0
 const FOE_ALERT_RANGE := 880.0
@@ -64,7 +57,6 @@ const FOE_LEASH := 940.0
 const FOE_RETURN_TRIGGER := 925.0
 const FOE_REENGAGE_RANGE := 575.0
 const PLAYER_JUMP_SPEED := 422.0
-const REGULAR_FOE_BODY_SCALE := 0.92
 const PLAYER_SPEEDS := [260.0,228.0,205.0]
 const PLAYER_HALF := 19.0
 const PLAYER_HEIGHT := 55.0
@@ -754,72 +746,7 @@ func enter_stage() -> void:
 		_ice_icicle.enter(world)
 	if stage==BloodAltar.STAGE: _blood_altar.enter(world)
 	_refresh_combat_geometry()
-	for spawn in world.enemies(stage):
-		var e: Dictionary
-		match spawn[0]:
-			World.NIGHT_BOSS_SPECIES: e = Night.SPEC.duplicate()
-			World.CAVE_BOSS_SPECIES: e = Mine.SPEC.duplicate()
-			World.PLAINS_MINIBOSS_SPECIES,World.CAVE_MINIBOSS_SPECIES: e = Mini.SPECS[stage].duplicate()
-			_: e = STATS.NEUTRALS[spawn[0]].duplicate()
-		e.x = float(spawn[1])
-		e.y = float(spawn[2])
-		e.low = float(spawn[3]) if spawn[3] > 0 else 18.0
-		e.high = float(spawn[4]) if spawn[4] > 0 else width()-18.0
-		e.gold = int(e.get("gold",9+spawn[0]*2))
-		e.xp *= STAGE_XP_MULTIPLIERS[stage]
-		e.chill = 0.0
-		e.mini_boss = spawn[0] in World.EARLY_MINIBOSSES
-		e.optional_spawn = e.mini_boss or (spawn.size()>5 and spawn[5]==true)
-		e.is_boss = e.mini_boss or spawn[0] in [World.CAVE_BOSS_SPECIES,World.ICE_BOSS_SPECIES,World.NIGHT_BOSS_SPECIES]
-		e.mist_life = 0.0
-		e.mist_tick = 0.0
-		e.boss_mode = "aim"
-		e.boss_cast = ""
-		e.boss_cast_timer = 0.0
-		e.boss_cast_count = 0
-		e.hook_phase = ""
-		e.hook_frame = 0
-		e.marked = 0.0
-		e.mark_total = 0.0
-		e.mark_bonus = 0.0
-		e.rooted = 0.0
-		e.root_total = 0.0
-		e.combat_id = foes.size()
-		e.body_scale = 1.0 if e.is_boss else REGULAR_FOE_BODY_SCALE
-		e.h *= e.body_scale
-		if e.style in ["dig","slam"]: e.range *= e.body_scale
-		# Reference numbers remain in stats.gd; stronger PvE tiers are applied once at spawn.
-		var health_bump := 1.0 if e.is_boss else REGULAR_FOE_HP_BUMP
-		var damage_bump := 1.0 if e.is_boss else REGULAR_FOE_DAMAGE_BUMP
-		e.hp = ceilf(e.hp*FOE_HP_SCALE[stage]*health_bump)
-		e.damage_min *= FOE_DAMAGE_SCALE[stage]*damage_bump
-		e.damage_max *= FOE_DAMAGE_SCALE[stage]*damage_bump
-		e.speed *= FOE_SPEED_SCALE[stage]
-		e.recovery *= FOE_RECOVERY_SCALE[stage]
-		e.windup = maxf(e.windup,0.46)
-		e.max_hp = e.hp
-		e.max_mana = e.mana
-		e.home = e.x
-		e.home_y = e.y
-		e.aggro_time = 0.0
-		e.returning = false
-		e.motion_vx = 0.0
-		e.motion_vy = 0.0
-		e.drop_y = NAN
-		e.drop_dir = 0.0
-		e.falling = false
-		e.ladder_exit = NAN
-		e.landing_pause = 0.0
-		e.aim_point = Vector2.ZERO
-		e.cooldown = 0.4
-		e.wind = 0.0
-		e.charge_timer = 0.0
-		e.flash = 0.0
-		e.facing = -1
-		e.aim = -1
-		e.alert = false
-		e.charge_hit = false
-		foes.append(e)
+	Spawn.populate(world,stage,foes)
 	elites.assign(self)
 	var candidates:Array=[]
 	for foe in foes:
@@ -1533,11 +1460,14 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 	grounded = false
 	var landing := local_floor
 	if v.y >= 0:
-		var solids := rocks() + scaffolds() + _escape_steps()
-		if _mine_lift.player_support(): solids.append(_mine_lift.deck())
-		for r in solids:
+		# Static supports are refreshed on terrain changes. The lift moves independently.
+		for r:Rect2 in combat_solids:
 			if p.x+PLAYER_HALF > r.position.x+0.02 and p.x-PLAYER_HALF < r.end.x-0.02 and old_y <= r.position.y+0.05 and p.y >= r.position.y:
 				landing = minf(landing,r.position.y)
+		if _mine_lift.player_support():
+			var lift:Rect2 = _mine_lift.deck()
+			if p.x+PLAYER_HALF > lift.position.x+0.02 and p.x-PLAYER_HALF < lift.end.x-0.02 and old_y <= lift.position.y+0.05 and p.y >= lift.position.y:
+				landing = minf(landing,lift.position.y)
 		landing=_swing.landing(self,Vector2(old_x,old_y),landing,was_grounded)
 		landing=_crumble.landing(self,Vector2(old_x,old_y),landing,was_grounded)
 		var swing_y:=landing

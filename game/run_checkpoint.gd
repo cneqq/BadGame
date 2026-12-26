@@ -1,0 +1,91 @@
+extends RefCounted
+## Only stable boundaries are persisted. Rooms and enemies are regenerated from
+## the seed. A saved portal resumes before the draft, never inside combat.
+const Run = preload("res://game/run_model.gd")
+const VERSION := 1
+const MAX_BYTES := 512 * 1024
+const FIELDS := [
+	"stage", "level", "xp", "hp", "mana", "elapsed", "run_kills", "low_hp",
+	"mine_boss_defeated", "boss_defeated", "next_jump", "hit_cd", "immunity",
+	"attack_anim", "slow", "fury", "mana_flash", "haste_left", "haste_scale",
+	"guard_left", "guard_scale"
+]
+var path := "user://run.checkpoint"
+
+func save(r: Run) -> bool:
+	if not r.next_shop or (r.state != "combat" and not r.has_passive_draft()): return false
+	var data := {
+		"version":VERSION, "hero":r.hero, "difficulty":r.difficulty,
+		"seed":r.world.run_seed, "rng":r.rng.state, "portal":r.has_passive_draft(),
+		"shop":r.shop.snapshot(), "passives":r.passives._owned,
+		"swings":r.passives._landed_swings, "dash":r.gear_dash._ready_at,
+		"cooldowns":r.cooldowns, "frames":r.ghost_trace._frames,
+		"map":r.ghost_trace._map
+	}
+	for key in FIELDS: data[key] = r.get(key)
+	var bytes := var_to_bytes(data)
+	bytes.append_array(Run.GhostTrace._sha(bytes))
+	var file := FileAccess.open(path+".tmp",FileAccess.WRITE)
+	if not file: return false
+	var written := file.store_buffer(bytes)
+	file.flush()
+	var ok := written and file.get_error()==OK
+	file.close()
+	if not ok or read_file(path+".tmp").is_empty(): return false
+	if FileAccess.file_exists(path) and DirAccess.rename_absolute(path,path+".prev")!=OK: return false
+	if DirAccess.rename_absolute(path+".tmp",path)!=OK: return false
+	if FileAccess.file_exists(path+".prev"): DirAccess.remove_absolute(path+".prev")
+	return true
+
+func clear() -> void:
+	for suffix in ["",".prev",".tmp"]:
+		if FileAccess.file_exists(path+suffix) and DirAccess.remove_absolute(path+suffix)!=OK:
+			push_warning("Не удалось удалить сохранение забега")
+
+func read_file(filename: String) -> Dictionary:
+	if not FileAccess.file_exists(filename): return {}
+	var file := FileAccess.open(filename,FileAccess.READ)
+	if not file or file.get_length()<=32 or file.get_length()>MAX_BYTES: return {}
+	var bytes := file.get_buffer(file.get_length()-32)
+	if Run.GhostTrace._sha(bytes)!=file.get_buffer(32): return {}
+	var data = bytes_to_var(bytes)
+	if not data is Dictionary or data.get("version")!=VERSION: return {}
+	if not data.has_all(FIELDS) or not data.has_all(["hero","difficulty","seed","rng","portal",
+			"shop","passives","swings","dash","cooldowns","frames","map"]): return {}
+	if data.hero not in range(Run.STATS.HEROES.size()) or data.difficulty not in range(Run.Challenge.NAMES.size()): return {}
+	if data.stage not in range(Run.World.NAMES.size()) or (data.portal and data.stage+1>=Run.World.NAMES.size()): return {}
+	if data.level<1 or data.level>Run.XP_STEP.size()+1 or data.hp<=0 or data.seed<0: return {}
+	if data.passives.size()!=data.stage or data.cooldowns.size()!=2: return {}
+	if data.frames.size()%Run.GhostTrace.FRAME!=0: return {}
+	return data
+
+func read() -> Dictionary:
+	var data := read_file(path)
+	return read_file(path+".prev") if data.is_empty() else data
+
+func restore(data: Dictionary, show_ghost: bool) -> Run:
+	if data.is_empty(): return null
+	var r := Run.new(true)
+	r.difficulty = data.difficulty
+	r.ghost_enabled = show_ghost
+	r.prepare_run(data.hero,data.seed)
+	if r.ghost_trace._map!=data.map or not r.shop.restore(data.shop): return null
+	r.refresh_equipped_caps()
+	if data.hp>r.max_hp or data.mana>r.max_mana: return null
+	for key in FIELDS: r.set(key,data[key])
+	for i in r.stage:
+		if not r.passives.choose(i+1,data.passives[i]): return null
+	r.passives._landed_swings = data.swings
+	r.cooldowns.assign(data.cooldowns)
+	r.skill_ranks.fill(mini(r.level,Run.MAX_SKILL_RANK))
+	r.gear_dash._ready_at = data.dash
+	r.rng.state = data.rng
+	r.ghost_trace._frames = data.frames
+	r.ghost_trace._recording = not data.frames.is_empty()
+	if data.portal:
+		r.ghost_trace._stage = r.stage
+		r.pending_stage = r.stage+1
+	else:
+		r.ghost_trace._stage = r.stage-1
+		r.enter_stage()
+	return r

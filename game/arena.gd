@@ -1,4 +1,5 @@
 extends Node2D
+const CabinInk = preload("res://game/cabin_ink.gd")
 const TerrainInk=preload("res://game/terrain_ink.gd")
 const GhostInk=preload("res://game/ghost_ink.gd")
 const DebugHitboxInk=preload("res://game/debug_hitbox_ink.gd")
@@ -115,6 +116,12 @@ var hero_unlocked_notice := false
 var newest_unlock := -1
 var guide_focus := 0
 var model = Run.new(true)
+var checkpoint := preload("res://game/run_checkpoint.gd").new()
+var saved_run: Dictionary = {}
+var checkpoint_ok := true
+const RESUME_RUN := Rect2(295,253,370,58)
+const NEW_RUN := Rect2(295,327,370,54)
+const CANCEL_RUN := Rect2(355,415,250,51)
 # Compatibility for shared back/start routes: the main, guide, settings and audio
 # screens keep their original Back target; only the shop moves its start button.
 var GUIDEBACK:Rect2:
@@ -330,6 +337,10 @@ func _input(event: InputEvent) -> void:
 			elif not shop_preview_id.is_empty() and event.keycode in [KEY_ENTER,KEY_KP_ENTER]: shop_preview_id=""
 			elif event.keycode == KEY_ENTER and not shop_exit_confirm: start_prepared()
 			return
+		if overlay == "resume":
+			if event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: resume_run()
+			elif event.keycode == KEY_N: open_overlay("heroes")
+			return
 		if overlay == "heroes":
 			if event.keycode in [KEY_LEFT,KEY_A]: hero_focus = posmod(hero_focus-1,HERO_PICK.size())
 			elif event.keycode in [KEY_RIGHT,KEY_D]: hero_focus = posmod(hero_focus+1,HERO_PICK.size())
@@ -450,7 +461,8 @@ func movement_axis(left: bool, right: bool) -> float:
 
 func _physics_process(dt: float) -> void:
 	if overlay != "" or model.state != "combat": return
-	var axis := movement_axis(held.values().has("left") or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A),held.values().has("right") or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D))
+	var actions := held.values()
+	var axis := movement_axis(actions.has("left") or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A),actions.has("right") or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D))
 	var old_x: float = model.p.x
 	var old_foot_y: float = model.p.y
 	var on_rail: bool = model.climbing
@@ -458,10 +470,12 @@ func _physics_process(dt: float) -> void:
 	var bank=model.world.short_gap(model.stage)
 	var bank_lip:=walking_bank_lip(bank,axis)
 	var before_elapsed:float=model.elapsed
-	model.advance(dt,axis,held.values().has("attack") or Input.is_key_pressed(KEY_J))
+	model.advance(dt,axis,actions.has("attack") or Input.is_key_pressed(KEY_J))
 	update_bank_jump(bank,bank_lip,before_elapsed)
 	consume_landing_tap()
-	if model.state in ["lost","won"]: challenge.record(model)
+	if model.state in ["lost","won"]:
+		checkpoint.clear()
+		challenge.record(model)
 	if on_rail and model.climbing and floori(old_foot_y/38.0)!=floori(model.p.y/38.0): _cue("rung")
 	if model.hero==1 and model.visual_attack_grounded and model.archer_plant<=0.0 and absf(model.v.x)>1.0:
 		var age:float=model.elapsed-model.visual_attack_at
@@ -549,6 +563,31 @@ func _process(dt: float) -> void:
 		use_note_time = maxf(0.0,use_note_time-dt)
 	queue_redraw()
 
+func save_boundary() -> void:
+	checkpoint_ok = checkpoint.save(model)
+	if not checkpoint_ok:
+		use_note = "Не удалось сохранить забег"
+		use_note_time = 4.0
+
+func resume_run() -> void:
+	var restored := checkpoint.restore(saved_run,appearance.ghost_enabled)
+	if not restored:
+		checkpoint_ok = false
+		queue_redraw()
+		return
+	model = restored
+	model.audio_cue.connect(_cue)
+	saved_run.clear()
+	hero_unlocked_notice = false
+	newest_unlock = -1
+	shop_exit_confirm = false
+	cam = 0.0
+	use_note_time = 0.0
+	reset_motion()
+	passive_draft.enter()
+	clear_overlay()
+	if model.state=="preparing": open_shop()
+
 func begin(which: int = 0, explicit_seed:int=-1) -> void:
 	if not hero_unlocks.available(which):
 		hero_focus = clampi(which,0,HERO_PICK.size()-1)
@@ -572,6 +611,7 @@ func begin(which: int = 0, explicit_seed:int=-1) -> void:
 			# Report actual validated playback, not the preflight metadata.
 			use_note="Призрак лучшего забега" if model.ghost_replay_active() else "Нет совместимой записи · случайная карта"
 			use_note_time=2.8
+		save_boundary()
 	else: open_shop()
 
 func replay() -> void:
@@ -603,36 +643,6 @@ func return_to_counter()->void:
 	shop_exit_confirm=false
 	clear_overlay()
 
-func draw_cabin(x:float)->void:
-	var facade:=preload("res://assets/route_cabin.webp")
-	var interior:=preload("res://assets/cabin_inside.webp")
-	var floor_y:=Run.FLOOR
-	var fade:float=model.cabin_reveal()
-	# Keep the roof and the porch in place when revealing the shop behind the wall.
-	var size:=Vector2(512,512.0*facade.get_height()/facade.get_width())
-	draw_texture_rect(facade,Rect2(Vector2(x+53,floor_y+4)-Vector2(size.x*.5,size.y),size),false,Color(.86,.85,.92))
-	if fade>0:
-		var rect:=Rect2(x-174,floor_y-109,348,110)
-		var src:=Vector2(interior.get_size())
-		draw_texture_rect_region(interior,rect,Rect2(src*Vector2(.205,.391),src*Vector2(.59,.36)),Color(1,1,1,fade))
-		draw_line(rect.position,rect.position+Vector2(348,0),Color(.14,.08,.07,fade),7)
-		draw_circle(Vector2(x,floor_y-91),26+sin(clock*5)*3,Color(1,.72,.24,.065*fade))
-	# Side-on doors pivot outwards. Only the approaching leaf opens.
-	for side:float in [-1.0,1.0]:
-		var threshold:=x+side*Run.CABIN_SIDE
-		var distance:=absf(model.p.x-cam-threshold)
-		var opening:=1.0-smoothstep(12,65,distance)
-		var hinge:=Vector2(threshold,floor_y-3)
-		var leaf:=Vector2(side*(8+opening*33),-5*opening)
-		var up:=Vector2(0,-95)
-		draw_colored_polygon(PackedVector2Array([hinge,hinge+up,hinge+up+leaf,hinge+leaf]),Color("#492c24"))
-		for j in 4:
-			var post:=hinge+leaf*j/3.0
-			draw_line(post,post+up,Color("#291c20"),2,true)
-		for h in [16,76]:
-			draw_line(hinge-Vector2(0,h),hinge+leaf-Vector2(0,h),Color("#80706a"),4,true)
-		draw_circle(hinge+leaf-Vector2(0,43),3,Color("#ffcc7c"))
-
 func start_prepared() -> void:
 	if model.merchant_shop:
 		return_to_counter()
@@ -646,6 +656,7 @@ func start_prepared() -> void:
 	cam = 0.0
 	use_note_time = 0.0
 	reset_motion()
+	save_boundary()
 
 func reset_motion() -> void:
 	camera_lift=0.0
@@ -672,7 +683,9 @@ func menu() -> void:
 	clear_overlay()
 
 func try_gate() -> void:
-	if model.enter_gate(): open_shop()
+	if model.enter_gate():
+		save_boundary()
+		open_shop()
 
 func passive_draft_active() -> bool:
 	return model.state=="preparing" and overlay=="passive_draft"
@@ -724,6 +737,11 @@ func open_shop() -> void:
 	open_overlay("shop")
 
 func open_overlay(which: String) -> void:
+	if which=="heroes" and in_illustrated_home():
+		saved_run = checkpoint.read()
+		if not saved_run.is_empty():
+			checkpoint_ok = true
+			which = "resume"
 	clear_control_input()
 	if overlay!=which: _cue("tap")
 	overlay = which
@@ -1056,6 +1074,11 @@ func pointer_down(id: int, point: Vector2) -> void:
 		if passive_draft.shop_lock<=0.0: preparation_input(point)
 		return
 	match overlay:
+		"resume":
+			if RESUME_RUN.has_point(point): resume_run()
+			elif NEW_RUN.has_point(point): open_overlay("heroes")
+			elif CANCEL_RUN.has_point(point): clear_overlay()
+			return
 		"settings":
 			for i in 3:
 				if difficulty_rect(i).has_point(point):
@@ -1362,6 +1385,21 @@ func draw_hero_picker() -> void:
 			ui_primary(Rect2(at+Vector2(17,222),Vector2(246,41)),ghost_picker_note(i),accent,17)
 	btn(GUIDEBACK,"Назад")
 
+func draw_resume() -> void:
+	var stage: int = saved_run.stage + int(saved_run.portal)
+	ui_backdrop(stage,true)
+	ui_face(Rect2(174,65,612,420),Color("#142235"),Color(GOLD,.74),22)
+	ui_chip(Rect2(373,87,214,28),"СОХРАНЁННЫЙ ЗАБЕГ")
+	ui_heading(Rect2(190,122,580,52),"Шахта" if stage==1 else Run.World.NAMES[stage],32)
+	var hero: String = Run.STATS.HEROES[saved_run.hero].name
+	middle(Rect2(190,177,580,30),"%s  ·  Ур. %d  ·  %s" % [hero,saved_run.level,Run.Challenge.NAMES[saved_run.difficulty]],19)
+	var hint := "Выбор пассивки перед локацией" if saved_run.portal else "С начала локации"
+	middle(Rect2(190,208,580,30),hint if checkpoint_ok else "Не удалось восстановить забег",16,GOLD)
+	ui_primary(RESUME_RUN,"Продолжить")
+	btn(NEW_RUN,"Новый забег")
+	middle(Rect2(185,385,590,26),"Выбор героя заменит сохранение.",15,MUTED)
+	btn(CANCEL_RUN,"Назад")
+
 func draw_pause() -> void:
 	draw_rect(Rect2(0,0,960,540),Color(.032,.052,.086,.78))
 	ui_face(Rect2(287,68,386,316),Color("#142235"),Color(GOLD,.74),22,1)
@@ -1370,6 +1408,7 @@ func draw_pause() -> void:
 	middle(Rect2(311,151,338,25),Run.World.NAMES[model.stage],16,MUTED)
 	ui_primary(PLAY,"Продолжить",GOLD)
 	btn(SETTINGS,"В меню")
+	middle(Rect2(288,350,384,26),"Продолжение с начала локации" if checkpoint_ok else "Не удалось сохранить забег",15,MUTED)
 
 func strip(r: Rect2,n: float,total: float,c: Color) -> void:
 	draw_rect(r,Color("#18212a"))
@@ -1642,6 +1681,7 @@ func _draw() -> void:
 		return
 	if model.state=="menu":
 		match overlay:
+			"resume": draw_resume()
 			"settings": draw_settings()
 			"audio": draw_audio_settings()
 			"layout":
@@ -1783,7 +1823,7 @@ func draw_shop() -> void:
 		draw_rect(Rect2(0,0,960,540),Color(.04,.06,.085,.88))
 		ui_face(Rect2(215,151,530,248),Color("#1c2a39"),GOLD,20)
 		ui_heading(Rect2(235,174,490,49),"Выйти из забега?",29)
-		middle(Rect2(235,226,490,44),"Прогресс забега и покупки не сохранятся.",17,MUTED)
+		middle(Rect2(235,226,490,44),"Продолжение с выбора пассивки, до покупок." if checkpoint_ok else "Не удалось сохранить забег",17,MUTED)
 		ui_primary(SHOP_EXIT_STAY,"Остаться",GOLD,20)
 		btn(SHOP_EXIT_QUIT,"В меню")
 
@@ -1868,7 +1908,7 @@ func draw_world() -> void:
 	if pilot: pilot.structures(self,cam)
 	draw_props(lift)
 	var hut_x:float=model.world.cabin(model.stage)-cam
-	if hut_x>bounds.position.x-320 and hut_x<bounds.end.x+320: draw_cabin(hut_x)
+	if hut_x>bounds.position.x-320 and hut_x<bounds.end.x+320: CabinInk.paint(self,model,cam,clock,hut_x)
 	expansion_motion.scenery(self,model.stage,cam,model.elapsed,model.width(),model.floor_y_at)
 	var floor_y: float = Run.FLOOR
 	var path=model.world.crossing(model.stage)

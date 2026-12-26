@@ -57,6 +57,32 @@ var consumables: Array[String]:
 func add_gold(amount: int) -> void:
 	if amount>0: _gold+=mini(amount,MAX_GOLD-_gold)
 
+func snapshot() -> Dictionary:
+	var gear := []
+	for id in _equipment:
+		gear.append([id,item_tier(id),item_branch(id)])
+	var stacks := []
+	for id in _consumables: stacks.append([id,_counts[id]])
+	return {"gold":gold,"gear":gear,"stacks":stacks,"sigil":dash_sigil}
+
+## Rebuild a fresh shop through its usual slot, branch and stack rules.
+func restore(data: Dictionary) -> bool:
+	if not data.has_all(["gold","gear","stacks","sigil"]): return false
+	if data.gold<0 or data.gold>MAX_GOLD: return false
+	_gold = MAX_GOLD
+	for row in data.gear:
+		if row.size()!=3 or not GEAR.has(row[0]) or not buy(row[0]): return false
+		if row[1] not in range(1,MAX_TIER+1): return false
+		if row[1]>=2 and not upgrade(row[0]): return false
+		if row[1]==3 and not upgrade(row[0],MAX_TIER,2,row[2]): return false
+	for row in data.stacks:
+		if row.size()!=2 or row[1] not in range(1,MAX_STACK+1): return false
+		for i in row[1]:
+			if not grant_potion(row[0]): return false
+	dash_sigil = data.sigil
+	_gold = data.gold
+	return true
+
 static func stock(kind:String) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	if kind=="passive":
