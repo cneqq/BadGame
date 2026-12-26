@@ -50,6 +50,13 @@ const CARDS := [
 		{"id":"iron_hide","name":"Железная шкура","description":"Удары и снаряды врагов наносят на 15% меньше урона.","icon_id":"guard"},
 		{"id":"swift_chain","name":"Быстрая цепь","description":"Попадание хуком снимает 1,5 сек. с его оставшегося времени перезарядки.","icon_id":"hook"},
 	],
+	[
+		{"id":"heavy_shield","name":"Тяжёлый щит","description":"Удар щитом наносит на 25% больше урона.","icon_id":"attack"},
+		{"id":"shield_bell","name":"Гулкий удар","description":"Удар щитом оглушает обычных врагов на 0,25 сек. дольше.","icon_id":"cleave"},
+		{"id":"steady_guard","name":"Стойкая защита","description":"Стойка длится на 0,7 сек. дольше.","icon_id":"guard"},
+		{"id":"well_drilled","name":"Выучка","description":"Удар щитом перезаряжается на 1 сек. быстрее.","icon_id":"speed"},
+		{"id":"calm_breath","name":"Ровное дыхание","description":"Стойка стоит на 10 маны меньше.","icon_id":"mana"},
+	],
 ]
 
 var _hero := HUNTER

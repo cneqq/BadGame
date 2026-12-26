@@ -2,6 +2,8 @@ extends RefCounted
 ## Pure presentation of an interpolated best-run sample. The ghost never
 ## receives a model actor, collision body, HUD, weapon effect or input.
 const HeroInk := preload("res://game/illustrated_heroes.gd")
+const ShieldInk := preload("res://game/shieldbearer_ink.gd")
+const Stats := preload("res://game/stats.gd")
 const ButcherInk := preload("res://game/butcher_player_ink.gd")
 const WorldInk := preload("res://game/world_ink.gd")
 const GHOST_TINT := Color(.57,.84,1.22,.44)
@@ -17,7 +19,11 @@ static func visible_frame(v)->Dictionary:
 	if not is_finite(world_pos.x) or not is_finite(world_pos.y): return {}
 	var feet:=world_pos-Vector2(v.cam,0)
 	var sprite:String=v.model.STATS.HEROES[int(sample.hero)].sprite
-	var frame:=ButcherInk.destination(HEIGHT) if int(sample.hero)==2 else HeroInk.destination(sprite,HEIGHT)
+	var frame: Rect2
+	match int(sample.hero):
+		Stats.SHIELDBEARER: frame=Rect2(-HEIGHT*.5,-HEIGHT,HEIGHT,HEIGHT)
+		2: frame=ButcherInk.destination(HEIGHT)
+		_: frame=HeroInk.destination(sprite,HEIGHT)
 	var face:=1 if int(sample.face)>=0 else -1
 	if face<0: frame.position.x=-frame.end.x
 	# Use the actual illustrated extent and ALL camera gutters. The same
@@ -53,6 +59,11 @@ static func _butcher_pose(frame:Dictionary)->Vector2i:
 static func draw(v)->void:
 	var frame:=visible_frame(v)
 	if frame.is_empty(): return
+	if frame.hero==Stats.SHIELDBEARER:
+		var strike := absf(sin(frame.time*8.0)) if frame.pose in ["attack","skill"] else 0.0
+		ShieldInk.paint(v,frame.feet,HEIGHT,frame.face,GHOST_TINT,frame.time*2.7,
+			frame.pose in ["run","climb"],frame.pose=="air",frame.time,strike,frame.pose=="skill")
+		return
 	if frame.hero==2:
 		ButcherInk.paint(v,frame.feet,HEIGHT,frame.face,GHOST_TINT,_butcher_pose(frame))
 		return

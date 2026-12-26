@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local visual-only best-run trace. No inputs, game state, player data, or
 ## serialized objects. The clock comes from Run.elapsed, not a wall clock.
+const Stats := preload("res://game/stats.gd")
 const MAGIC := 0x42474854
 const FORMAT := 1
 # Bump this if movement or the map's compatibility contract changes.
@@ -65,7 +66,7 @@ static func _slot(hero:int,mode:int)->String:
 	return "%d-%d"%[hero,mode]
 
 static func _allowed_slot(hero:int,mode:int)->bool:
-	return hero>=0 and hero<3 and mode>=0 and mode<3
+	return hero>=0 and hero<Stats.HEROES.size() and mode>=0 and mode<3
 
 func _path(hero:int,mode:int)->String:
 	return directory.path_join(_slot(hero,mode)+".bgtrace")

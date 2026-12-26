@@ -40,6 +40,7 @@ const BOARD := Vector2(960,540)
 const FX = preload("res://game/combat_fx.gd")
 const Motion = preload("res://game/actor_motion.gd")
 const HeroInk = preload("res://game/illustrated_heroes.gd")
+const ShieldInk = preload("res://game/shieldbearer_ink.gd")
 const ButcherInk = preload("res://game/butcher_player_ink.gd")
 const Run = preload("res://game/run_model.gd")
 const IceSlideInk := preload("res://game/ice_slide_ink.gd")
@@ -84,8 +85,8 @@ const CLASSIC_MODE:=Rect2(224,15,210,48)
 const SMALLER:=Rect2(226,70,61,48)
 const BIGGER:=Rect2(373,70,61,48)
 const BUTTON_NAMES:={"left":"Влево","right":"Вправо","jump":"Прыжок","drop":"Спуск","attack":"Атака","fury":"Умение 1","mark":"Умение 2"}
-const HERO_PICK := [Rect2(44,150,280,280),Rect2(340,150,280,280),Rect2(636,150,280,280)]
-const GUIDE_HERO := [Rect2(58,138,267,43),Rect2(346,138,267,43),Rect2(634,138,267,43)]
+const HERO_PICK := [Rect2(34,150,214,280),Rect2(260,150,214,280),Rect2(486,150,214,280),Rect2(712,150,214,280)]
+const GUIDE_HERO := [Rect2(56,138,203,43),Rect2(271,138,203,43),Rect2(486,138,203,43),Rect2(701,138,203,43)]
 const BUTCHER_ACCENT:=Color("#e6bc89")
 const DARK := Color("#172130")
 const LIGHT := Color("#f1f3eb")
@@ -350,14 +351,14 @@ func _input(event: InputEvent) -> void:
 		if overlay == "heroes":
 			if event.keycode in [KEY_LEFT,KEY_A]: hero_focus = posmod(hero_focus-1,HERO_PICK.size())
 			elif event.keycode in [KEY_RIGHT,KEY_D]: hero_focus = posmod(hero_focus+1,HERO_PICK.size())
-			elif event.keycode in [KEY_1,KEY_2,KEY_3]: hero_focus = event.keycode-KEY_1
+			elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]: hero_focus = event.keycode-KEY_1
 			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: begin(hero_focus)
 			queue_redraw()
 			return
 		if overlay=="guide":
 			if event.keycode in [KEY_LEFT,KEY_A]: guide_focus=posmod(guide_focus-1,GUIDE_HERO.size())
 			elif event.keycode in [KEY_RIGHT,KEY_D]: guide_focus=posmod(guide_focus+1,GUIDE_HERO.size())
-			elif event.keycode in [KEY_1,KEY_2,KEY_3]: guide_focus=event.keycode-KEY_1
+			elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]: guide_focus=event.keycode-KEY_1
 			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]: back()
 			queue_redraw()
 			return
@@ -513,6 +514,12 @@ func _physics_process(dt: float) -> void:
 		outcome.track(model.state)
 		if model.state=="won": _cue("victory")
 		elif model.state=="lost": _cue("defeat")
+	if model.stage==1 and model.mine_boss_defeated and not hero_unlocks.shieldbearer_unlocked:
+		hero_unlocks.record_mine_victory(model)
+		hero_unlocked_notice = true
+		newest_unlock = Run.STATS.SHIELDBEARER
+		use_note = "Щитоносец открыт!"
+		use_note_time = 3.1
 	if model.stage==2 and model.boss_defeated and not hero_unlocks.archer_unlocked:
 		hero_unlocks.record_ice_victory(model)
 		hero_unlocked_notice = true
@@ -1254,6 +1261,7 @@ func ui_section(eyebrow: String, title: String, hint: String, accent: Color=GOLD
 	middle(Rect2(56,95,848,32),hint,17,MUTED)
 
 func painted_player_pose() -> Vector2i:
+	if model.hero==Run.STATS.SHIELDBEARER: return Vector2i.ZERO
 	if model.hero==2: return ButcherInk.player_pose(model,stride_turns,landing_compress)
 	return HeroInk.player_pose(model,stride_turns,
 		ink_move_age if ink_moving_shot==model.visual_attack_at else -1.0, ink_turned_shot==model.visual_attack_at)
@@ -1391,7 +1399,7 @@ func draw_gain(box: Rect2,caption: String,vol: float) -> void:
 	draw_circle(track.position+Vector2(track.size.x*vol,4.5),9.2,GOLD,true,-1,true)
 
 func hero_accent(i:int)->Color:
-	return [Color("#ffa28e"),FX.ICE_EDGE,BUTCHER_ACCENT][clampi(i,0,2)]
+	return [Color("#ffa28e"),FX.ICE_EDGE,BUTCHER_ACCENT,ShieldInk.ACCENT][i]
 
 func draw_hero_picker() -> void:
 	ui_backdrop(0)
@@ -1406,28 +1414,30 @@ func draw_hero_picker() -> void:
 		var locked:bool=not hero_unlocks.available(i)
 		var selected:=i==hero_focus
 		ui_face(r,Color("#202e40") if selected else Color("#142232"),Color(accent,.95 if selected else .44),16,2 if selected else 1)
-		var seal:=at+Vector2(184,75)
+		var seal:=at+Vector2(143,76)
 		draw_arc(seal,53,0,TAU,52,Color(accent,.25),1.2,true)
 		draw_arc(seal,44,.3,5.7,38,Color(accent,.13),1.0,true)
-		var feet:=at+Vector2(178,127)
+		var feet:=at+Vector2(139,127)
 		var tint:=Color("#acb8c2") if locked else Color.WHITE
-		if i==2:
+		if i==Run.STATS.SHIELDBEARER:
+			ShieldInk.paint(self,feet,98.0,1,tint,0.0,false,false,0.0 if locked else clock)
+		elif i==2:
 			ButcherInk.paint(self,feet,105.0,1,tint,ButcherInk.loop_pose(ButcherInk.IDLE,0.0 if locked else clock/1.76))
 		else:
 			var f:=Motion.phase(clock*3) if not locked else 0
 			hero_actor(hero.sprite,feet,106,1,tint,Vector4i(f,0,f,0),1,Vector2.ONE,HeroInk.loop_pose(hero.sprite,HeroInk.IDLE,0.0 if locked else clock*.68))
-		ui_chip(Rect2(at+Vector2(14,15),Vector2(106,25)),["Ближний бой","Дальний бой","Захват"][i],accent)
-		txt(at+Vector2(17,151),hero.name,23,LIGHT)
-		draw_line(at+Vector2(17,161),at+Vector2(263,161),Color(accent,.35),1,true)
+		ui_chip(Rect2(at+Vector2(14,15),Vector2(106,25)),["Ближний бой","Дальний бой","Захват","Защита"][i],accent)
+		txt(at+Vector2(17,151),hero.name,19,LIGHT)
+		draw_line(at+Vector2(17,161),at+Vector2(197,161),Color(accent,.35),1,true)
 		if locked:
-			txt(at+Vector2(17,185),"Победи Дровку" if i==1 else "Победи Мясника",17,accent)
-			txt(at+Vector2(17,207),"в ледяной пещере." if i==1 else "на ночной равнине.",16,MUTED)
-			ui_face(Rect2(at+Vector2(17,222),Vector2(246,41)),Color("#233143"),Color("#536174"),11)
-			middle(Rect2(at+Vector2(17,222),Vector2(246,41)),"Пока недоступен",16,MUTED)
+			txt(at+Vector2(17,185),["","Победи Дровку","Победи Мясника","Победи Сикера"][i],17,accent)
+			txt(at+Vector2(17,207),["","в ледяной пещере.","на ночной равнине.","в шахте."][i],16,MUTED)
+			ui_face(Rect2(at+Vector2(17,222),Vector2(180,41)),Color("#233143"),Color("#536174"),11)
+			middle(Rect2(at+Vector2(17,222),Vector2(180,41)),"Пока недоступен",16,MUTED)
 		else:
 			txt(at+Vector2(17,185),hero.skills[0],17,MUTED)
 			txt(at+Vector2(17,207),hero.skills[1],17,MUTED)
-			ui_primary(Rect2(at+Vector2(17,222),Vector2(246,41)),ghost_picker_note(i),accent,17)
+			ui_primary(Rect2(at+Vector2(17,222),Vector2(180,41)),ghost_picker_note(i),accent,15)
 	btn(GUIDEBACK,"Назад")
 
 func draw_resume() -> void:
@@ -1786,10 +1796,18 @@ func guide_descriptions(i:int) -> Array:
 			return [
 				["Наводится на видимого врага. Урон: %d." % Run.FROST_DAMAGE,"Сковывает на %s, но враг всё ещё" % stat_seconds(Run.FROST_ROOT),"может атаковать."],
 				["Три стрелы веером, %d урона за попадание." % Run.VOLLEY_DAMAGE,"На земле лучница останавливается,","чтобы выстрелить."]]
-		_:
+		2:
 			return [
 				["Отправляет крюк вперёд и подтягивает","первого задетого врага к Мяснику.","Преграда остановит цепь."],
 				["Широкий взмах тесаком поражает","врагов перед Мясником. Подтяни врага","хуком и ударь вблизи."]]
+		_:
+			return [
+				["Бьёт по врагам впереди и оглушает обычных",
+				"противников на 0,55 с. Боссы и мини-боссы",
+				"получают урон, но продолжают атаку."],
+				["На 1,8 с снижает урон от врагов на 40%.",
+				"С рангом растёт защита. Во время стойки",
+				"можно двигаться и атаковать."]]
 
 func draw_guide() -> void:
 	ui_backdrop(1)
@@ -1839,7 +1857,7 @@ func ui_item_icon(id: String, p: Vector2, width: float=26.0) -> void:
 	draw_set_transform(p,0.0,Vector2.ONE*(width/24.0))
 	match id:
 		ShopNext.DASH_SIGIL:
-			var tone:Color=[Color("#f38572"),Color("#98daf7"),Color("#b8d687")][model.hero]
+			var tone:Color=[Color("#f38572"),Color("#98daf7"),Color("#b8d687"),ShieldInk.ACCENT][model.hero]
 			var rune:=PackedVector2Array([Vector2(-10,0),Vector2(-3,-8),Vector2(5,-9),Vector2(10,-1),Vector2(3,8),Vector2(-5,9)])
 			draw_colored_polygon(rune,tone.darkened(.63))
 			draw_polyline(rune+PackedVector2Array([rune[0]]),tone,1.3,true)
@@ -2196,7 +2214,15 @@ func draw_world() -> void:
 	if model.grounded: actor_shadow(pos-Vector2(0,1),WorldInk.height(20),.27)
 	var ink_pose:=painted_player_pose()
 	var ink_dir:=ButcherInk.facing_for(model,ink_pose) if model.hero==2 else HeroInk.facing_for(model,ink_pose)
-	if model.hero==2:
+	if model.hero==Run.STATS.SHIELDBEARER:
+		var age: float = model.elapsed-model.visual_attack_at
+		var duration: float = model.visual_attack_duration
+		var striking := duration>0.0 and age>=0.0 and age<duration
+		var swing := sin(PI*clampf(age/maxf(.001,duration),0,1)) if striking else 0.0
+		ShieldInk.paint(self,pos,WorldInk.height(81),model.visual_attack_face if striking else dir,
+			tint,stride_turns,absf(model.v.x)>10.0,not model.grounded,model.elapsed,swing,
+			striking and model.visual_attack_kind=="shield_bash",model.shield_guarding())
+	elif model.hero==2:
 		ButcherInk.paint(self,pos,WorldInk.height(81),ink_dir,tint,ink_pose,ActionInk.stance(model))
 		ButcherInk.chain(self)
 	else:

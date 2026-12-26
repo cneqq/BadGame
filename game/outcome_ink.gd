@@ -113,11 +113,14 @@ func draw(v) -> void:
 	if v.tex.has(bg):
 		v.draw_texture_rect(v.tex[bg],Rect2(8,8,678,106),false,Color(1,1,1,.28*opacity))
 	v.ui_face(Rect2(28,25,70,70),Color(LOW,opacity),gold,12)
-	Hud.icon(v,Hud.FACES[m.hero],Vector2(63,59),62,Color(1,1,1,opacity))
+	if m.hero==m.STATS.SHIELDBEARER:
+		Hud.ShieldInk.helmet(v,Vector2(63,59),Color(1,1,1,opacity))
+	else:
+		Hud.icon(v,Hud.FACES[m.hero],Vector2(63,59),62,Color(1,1,1,opacity))
 	label(v,Vector2(115,49),m.hero_name()+"   ·   Ур. "+str(m.level),16,ink,307,true)
 	label(v,Vector2(114,87),"Победа" if won else "Поражение",34,gold,300,true)
 	var sub: String = "Все локации пройдены" if won else v.battle.REGIONS[m.stage]
-	if unlocked: sub = "Открыт Мясник" if v.newest_unlock==2 else "Открыта Ледяная лучница"
+	if unlocked: sub = ["","Открыта Ледяная лучница","Открыт Мясник","Открыт Щитоносец"][v.newest_unlock]
 	Type.label(v,Vector2(388,52),sub,18,ink,273,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	Type.label(v,Vector2(388,81),v.Run.Challenge.NAMES[m.difficulty]+"   ·   "+timer(m.elapsed),16,ink,273,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	var stats := [str(m.run_kills),str(m.shop.gold),str(m.shop.net_worth())]

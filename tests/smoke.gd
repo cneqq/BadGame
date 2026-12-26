@@ -10,7 +10,7 @@ func _init() -> void:
 	call_deferred("test_game")
 
 func test_game() -> void:
-	for hero in 3:
+	for hero in Run.STATS.HEROES.size():
 		for mode in 3:
 			test_route(hero,mode,54321+hero*10+mode)
 	test_damage()
@@ -19,6 +19,7 @@ func test_game() -> void:
 	test_tool_choice()
 	test_pull()
 	test_battle_feedback()
+	test_shieldbearer()
 	await test_sound()
 	await test_menu()
 	slot.clear()
@@ -230,6 +231,42 @@ func test_battle_feedback() -> void:
 	assert(not r.foes.has(foe))
 	fx.tick(1.0)
 	assert(fx.offset(2)==Vector2.ZERO)
+
+func test_shieldbearer() -> void:
+	var r := Run.new(true)
+	r.start(Run.STATS.SHIELDBEARER,100)
+	var unlocks := preload("res://game/hero_unlocks.gd").new()
+	unlocks.save_path = "user://shield-unlock-%d.cfg" % OS.get_process_id()
+	assert(not unlocks.available(r.hero) and not unlocks.record_mine_victory(r))
+	r.stage=1
+	r.mine_boss_defeated=true
+	assert(unlocks.record_mine_victory(r))
+	unlocks.shieldbearer_unlocked=false
+	unlocks.load_saved()
+	assert(unlocks.available(r.hero))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(unlocks.save_path))
+	r.stage=0
+	var foe: Dictionary = r.foes[0]
+	foe.x=r.p.x+54
+	foe.y=r.p.y
+	foe.hover=0
+	var health: float = foe.hp
+	r.ability(0)
+	assert(foe.hp<health and foe.stun>0 and r.cooldowns[0]>0)
+	health=foe.hp
+	r.ability(0)
+	assert(foe.hp==health)
+	r.ability(1)
+	assert(r.shield_guarding())
+	health=r.hp
+	r._apply_incoming(100.0,foe)
+	assert(is_equal_approx(health-r.hp,60.0))
+	health=r.hp
+	r._apply_incoming(100.0,{})
+	assert(is_equal_approx(health-r.hp,100.0))
+	r.cooldowns[1]=Run.SHIELD_GUARD_COOLDOWN-Run.SHIELD_GUARD_TIME-.01
+	assert(not r.shield_guarding())
+	assert(Run.GhostTrace._allowed_slot(r.hero,0))
 
 func test_sound() -> void:
 	var sound := preload("res://game/soundscape.gd").new()

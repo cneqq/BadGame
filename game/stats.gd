@@ -14,8 +14,11 @@ const NEUTRALS := [
 # Archer retains her previous PvE sustain. Hunter trades base HP for a stronger kill heal.
 const ARCHER := {"hp":520.0,"mana":255.0,"damage_min":51.0,"damage_max":58.0,"hp_regen":1.85,"mana_regen":1.20,"kill_heal":0.058}
 const BUTCHER := {"hp":780.0,"mana":252.0,"damage_min":63.0,"damage_max":72.0,"hp_regen":2.4,"mana_regen":1.25,"kill_heal":0.0}
+const SHIELDBEARER := 3
+const SHIELD_STATS := {"hp":690.0,"mana":250.0,"damage_min":49.0,"damage_max":56.0,"hp_regen":2.1,"mana_regen":1.3,"kill_heal":0.0}
 const HEROES := [
 	{"name":"Охотник","sprite":"hunter","desc":"Ближний бой. Убийство лечит на 8% макс. HP", "stats":HERO, "skills":["Азарт","Кровавая метка"],"shorts":["Азарт","Метка"],"cost":[30.0,65.0]},
 	{"name":"Ледяная лучница","sprite":"archer","desc":"Дальние выстрелы, лёд и шквал стрел", "stats":ARCHER,"skills":["Морозная стрела","Шквал"],"shorts":["Мороз","Шквал"],"cost":[25.0,55.0]},
-	{"name":"Мясник","sprite":"butcher","desc":"Тяжёлый боец: подтягивает крюком и рубит тесаком", "stats":BUTCHER,"skills":["Цепной хук","Тяжёлый рассекатель"],"shorts":["Хук","Тесак"],"cost":[35.0,50.0]}
+	{"name":"Мясник","sprite":"butcher","desc":"Тяжёлый боец: подтягивает крюком и рубит тесаком", "stats":BUTCHER,"skills":["Цепной хук","Тяжёлый рассекатель"],"shorts":["Хук","Тесак"],"cost":[35.0,50.0]},
+	{"name":"Щитоносец","sprite":"shieldbearer","desc":"Ближний бой, оглушение и защитная стойка","stats":SHIELD_STATS,"skills":["Удар щитом","Стойка"],"shorts":["Щит","Стойка"],"cost":[30.0,40.0]}
 ]

@@ -60,7 +60,12 @@ const FOE_LEASH := 940.0
 const FOE_RETURN_TRIGGER := 925.0
 const FOE_REENGAGE_RANGE := 575.0
 const PLAYER_JUMP_SPEED := 422.0
-const PLAYER_SPEEDS := [260.0,228.0,205.0]
+const PLAYER_SPEEDS := [260.0,228.0,205.0,220.0]
+const SHIELD_ATTACK_INTERVAL := .64
+const SHIELD_GUARD_COOLDOWN := 9.0
+const SHIELD_GUARD_TIME := 1.8
+const SHIELD_GUARD_REDUCTION := .40
+const SHIELD_BASH_DAMAGE := 88.0
 const PLAYER_HALF := 19.0
 const PLAYER_HEIGHT := 55.0
 
@@ -250,7 +255,7 @@ func press_attack()->void:
 	else: attack()
 
 func dive_damage()->float:
-	var interval:float=[.30 if fury>0 else .56,.57,.66][hero]
+	var interval:float=[.30 if fury>0 else .56,.57,.66,SHIELD_ATTACK_INTERVAL][hero]
 	if hero==0: interval*=passives.hunter_swing_recovery(hp,max_hp)
 	var base:float=(stats().damage_min+stats().damage_max)*.5+shop.bonus("damage")
 	if hero==0 and fury>0: base*=fury_damage_multiplier(skill_ranks[0])
@@ -329,7 +334,14 @@ func stats() -> Dictionary: return hero_data().stats
 func hero_name() -> String: return hero_data().name
 func skill_name(i: int) -> String: return hero_data().skills[i]
 func short_skill(i: int) -> String: return hero_data().shorts[i]
-func mana_cost(i: int) -> float: return hero_data().cost[i]
+func mana_cost(i: int) -> float:
+	var cost: float = hero_data().cost[i]
+	if hero==STATS.SHIELDBEARER and i==1 and passives.has("calm_breath"): cost-=10.0
+	return cost
+
+func shield_guarding() -> bool:
+	var duration := SHIELD_GUARD_TIME + (.7 if passives.has("steady_guard") else 0.0)
+	return hero==STATS.SHIELDBEARER and cooldowns[1] > SHIELD_GUARD_COOLDOWN-duration
 func rank_steps(rank: int) -> int: return clampi(rank,1,MAX_SKILL_RANK)-1
 func fury_damage_multiplier(rank: int) -> float: return FURY_DAMAGE+FURY_RANK_BONUS*rank_steps(rank)
 func fury_duration(rank: int) -> float: return FURY_DURATION+FURY_RANK_DURATION*rank_steps(rank)
@@ -517,6 +529,7 @@ func press_gear_dash(direction: int) -> bool:
 		return false
 	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
 	var cooldown:=GearDash.COOLDOWN*(ShopNext.SEEKER_DASH_FACTOR if hero==0 and has_dash_sigil() else 1.0)
+	if has_dash_sigil() and shield_guarding(): cooldown=2.5
 	if not gear_dash.press(direction,elapsed,allowed,cooldown): return false
 	dash_hit_ids.clear()
 	var gap=world.short_gap(stage)
@@ -950,6 +963,8 @@ func _apply_incoming(base:float,e:Dictionary) -> void:
 	if difficulty==Challenge.HARD and not e.is_empty(): base*=1.1
 	var damage := base*(Passives.IRON_HIDE_MULT if passives.has("iron_hide") else 1.0)
 	damage *= (1.0-gear_modifier("incoming_reduction"))*(1.0-guard_scale if guard_left>0.0 else 1.0)
+	if not e.is_empty() and shield_guarding():
+		damage *= 1.0-SHIELD_GUARD_REDUCTION-.03*rank_steps(skill_ranks[1])
 	var before := hp
 	hp = maxf(0.0,hp-damage)
 	if not e.is_empty(): elites.after_hit(self,e,before-hp)
@@ -1023,6 +1038,10 @@ func attack() -> void:
 		hit_cd=.66/basic_attack_rate()
 		butcher.begin(self,"attack")
 		return
+	if hero==STATS.SHIELDBEARER:
+		hit_cd=SHIELD_ATTACK_INTERVAL/basic_attack_rate()
+		shield_strike(false)
+		return
 	visual_basic_variant = (visual_basic_variant+1)%3
 	if hero == 1:
 		attack_anim = 0.16
@@ -1043,6 +1062,30 @@ func attack() -> void:
 			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0)*swing_bonus,true,"",Vector2.ZERO,swing_bonus>1)
 			passives.refresh_bleed(e,elapsed)
 	loot.melee(self,aim,face,25.0,108.0,76.0)
+
+func shield_strike(bash: bool) -> void:
+	var duration := .36 if bash else minf(hit_cd,.36)
+	show_attack(duration,"shield_bash" if bash else "attack")
+	attack_anim=duration
+	audio_cue.emit("swing")
+	var reach := 116.0 if bash else 88.0
+	var origin := p-Vector2(0,39)
+	for enemy in foes:
+		var target := foe_center(enemy)
+		var offset := target-origin
+		var forward := offset.x*face
+		if enemy.hp<=0 or forward < -10.0 or forward > reach or absf(offset.y)>64.0: continue
+		if not clear_line(origin,target): continue
+		if bash:
+			var damage := SHIELD_BASH_DAMAGE+12.0*rank_steps(skill_ranks[0])
+			if passives.has("heavy_shield"): damage*=1.25
+			harm(enemy,damage,true,"shield_bash")
+			if enemy.hp>0 and not enemy.is_boss and not enemy.mini_boss:
+				var stun := .55+(.25 if passives.has("shield_bell") else 0.0)
+				enemy.stun=maxf(float(enemy.get("stun",0.0)),stun)
+		else:
+			harm(enemy,rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))
+	loot.melee(self,origin,face,10.0,reach,64.0)
 
 func shoot(damage: float, root_seconds: float, spread: float, shot_kind:String="attack") -> void:
 	var start := p-Vector2(0,39)
@@ -1083,11 +1126,21 @@ func home_frost_arrow(arrow: Dictionary, dt: float) -> void:
 func ability(i: int) -> void:
 	if diving or state != "combat" or night_controls_locked() or i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0 or archer_release > 0.0: return
 	if hero==2 and not butcher.action.is_empty(): return
+	if hero==STATS.SHIELDBEARER and gear_dash.active(): return
 	if mana < mana_cost(i):
 		mana_flash = 0.55
 		return
 	mana -= mana_cost(i)
 	var rank := skill_ranks[i]
+	if hero==STATS.SHIELDBEARER:
+		if i==0:
+			cooldowns[0]=4.0 if passives.has("well_drilled") else 5.0
+			hit_cd=maxf(hit_cd,.36)
+			shield_strike(true)
+		else:
+			cooldowns[1]=SHIELD_GUARD_COOLDOWN
+			audio_cue.emit("fury")
+		return
 	if hero==2:
 		butcher.begin(self,"hook" if i==0 else "cleave",rank)
 		cooldowns[i]=6.0 if i==0 else 7.0

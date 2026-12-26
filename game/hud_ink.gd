@@ -1,5 +1,7 @@
 extends RefCounted
 ## Pixel art is independent of hit testing: every actionable plate uses the owner's rectangle.
+const ShieldInk := preload("res://game/shieldbearer_ink.gd")
+const Stats := preload("res://game/stats.gd")
 const AltarInk := preload("res://game/blood_altar_ink.gd")
 const NightKeyInk := preload("res://game/night_key_ink.gd")
 const CREAM := Color("#f7f0dc")
@@ -30,13 +32,13 @@ const GLYPHS := {
 }
 
 static func skill_icon(hero: int, index: int) -> Texture2D:
-	return SKILLS[clampi(hero,0,2)][clampi(index,0,1)]
+	return SKILLS[hero][clampi(index,0,1)]
 
 static func icon(v, tex: Texture2D, center: Vector2, width: float, color: Color=Color.WHITE) -> void:
 	v.draw_texture_rect(tex,Rect2(center-Vector2.ONE*width*.5,Vector2.ONE*width),false,color)
 
 static func accent(hero:int) -> Color:
-	return [Color("#ed9884"),Color("#98d6ef"),Color("#e2b580")][clampi(hero,0,2)]
+	return [Color("#ed9884"),Color("#98d6ef"),Color("#e2b580"),ShieldInk.ACCENT][hero]
 
 static func panel(v,r:Rect2) -> void:
 	v.ui_face(Rect2(r.position+Vector2(0,2),r.size),Color("#101619aa"),Color("#10161955"),7)
@@ -55,10 +57,13 @@ static func counter(v,p:Vector2,key:String,value:float,cap:float,color:Color) ->
 static func vitals(v) -> void:
 	var m=v.model
 	var p:Vector2=Vector2(18,14)+v.hud_left_offset()
-	var hero:=clampi(m.hero,0,2)
+	var hero: int = m.hero
 	panel(v,Rect2(p,Vector2(240,55)))
 	v.ui_face(Rect2(p+Vector2(5,5),Vector2(44,45)),Color("#373438"),Color("#4b4844"),4)
-	v.draw_texture_rect(FACES[hero],Rect2(p+Vector2(6,5),Vector2(42,36)),false)
+	if hero==Stats.SHIELDBEARER:
+		ShieldInk.helmet(v,p+Vector2(26,21),Color.WHITE)
+	else:
+		v.draw_texture_rect(FACES[hero],Rect2(p+Vector2(6,5),Vector2(42,36)),false)
 	v.ui_face(Rect2(p+Vector2(5,36),Vector2(44,14)),Color("#22292d"),Color("#303538"),3)
 	v.ui_heading(Rect2(p+Vector2(5,35),Vector2(44,14)),"УР. %d"%m.level,10,CREAM)
 	var goal:int=m.xp_target()
@@ -285,7 +290,11 @@ static func battle_controls(v,edit:bool) -> void:
 			var no_mana:bool=not edit and m.mana<m.mana_cost(idx)
 			var color:Color=Color("#738ca4") if no_mana else Color.WHITE
 			if cd>0: color=Color("#83868881")
-			icon(v,skill_icon(hero,idx),c-Vector2(0,3),minf(r.size.x,r.size.y)*.66*shrink,color)
+			var width := minf(r.size.x,r.size.y)*.66*shrink
+			if hero==Stats.SHIELDBEARER:
+				ShieldInk.skill_icon(v,c-Vector2(0,3),width,idx==0,color)
+			else:
+				icon(v,skill_icon(hero,idx),c-Vector2(0,3),width,color)
 			for j in v.Run.MAX_SKILL_RANK:
 				v.draw_circle(Vector2(c.x+(j-(v.Run.MAX_SKILL_RANK-1)*.5)*5.5,r.end.y-10),1.45,accent(hero) if j<m.skill_ranks[idx] else Color("#676260"),true,-1,true)
 			if cd>0:

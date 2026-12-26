@@ -100,7 +100,8 @@ static func stock(kind:String) -> Array[Dictionary]:
 static func dash_offer(hero:int) -> Dictionary:
 	var descriptions:=["Перезарядка рывка на %d%% короче." % roundi(100.0*(1.0-SEEKER_DASH_FACTOR)),
 			"Во время рывка атаки врагов не задевают.",
-			"Рывок бьёт каждого задетого врага один раз."]
+			"Рывок бьёт каждого задетого врага один раз.",
+			"Во время Стойки рывок перезаряжается за 2,5 сек."]
 	return {"id":DASH_SIGIL,"kind":"technique","name":"Печать рывка","price":DASH_PRICE,
 			"description":descriptions[clampi(hero,0,descriptions.size()-1)]}
 
