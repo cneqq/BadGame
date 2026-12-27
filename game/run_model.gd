@@ -1657,6 +1657,7 @@ func strike_dash_path(start:Vector2, end:Vector2, requested_dx:float) -> void:
 # Flying foes lower their hover when passing underneath a scaffold.
 # Positions for both collision and visuals use this clearance, not a ray launched in wood.
 func foe_hover(e: Dictionary) -> float:
+	if e.has("creep_cast") and e.creep_cast.has("lift"): return e.creep_cast.lift
 	# Active moth paths are physically clipped, so art and hits share that
 	# exact center rather than independently flattening it beneath a plank.
 	if e.has("creep_cast") and e.creep_cast.has("dive_center"):

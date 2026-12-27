@@ -21,7 +21,7 @@ func clear_wait() -> void:
 static func solid(e: Dictionary) -> bool:
 	if float(e.get("hp",0.0))<=0.0 or e.get("is_boss",false) or float(e.get("hover",0.0))>0.0: return false
 	var cast: Dictionary=e.get("creep_cast",{})
-	return not (cast.get("kind")=="mole" and cast.get("phase")=="move")
+	return not (cast.get("kind") in ["mole","leap"] and cast.get("phase")=="move")
 
 static func half_width(e:Dictionary)->float:
 	return clampf(float(e.h)*0.22,9.0,19.0)

@@ -100,6 +100,11 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 		match a.kind:
 			"moth":
 				_moth_guide(view,a,t)
+				if a.pollen: _cloud(view,a.route.to,.45+.45*t)
+				if a.double_dive:
+					for dx in [-6,6]:
+						var tip:=toe+Vector2(dx,-74)
+						view.draw_polyline(PackedVector2Array([tip+Vector2(-4,-6),tip,tip+Vector2(4,-6)]),AMBER,2,true)
 			"stomp": _warning(view,a,Move.STOMP_RADIUS,AMBER,t)
 			"ram":
 				_charge(view,e,a,t)
@@ -113,7 +118,14 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 			"mole":
 				_warning(view,a,a.radius,EARTH,t,false)
 				view.expansion_motion.cast(view,a,toe,view.cam)
-			"toad": _spit_tell(view,a,t)
+			"toad":
+				for shot in a.shots: _spit_tell(view,shot,t)
+			"leap":
+				_warning(view,a,Move.LEAP_RADIUS,LIME,t)
+				for i in range(0,16,2):
+					var u:=i/16.0
+					var point:=Vector2(a.start).lerp(a.spot,u)-Vector2(view.cam,Move.LEAP_HEIGHT*sin(PI*u))
+					view.draw_circle(point,2.4,Color(LIME,.52+.42*t))
 			"bird":
 				var origin:Vector2=view.model.foe_center(e)
 				var dir:=(Vector2(a.aim)-origin).normalized()
@@ -132,6 +144,7 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 				view.draw_circle(origin-Vector2(view.cam,0),4.0+3.0*t,Color(PALE,.62))
 	elif a.phase=="move":
 		match a.kind:
+			"leap": _warning(view,a,Move.LEAP_RADIUS,LIME,1.0)
 			"mole":
 				_warning(view,a,a.radius,EARTH,.92)
 				_sprite(view,DUST,toe-Vector2(0,5),Vector2(52.0,26.0),Color(EARTH,.58))
@@ -204,9 +217,22 @@ static func feather(view,bolt:Dictionary) -> void:
 static func spit(view,bolt:Dictionary) -> void:
 	Venom.spit(view,bolt)
 
+static func _cloud(view,world:Vector2,alpha:float) -> void:
+	var at:=world-Vector2(view.cam,0)
+	var c:=Color("#ffe07a")
+	var radius:=Move.POLLEN_RADIUS
+	view.draw_circle(at,radius,Color(c,.17*alpha))
+	view.draw_arc(at,radius,0,TAU,48,Color(c,.85*alpha),1.6,true)
+	for i in 24:
+		var u:=fposmod(view.clock*.45+i*.27183,1.0)
+		var offset:=Vector2.from_angle(i*2.4+view.clock*.36)*radius*sqrt(u)
+		view.draw_circle(at+offset,1.4+i%3,Color(c,alpha*sin(u*PI)*.86))
+
 static func pools(view) -> void:
 	for p in view.model.creep_pools:
-		Venom.pool(view,p)
+		if p.get("pollen",false):
+			if p.ticks<Move.POOL_TICKS: _cloud(view,p.pos,minf(1,p.life*3))
+		else: Venom.pool(view,p)
 
 static func effect(view,fx:Dictionary,origin:Vector2) -> bool:
 	if fx.kind=="creep_spit_splash":

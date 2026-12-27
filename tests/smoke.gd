@@ -20,6 +20,7 @@ func test_game() -> void:
 	test_encounters()
 	test_encounter_balance()
 	test_creep_variants()
+	test_moth_toad()
 	test_pull()
 	test_battle_feedback()
 	test_boss_hud()
@@ -175,6 +176,64 @@ func test_tool_choice() -> void:
 	r.start(0,2)
 	assert(r.tools.held=="" and r.tools.offer==offered)
 	slot.clear()
+
+func test_moth_toad() -> void:
+	var r := Run.new(true)
+	r.start(0,123)
+	for scenario in ["double","pollen","leap","immune","escape","triple"]:
+		var moth:bool=scenario in ["double","pollen"]
+		var kind:="moth" if moth else "toad"
+		var e:Dictionary=r.foes.filter(func(f): return Run.CreepActions.mode(f)==kind)[0].duplicate(true)
+		e.x=270.0
+		e.home=e.x
+		e.y=r.floor_y_at(e.x)
+		e.attack_count=2 if scenario in ["pollen","triple"] else 1
+		e.returning=false
+		e.falling=false
+		r.p=Vector2(350,r.floor_y_at(350))
+		r.immunity=0
+		r.night_stun_left=0
+		r.creep_pools.clear()
+		r.bolts.clear()
+		var hp:float=r.hp
+		assert(Run.CreepActions.begin(r,e,r.p-Vector2(0,30)))
+		assert(Run.CreepActions.advance(r,e,1.2))
+		if scenario=="triple":
+			assert(r.bolts.size()==3)
+			for b in r.bolts: assert(Run.CreepActions.spit(r,b,.5))
+			assert(r.creep_pools.size()==3)
+			assert(r.creep_pools[0].pos.x<r.creep_pools[1].pos.x and r.creep_pools[1].pos.x<r.creep_pools[2].pos.x)
+			continue
+		if not moth:
+			assert(e.creep_cast.kind=="leap" and not Run.CreepContact.solid(e))
+			if scenario=="immune": r.immunity=1
+			if scenario=="escape": r.p.x+=90
+			assert(Run.CreepActions.advance(r,e,.24) and r.foe_hover(e)>70)
+			assert(Run.CreepActions.advance(r,e,.25))
+			assert((r.hp<hp)==(scenario=="leap") and (r.night_stun_left>0)==(scenario=="leap"))
+			assert(Run.CreepContact.solid(e))
+			continue
+		assert(Run.CreepActions.advance(r,e,.36))
+		assert(Run.CreepActions.advance(r,e,.36))
+		if scenario=="double":
+			assert(e.creep_cast.phase=="tell" and not e.creep_cast.double_dive)
+			for dt in [.6,.36,.36]: assert(Run.CreepActions.advance(r,e,dt))
+			assert(not e.has("creep_cast") and e.attack_count==2)
+		else:
+			assert(r.creep_pools.size()==1)
+			r.immunity=0
+			r.p.x+=100
+			hp=r.hp
+			Run.CreepActions.tick_pools(r,.34)
+			assert(r.hp==hp and r.creep_pools[0].ticks==0)
+			r.p.x-=100
+			for i in 3:
+				r.immunity=0
+				hp=r.hp
+				Run.CreepActions.tick_pools(r,.66)
+				assert(r.hp<hp)
+			Run.CreepActions.tick_pools(r,.5)
+			assert(r.creep_pools.is_empty())
 
 func test_creep_variants() -> void:
 	var r := Run.new(true)

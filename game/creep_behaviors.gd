@@ -23,7 +23,10 @@ const POOL_TIME := 2.4
 const POOL_DELAY := .20
 const POOL_STEP := .65
 const POOL_TICKS := 3
-const MAX_POOLS := 4
+const MAX_POOLS := 12
+const POLLEN_RADIUS := 57.0
+const LEAP_RADIUS := 72.0
+const LEAP_HEIGHT := 78.0
 
 static func mode(e: Dictionary) -> String:
 	if e.get("is_boss",false): return ""
@@ -80,7 +83,7 @@ static func _mole_plan(r,e:Dictionary) -> Dictionary:
 	if _mole_safe(r,e,origin): return {"spot":origin,"rear":false}
 	return {}
 
-static func begin(r, e:Dictionary, target:Vector2) -> bool:
+static func begin(r, e:Dictionary, target:Vector2,followup:=false) -> bool:
 	var kind:=mode(e)
 	if kind.is_empty(): return false
 	if e.rooted>0.0: return true
@@ -122,7 +125,8 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 		"terrain":absf(e.y-r.floor_y_at(e.x))<=.08,"rear":rear}
 	# Count successful preparations only. A missed charge retry is the same attack.
 	var alternate:bool=int(e.get("attack_count",0))%2==1
-	e.attack_count=int(e.get("attack_count",0))+1
+	var variant:=int(e.get("attack_count",0))%3
+	if not followup: e.attack_count=int(e.get("attack_count",0))+1
 	var action:Dictionary=e.creep_cast
 	if kind=="ram" and alternate and absf(r.p.x-e.x)<=STOMP_RADIUS:
 		action.kind="stomp"
@@ -135,9 +139,15 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 		action.angles=WIDE_FAN if alternate else FAN
 		if alternate: action.duration=.78
 	e.wind=action.duration
-	if kind=="moth": e.creep_cast.route=dive
+	if kind=="moth":
+		action.route=dive
+		action.double_dive=variant==1 and not followup
+		action.pollen=variant==2 and not followup
+		if followup: action.duration=.58
+		if action.pollen: action.duration=.8
+		e.wind=action.duration
 	if kind=="toad":
-		var cast:Dictionary=e.creep_cast
+		var cast:Dictionary=action
 		var origin:Vector2=r.foe_center(e)+Vector2(aim*7.0,-6.0)
 		var floor:float=r.floor_y_at(spot.x)
 		var aim_y:=floor
@@ -145,7 +155,39 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 		cast.origin=origin
 		# Aim slightly into the surface, then report first actual collision.
 		cast.target=Vector2(spot.x,aim_y+.4)
-		cast.preview=SpitPath.trace(r,origin,cast.target,0.0,1.0)
+		if variant==1 and _can_leap(r,e,spot):
+			cast.kind="leap"
+			cast.duration=.86
+		else:
+			cast.triple=variant!=0
+			if cast.triple: cast.duration=1.02
+			_plan_spit(r,cast)
+		e.wind=cast.duration
+	return true
+
+static func _plan_spit(r,a:Dictionary) -> void:
+	a.shots=[]
+	for dx in ([-110.0,0.0,110.0] if a.triple else [0.0]):
+		var target:Vector2=a.target
+		if dx!=0:
+			target.x=clampf(target.x+dx,1,r.width()-1)
+			target.y=r.floor_y_at(target.x)+.4
+			for deck:Rect2 in r.combat_solids:
+				if absf(deck.position.y-a.target.y)<2 and target.x>=deck.position.x and target.x<=deck.end.x:
+					target.y=deck.position.y+.4
+		a.shots.append({"target":target,"preview":SpitPath.trace(r,a.origin,target,0,1)})
+
+static func _can_leap(r,e:Dictionary,spot:Vector2) -> bool:
+	if not _mole_safe(r,e,spot): return false
+	var start:=Vector2(e.x,e.y)
+	var prev:=start
+	for i in range(1,13):
+		var t:=i/12.0
+		var point:=start.lerp(spot,t)-Vector2(0,LEAP_HEIGHT*sin(PI*t))
+		for dx in [-16,0,16]:
+			var head:=point+Vector2(dx,-54)
+			if not r.clear_line(prev+Vector2(dx,-54),head) or not r.clear_line(head,point+Vector2(dx,-2)): return false
+		prev=point
 	return true
 
 # One readable second attempt, never a loop. A collision, frozen cast or
@@ -221,7 +263,7 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 				for deck:Rect2 in r.combat_solids:
 					if absf(deck.position.y-r.p.y)<2 and x>=deck.position.x and x<=deck.end.x: y=deck.position.y
 				a.target=Vector2(x,y+.4)
-				a.preview=SpitPath.trace(r,a.origin,a.target,0,1)
+				_plan_spit(r,a)
 		if kind=="moth":
 			var origin:Vector2=a.start
 			var wave:=sin(t*TAU)*(13.0+5.0*sin(t*PI))
@@ -250,15 +292,20 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 			if _ground_has(r,a.spot,STOMP_RADIUS,a.terrain): r.take_hit(e)
 			_end(r,e)
 			return true
+		if kind=="leap":
+			a.phase="move"
+			a.age=0.0
+			a.duration=.48
+			return true
 		if kind=="toad":
-			# Stay braced for the same interval as the old leap. Once released
-			# the projectile is independent, as with ordinary bird feathers.
+			# Released projectiles outlive an interrupted cast.
 			a.phase="flight"
 			a.age=0.0
 			a.duration=SpitPath.DURATION
-			r.bolts.append({"kind":"creep_spit","pos":a.origin,"source":e,
-				"vel":Vector2(a.target)-Vector2(a.origin),"origin":a.origin,
-				"target":a.target,"age":0.0})
+			for shot in a.shots:
+				r.bolts.append({"kind":"creep_spit","pos":a.origin,"source":e,
+					"vel":Vector2(shot.target)-Vector2(a.origin),"origin":a.origin,
+					"target":shot.target,"age":0.0})
 			return true
 		a.phase="move"
 		a.age=0.0
@@ -272,6 +319,19 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 		if t>=1.0: _end(r,e)
 		return true
 
+	if kind=="leap":
+		e.x=lerpf(a.start.x,a.spot.x,t)
+		var baseline:=lerpf(a.start.y,a.spot.y,t)
+		e.y=r.floor_y_at(e.x) if a.terrain else baseline
+		a.lift=e.y-baseline+LEAP_HEIGHT*sin(PI*t)
+		if t>=1:
+			_effect(r,"creep_spit_splash",a.spot,.30)
+			if _ground_has(r,a.spot,LEAP_RADIUS,a.terrain):
+				var before:float=r.hp
+				r.take_hit(e)
+				if r.hp<before: r.stun_on_night_impact(.38)
+			_end(r,e)
+		return true
 	if kind=="moth": return _advance_moth(r,e,a,t,dt)
 
 	var start:Vector2=a.start
@@ -303,7 +363,11 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 static func _advance_moth(r,e:Dictionary,a:Dictionary,t:float,dt:float) -> bool:
 	if a.phase=="recall":
 		var from:Vector2=a.recall_from
-		if MothDive.fly(r,e,a,from.lerp(a.route.origin,t),dt) or t>=1.0: _end(r,e)
+		var blocked:=MothDive.fly(r,e,a,from.lerp(a.route.origin,t),dt)
+		if blocked or t>=1.0:
+			_end(r,e)
+			if not blocked and a.double_dive and not e.falling and absf(r.p.x-e.x)<=e.range+60:
+				begin(r,e,r.p-Vector2(0,30),true)
 		return true
 	var last:Vector2=a.dive_center
 	var from:Vector2=a.route.from
@@ -314,6 +378,10 @@ static func _advance_moth(r,e:Dictionary,a:Dictionary,t:float,dt:float) -> bool:
 		a.spent=true
 		r.take_hit(e)
 	if t<1.0 and not stopped: return true
+	if a.pollen and not stopped:
+		while r.creep_pools.size()>=MAX_POOLS: r.creep_pools.pop_front()
+		r.creep_pools.append({"pollen":true,"pos":a.dive_center,"life":POOL_TIME,"ticks":0,"next":.32,
+			"hit":{"style":"pollen","damage_min":e.damage_min*.32,"damage_max":e.damage_max*.32}})
 	# Return to the launch side without another damaging sweep. Recovery
 	# is concurrent with recall, exactly as with the old moth dive.
 	a.phase="recall"
@@ -383,9 +451,8 @@ static func spit(r,bolt:Dictionary,dt:float) -> bool:
 	return after>=1.0
 
 static func _add_pool(r,e:Dictionary,spot:Vector2,terrain:bool,support:Rect2=Rect2()) -> void:
-	for i in range(r.creep_pools.size()-1,-1,-1):
-		if r.creep_pools[i].owner==e.combat_id: r.creep_pools.remove_at(i)
-	if r.creep_pools.size()>=MAX_POOLS: r.creep_pools.pop_front()
+	# Each spit in the same volley leaves an independent pool.
+	while r.creep_pools.size()>=MAX_POOLS: r.creep_pools.pop_front()
 	var bounds:=Vector2(spot.x-IMPACT_RADII.toad,spot.x+IMPACT_RADII.toad)
 	bounds.x=maxf(bounds.x,0.0)
 	bounds.y=minf(bounds.y,r.width())
@@ -404,6 +471,13 @@ static func tick_pools(r,dt:float) -> void:
 			r.creep_pools.remove_at(i)
 			continue
 		pool.next=maxf(0.0,pool.next-dt)
+		if pool.get("pollen",false):
+			var center:Vector2=r.p-Vector2(0,30)
+			if pool.next<=0 and pool.ticks<POOL_TICKS and center.distance_to(pool.pos)<=POLLEN_RADIUS and r.clear_line(pool.pos,center):
+				pool.ticks+=1
+				pool.next=POOL_STEP
+				r.take_hit(pool.hit)
+			continue
 		var bounds:Vector2=pool.bounds
 		if pool.next<=.00001 and pool.ticks < POOL_TICKS and r.p.x>=bounds.x and r.p.x<=bounds.y and _ground_has(r,pool.pos,float(IMPACT_RADII.toad),pool.terrain):
 			pool.ticks+=1

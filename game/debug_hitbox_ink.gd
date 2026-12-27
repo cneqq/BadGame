@@ -253,6 +253,9 @@ func hazards(r)->void:
 		elif kind!="creep_feather" or not b.volley.spent: ring(kind,"damage",b.pos,41.0 if kind=="gust" else (18.0 if kind=="creep_feather" else 24.0))
 	for pool:Dictionary in r.creep_pools:
 		if pool.ticks>=r.CreepActions.POOL_TICKS: continue
+		if pool.get("pollen",false):
+			ring("pollen","damage",pool.pos,r.CreepActions.POLLEN_RADIUS)
+			continue
 		var x:float=maxf(clip.position.x,pool.bounds.x)
 		var end:float=minf(clip.end.x,pool.bounds.y)
 		# Ground-following ink avoids drawing a rectangular pool across two
