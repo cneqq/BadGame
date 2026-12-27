@@ -15,6 +15,7 @@ const MAX_CHARGE_DAMAGE_SCALE := 4.0
 
 ## Explicit summon registry. Add future regular swamp archetypes here after their
 ## friendly template exists. Boss and temporary flags are still checked separately.
+const SUMMON_DAMAGE_SOURCE := "human_summon"
 const SUMMON_ARCHETYPES := [
 	"creature_moth", "creature_ram", "creature_mole", "creature_bird", "creature_toad",
 ]
@@ -161,6 +162,7 @@ func fist_hit_damage(base_damage: float, attacker_x: float, target_x: float, tar
 func record_kill(foe: Dictionary) -> bool:
 	if not foe.has("hp") or not is_finite(float(foe.hp)) or float(foe.hp) > 0.0:
 		return false
+	if foe.get("slain_by_kind","")==SUMMON_DAMAGE_SOURCE: return false
 	if not foe.get("slain_by_hero", false) or not foe.has("is_boss") or foe.is_boss or foe.get("mini_boss", false):
 		return false
 	if foe.get("elite_add", false) or foe.get("hero_summon", false) or foe.get("event_enemy", false):
@@ -170,6 +172,9 @@ func record_kill(foe: Dictionary) -> bool:
 		return false
 	_last_creep = archetype
 	return true
+
+func summon_archetype() -> String:
+	return _last_creep if altered else ""
 
 ## Invoke after validating that an ally can be spawned; the caller owns the
 ## friendly actor/AI and any duration/cooldown. Keep HP > 0, spend only when
