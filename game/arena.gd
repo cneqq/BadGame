@@ -2019,6 +2019,7 @@ func draw_world() -> void:
 		actor_transform(Vector2.ZERO)
 		MarshInk.paint(self)
 		draw_projectiles_and_hero()
+		MarshInk.surface(self)
 		_world_draw_y=0
 		actor_transform(Vector2.ZERO)
 		return
@@ -2280,9 +2281,7 @@ func draw_projectiles_and_hero() -> void:
 	for a in model.arrows:
 		if a.get("shot_kind","")=="snap":
 			var orb:Vector2=a.pos-Vector2(cam,0)
-			draw_line(orb-a.vel*.055,orb,Color("#bf67ff99"),9,true)
-			draw_circle(orb,14,Color("#c865ff88"))
-			draw_circle(orb,7,LIGHT)
+			HumanInk.shot(self,orb,a.vel,model.elapsed)
 			continue
 		if a.get("shot_kind","")=="volley":
 			FX.volley_arrow(self,Vector2(a.pos)-Vector2(cam,0),a.vel)

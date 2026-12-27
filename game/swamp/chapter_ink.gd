@@ -1,57 +1,110 @@
 extends RefCounted
-const SKY=preload("res://assets/swamp_view.png")
-const ART=preload("res://assets/swamp_sprites.png")
+const Filter=preload("res://game/sprite_filter.gd")
+const Ground=preload("res://game/terrain_ink.gd")
+const BEAM=preload("res://assets/wood/forest/scaffold_deck.png")
+static var SKY:=Filter.smooth(preload("res://assets/swamp_view.png"))
+static var ART:=Filter.smooth(preload("res://assets/swamp_sprites.png"))
 const GREEN=Color("#b8f453")
 const FRAMES={"seeker":8,"butcher":10,"drow":12,"marsh_fish":5,"marsh_boar":7}
 const SOURCE=[Rect2(8,67,296,219),Rect2(317,46,306,235),Rect2(631,60,309,207),Rect2(951,26,297,246),
 	Rect2(11,319,293,293),Rect2(325,340,296,260),Rect2(641,323,280,290),Rect2(945,328,306,270)]
 static func tile(v,index:int,box:Rect2,tint:=Color.WHITE)->void:
 	v.draw_texture_rect_region(ART,box,SOURCE[index],tint)
+
+static func fade(v,box:Rect2,top:Color,bottom:Color)->void:
+	v.draw_polygon(PackedVector2Array([box.position,Vector2(box.end.x,box.position.y),box.end,Vector2(box.position.x,box.end.y)]),PackedColorArray([top,top,bottom,bottom]))
+
+static func soil(v,left:float,right:float,y:float,depth:float,tone:Color,source_y:=0.0)->void:
+	var art:Texture2D=Ground.MATERIALS[0]
+	var width:=float(art.get_width())
+	for i in range(floori(left/width),ceili(right/width)):
+		var a:=maxf(left,i*width)
+		var b:=minf(right,(i+1)*width)
+		Ground.quad(v,art,Vector2(a-v.cam,y),Vector2(b-v.cam,y),depth,a/width-i,b/width-i,source_y,minf(depth,art.get_height()-source_y),tone)
+
+static func reeds(v,foot:Vector2,seed_index:int,scale:float)->void:
+	for j in 7:
+		var root:=foot+Vector2(j*3-9,1)*scale
+		var tip:=root+Vector2((j-3)*4,-11-14*absf(sin(seed_index*5+j*7.4)))*scale
+		v.draw_colored_polygon(PackedVector2Array([root-Vector2(2,0),tip,root+Vector2(2,0)]),Color("#617952") if j%2 else Color("#385744"))
+
+static func bridge(v,deck:Rect2)->void:
+	var a:=deck.position-Vector2(v.cam,0)
+	var b:=a+Vector2(deck.size.x,0)
+	for x in [a.x+12,b.x-12]:
+		var direction:=1 if x<a.x+50 else -1
+		v.actor_transform(Vector2(x,a.y+49),-.71 if direction==1 else PI+.71)
+		v.draw_texture_rect(BEAM,Rect2(0,-5,60,10),false,Color("#8c846e"))
+		v.actor_transform(Vector2(x,a.y),PI*.5)
+		v.draw_texture_rect(BEAM,Rect2(-29,-7,495-a.y,14),false,Color("#938873"))
+		v.actor_transform(Vector2.ZERO)
+		for j in 3: v.draw_line(Vector2(x-6,a.y-24+j*3),Vector2(x+6,a.y-23+j*3),Color("#ccac79"),2)
+	var rope:=PackedVector2Array()
+	for i in 25:
+		rope.append(Vector2(lerpf(a.x+12,b.x-12,i/24.0),a.y-22+13*sin(PI*i/24)))
+	v.draw_polyline(rope,Color("#231c23"),4,true)
+	v.draw_polyline(rope,Color("#967946"),2,true)
+	for j in 2:
+		v.draw_texture_rect(BEAM,Rect2(a+Vector2(deck.size.x*j*.5,0),Vector2(deck.size.x*.5,deck.size.y)),false,Color("#bbac93"))
+
 static func paint(v)->void:
 	var r=v.model
 	var m=r.swamp
 	var area:Rect2=v.gutter.area
 	area.size.y-=v._world_draw_y
 	var size:=Vector2(maxf(area.size.x+260,area.size.y*3),area.size.y)
-	v.draw_texture_rect(SKY,Rect2(area.position-Vector2((size.x-area.size.x)*v.cam/(m.LENGTH-960),0),size),false)
-	for i in 12:
-		var x:float=145+i*346-v.cam*.88
-		if x<area.position.x-250 or x>area.end.x: continue
-		tile(v,3 if i%2 else 1,Rect2(x,242,223,174),Color(.51,.68,.67,.83))
+	var offset:=clampf(v.cam/(m.LENGTH-960),0,1)
+	v.draw_texture_rect(SKY,Rect2(area.position-Vector2((size.x-area.size.x)*offset,0),size),false,Color("#c1d3d5"))
+	fade(v,Rect2(area.position.x,150,area.size.x,area.end.y-150),Color("#7fa8a500"),Color("#7fa8a5f0"))
 	for i in 7:
 		var x:float=fposmod(i*276-v.cam*.4-m.age*13,1740)-350
-		v.Venom.glow(v,Vector2(x,347+24*sin(i)),440,108,Color("#abd6ae"),.13)
-	for span in [Vector2(-320,420),Vector2(966,1240),Vector2(1786,3120),Vector2(3666,4400)]:
-		var n:=ceili((span.y-span.x)/184)
-		var step:float=(span.y-span.x)/n
-		for i in n:
-			var x:float=span.x+i*step-v.cam
-			if x<area.position.x-200 or x>area.end.x: continue
-			v.draw_rect(Rect2(x,418,step+1,maxf(170,area.end.y-418)),Color("#201d20"))
-			tile(v,0,Rect2(x-5,381,step+10,145))
-			if i%3==0: tile(v,4,Rect2(x+34,335,87,75))
+		v.Venom.glow(v,Vector2(x,347+24*sin(i)),440,108,Color("#abd6ae"),.22)
+	var left:float=area.position.x+v.cam
+	var right:float=area.end.x+v.cam
+	var bank:float=m.BANK
+	for i in range(floori(left/173),ceili(right/173)+1):
+		var x:=i*173.0+34
+		if m.floor_at(x)!=bank: continue
+		var foot:=Vector2(x-v.cam,bank)
+		reeds(v,foot,i,1.1)
+		if posmod(i,4)==1:
+			tile(v,4,Rect2(foot-Vector2(28,47),Vector2(55,51)),Color("#859aa5"))
+			v.Venom.glow(v,foot-Vector2(0,29),86,55,GREEN,.24)
+		elif posmod(i,5)==0:
+			tile(v,1,Rect2(foot-Vector2(78,68),Vector2(176,106)),Color("#596d70"))
+	var bed:float=m.floor_at(m.water.pools[0].get_center().x)
+	soil(v,left,right,bed,area.end.y-bed,Color("#a1c6b6"),bed-bank)
+	var cursor:=left
+	for pool in m.water.pools:
+		if pool.end.x<=left or pool.position.x>=right: continue
+		if cursor<pool.position.x: soil(v,cursor,pool.position.x,bank,bed-bank,Color("#a1c6b6"))
+		cursor=pool.end.x
+		for side in [-1,1]:
+			var x:float=(pool.position.x if side==1 else pool.end.x)-v.cam
+			var edge:=Vector2(x,bank)
+			for k in 4:
+				var p:=edge+Vector2(0,12+k*10)
+				var d:=Vector2(side*(6+k*4),0)
+				v.draw_colored_polygon(PackedVector2Array([p-Vector2(0,8),p+d,p+d*.7+Vector2(0,8),p+Vector2(0,10)]),Color("#343933"))
+		for edge in [pool.position.x,pool.end.x]:
+			reeds(v,Vector2(edge-v.cam,bank),int(edge),.74)
+	if cursor<right: soil(v,cursor,right,bank,bed-bank,Color("#a1c6b6"))
 	for deck in m.decks:
-		tile(v,2,Rect2(deck.position-Vector2(v.cam,43),Vector2(deck.size.x,90)))
+		if deck.end.x>left and deck.position.x<right: bridge(v,deck)
 	for i in m.water.islands.size():
-		var p:Vector2=m.water.deck(i).position-Vector2(v.cam,0)
-		tile(v,0,Rect2(p-Vector2(0,13),Vector2(110,72)),Color("#ffb17a") if m.water.phase(i)==1 else Color.WHITE)
-	for i in m.water.pools.size():
-		var pool:Rect2=m.water.water_rect(i)
-		pool.position.x-=v.cam
-		pool.size.y=area.end.y-pool.position.y+2
-		v.draw_rect(pool,Color("#234832de"))
-		for k in 6:
-			var band:=Rect2(pool.position+Vector2(0,4+k*14),Vector2(pool.size.x,14))
-			v.draw_rect(band,Color(.04,.11,.14,.08+k*.095))
-		for j in 35:
-			var x:float=pool.position.x+7+j*15.5
-			var y:float=pool.position.y+2*sin(m.age*3+j*.9)
-			v.draw_line(Vector2(x-7,y),Vector2(x+9,y),GREEN,2,true)
-			var u:=fposmod(m.age*.6+j*.36,1)
-			v.draw_arc(Vector2(x,y+21-u*39),2+u*3,0,TAU,10,Color(GREEN,1-u),1.4)
+		var island:Rect2=m.water.deck(i)
+		if island.end.x<left or island.position.x>right: continue
+		var p:=island.position-Vector2(v.cam,0)
+		var tint:=Color("#e99570") if m.water.phase(i)==1 else Color("#98b590")
+		tile(v,0,Rect2(p-Vector2(2,13),Vector2(island.size.x+4,56)),tint)
+		soil(v,island.position.x,island.end.x,island.position.y,12,tint)
+	fade(v,Rect2(area.position.x,bank+22,area.size.x,area.end.y-bank-22),Color("#09152200"),Color("#091522ec"))
+
 	for e in r.foes:
 		var pos:=Vector2(e.x-v.cam,e.y)
 		if pos.x<area.position.x-200 or pos.x>area.end.x+200: continue
+		if e.style!="marsh_fish" and not e.get("falling",false):
+			v.Venom.glow(v,pos,100 if e.is_boss else 65,13,Color("#0c101b"),.85)
 		if e.style=="marsh_fish" and e.wind<=0 and e.get("surge",0)<=0:
 			v.draw_arc(Vector2(pos.x,418),18,PI,TAU,16,Color(GREEN,.42),2)
 			continue
@@ -59,7 +112,7 @@ static func paint(v)->void:
 		var moving:bool=e.get("surge",0)>0
 		if (e.is_boss and (e.wind>0 or moving)) or (moving and frame==5): frame+=1
 		var src:Rect2=SOURCE[frame] if frame<8 else Rect2((frame%4)*313.5+3,(frame>>2)*313.5+3,307,307)
-		var h:=119.0 if e.is_boss else 69.0
+		var h:=112.0 if e.is_boss else 60.0
 		if e.wind>0:
 			var a:Vector2=r.foe_center(e)-Vector2(v.cam,0)
 			var b:Vector2=e.aim_point-Vector2(v.cam,0)
@@ -71,12 +124,41 @@ static func paint(v)->void:
 				for angle in ([-.16,0,.16] if e.style=="drow" else [0]):
 					v.draw_line(a,a+a.direction_to(b).rotated(angle)*640,Color(GREEN,.22),42)
 			else: v.draw_line(a,Vector2(e.to_x-v.cam,a.y),Color(GREEN,.34),96)
-		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.55,-h,h*1.1,h),src,Color.WHITE if e.flash<=0 else Color(1.7,1.7,1.7))
+		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color("#c7cddd") if e.flash<=0 else Color(1.7,1.7,1.7))
 		v.strip(Rect2(pos.x-39,pos.y-h-12,78,6),e.hp,e.max_hp,v.RED)
+static func surface(v)->void:
+	var m=v.model.swamp
+	var area:Rect2=v.gutter.area
+	for i in m.water.pools.size():
+		var pool:Rect2=m.water.water_rect(i)
+		pool.position.x-=v.cam
+		if pool.end.x<area.position.x or pool.position.x>area.end.x: continue
+		var y:=pool.position.y
+		var left:=pool.position.x
+		var w:=pool.size.x
+		var depth:=minf(53,area.end.y-v._world_draw_y-y)
+		fade(v,Rect2(left,y,w,depth),Color("#60995585"),Color("#0c32347d"))
+		fade(v,Rect2(left,y+depth,w,minf(59,area.end.y-v._world_draw_y-y-depth+1)),Color("#0c32347d"),Color("#09152200"))
+		for side in [-1,1]:
+			var edge:=Vector2(left if side==1 else left+w,y+6)
+			v.Venom.glow(v,edge,65,58,Color("#88ab58"),.32)
+		var wave:=PackedVector2Array()
+		for j in 71:
+			wave.append(Vector2(left+w*j/70.0,y+1.4*sin(m.age*2.7+j*.55)))
+		v.draw_polyline(wave,Color("#92bd62a0"),5,true)
+		v.draw_polyline(wave,Color("#dbed94"),1.4,true)
+		for j in 24:
+			var x:float=left+18+fposmod(j*129.8+m.age*6,w-36)
+			var p:=Vector2(x,y+5+fposmod(j*33.8,46))
+			v.draw_line(p,p+Vector2(7+5*cos(m.age+j),0),Color("#b4db8b65"),1.6,true)
+			if j%3!=0: continue
+			var u:=fposmod(m.age*.44+j*.37,1)
+			v.draw_arc(Vector2(x,y+23-u*39),2+u*2,0,TAU,12,Color(GREEN,.75*(1-u)),1.3,true)
+
 static func overlay(v)->void:
 	var m=v.model.swamp
 	if m.age<m.until:
-		var box:=Rect2(191,137,578,43)
+		var box:=Rect2(272,77,416,40)
 		v.ui_face(box,Color("#0c171cdd"),GREEN.darkened(.5),8)
 		v.middle(box,m.caption,18,v.LIGHT)
 	if m.sink>0:

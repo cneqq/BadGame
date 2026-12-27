@@ -67,7 +67,7 @@ static func vitals(v) -> void:
 	panel(v,Rect2(p,Vector2(240,55)))
 	v.ui_face(Rect2(p+Vector2(5,5),Vector2(44,45)),Color("#373438"),Color("#4b4844"),4)
 	if hero==4:
-		v.HumanInk.icon(v,Rect2(p+Vector2(6,5),Vector2(42,40)),0,m.human.altered)
+		v.HumanInk.icon(v,Rect2(p+Vector2(6,5),Vector2(42,31)),0,m.human.altered)
 	elif hero==Stats.SHIELDBEARER:
 		ShieldInk.helmet(v,p+Vector2(26,21),Color.WHITE)
 	else:
@@ -309,8 +309,9 @@ static func battle_controls(v,edit:bool) -> void:
 			var shape := corners(image_box).slice(0,8)
 			var uv := PackedVector2Array()
 			for point in shape: uv.append((point-image_box.position)/image_box.size)
-			if hero==4: v.HumanInk.icon(v,image_box,idx+1,m.human.altered,color)
-			else: v.draw_polygon(shape,PackedColorArray([color]),uv,skill_icon(hero,idx))
+			if hero==4:
+				for i in uv.size(): uv[i]=v.HumanInk.icon_uv(idx+1,m.human.altered,uv[i])
+			v.draw_polygon(shape,PackedColorArray([color]),uv,v.HumanInk.ICONS if hero==4 else skill_icon(hero,idx))
 			for j in v.Run.MAX_SKILL_RANK:
 				v.draw_circle(Vector2(c.x+(j-(v.Run.MAX_SKILL_RANK-1)*.5)*5.5,r.end.y-10),1.45,accent(hero) if j<m.skill_ranks[idx] else Color("#676260"),true,-1,true)
 			if cd>0:

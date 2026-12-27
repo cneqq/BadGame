@@ -1,17 +1,55 @@
 extends RefCounted
-const ART=preload("res://assets/human_forms.png")
-const ICONS=preload("res://assets/human_icons.png")
+const Filter=preload("res://game/sprite_filter.gd")
+static var ART:=Filter.smooth(preload("res://assets/human_forms.png"))
+static var ICONS:=Filter.smooth(preload("res://assets/human_icons.png"))
 const ACCENT=Color("#d699ff")
 const RUN=[1,2,3,2]
-const FIST=Rect2(807,350,123,128)
+# Sheet coordinates of the body's weight-bearing point, independent of extended limbs.
+const ANCHORS=[Vector2(151,299),Vector2(448,298),Vector2(766,296),Vector2(1087,302),
+	Vector2(150,575),Vector2(441,604),Vector2(750,605),Vector2(1055,605),
+	Vector2(155,926),Vector2(449,926),Vector2(771,925),Vector2(1084,926),
+	Vector2(145,1212),Vector2(449,1228),Vector2(746,1228),Vector2(1096,1228)]
+
+static func icon_uv(index:int,altered:bool,uv:Vector2)->Vector2:
+	return (Vector2(index,int(altered))*512+Vector2.ONE*10+uv*492)/Vector2(ICONS.get_size())
+
 static func icon(v,box:Rect2,index:int,altered:bool,tint:=Color.WHITE)->void:
-	v.draw_texture_rect_region(ICONS,box,Rect2(index*512+4,516 if altered else 4,504,504),tint)
+	var src:=Rect2(icon_uv(index,altered,Vector2.ZERO)*ICONS.get_size(),Vector2(492,492))
+	if box.size.y<box.size.x:
+		src.position.y+=57
+		src.size.y=365
+	v.draw_texture_rect_region(ICONS,box,src,tint)
 
 static func paint(v,feet:Vector2,face:int,frame:int,height:float,tint:=Color.WHITE)->void:
-	var size:=Vector2.ONE*height
-	var cell:=Rect2((frame%4)*313.5+1,(frame>>2)*313.5+1,311,310)
-	if frame==4: cell.size.y=245
-	v.creep_picture(feet,face,ART,Rect2(-size.x*.5,-size.y,size.x,size.y),cell,tint)
+	var cell_size:=Vector2(ART.get_size())/4.0
+	var cell:=Rect2(Vector2(frame%4,frame>>2)*cell_size,cell_size).grow(-5)
+	var scale:=height/266.0
+	var pivot:Vector2=ANCHORS[frame]
+	v.creep_picture(feet,face,ART,Rect2((cell.position-pivot)*scale,cell.size*scale),cell,tint)
+
+static func flare(v,at:Vector2,radius:float,color:Color,time:float)->void:
+	v.Venom.glow(v,at,radius*4,radius*4,color,.45)
+	for j in 3:
+		var angle:=time*6+j*TAU/3
+		v.draw_arc(at,radius,angle,angle+1.4,12,color,2,true)
+		v.draw_circle(at+Vector2.from_angle(angle)*radius,2,Color.WHITE)
+	v.draw_circle(at,radius*.58,Color(color,.68))
+	v.draw_circle(at,radius*.32,Color("#fff6e3"))
+
+static func shot(v,at:Vector2,velocity:Vector2,time:float)->void:
+	var hand:Vector2=v.model.p+Vector2(v.model.face*47-v.cam,-58)
+	var casting:bool=v.model.human.action_left>0 and v.model.human.pose==6 and at.distance_to(hand)<104
+	var tail:=at-velocity.normalized()*44
+	if casting:
+		tail=hand
+		v.Venom.glow(v,hand,30,30,ACCENT,.65)
+	var side:=(at-tail).normalized().orthogonal()
+	for k in [-1,1]:
+		var trail:=PackedVector2Array()
+		for j in 12:
+			trail.append(at.lerp(tail,j/11.0)+side*(k*7*sin(j*.47+time*15)*sin(PI*j/11)))
+		v.draw_polyline(trail,Color("#b75cffb0"),3,true)
+	flare(v,at,12,ACCENT,time)
 
 static func live(v,pos:Vector2,tint:Color)->void:
 	var r=v.model
@@ -26,17 +64,27 @@ static func live(v,pos:Vector2,tint:Color)->void:
 		var t:float=h.switch_fx/.55
 		for i in 3:
 			v.draw_arc(center,14+65*(1-t),i*TAU/3+t*4,i*TAU/3+t*4+1.6,22,Color(ACCENT,t),5,true)
-	paint(v,pos,r.face,pose+(8 if h.altered else 0),92,tint)
+	var power:=clampf((h._held-.17)/(h.charge_limit(r)-.17),0,1)
+	if r.grounded: v.Venom.glow(v,pos,74,11,Color("#0b1120"),.82)
+	var height:=78.0
+	if pose==5 and not h.altered: height+=power*6
+	paint(v,pos,r.face,pose+(8 if h.altered else 0),height,tint)
 	if h._held>.17:
-		var power:=clampf((h._held-.17)/(h.charge_limit(r)-.17),0,1)
-		var at:=center+Vector2(r.face*22,1)
+		var at:=pos+Vector2(1,-34) if h.altered else pos+Vector2(r.face*31,-37)
+		var tone:=ACCENT if h.altered else Color("#ffb453")
 		if h.altered:
-			v.draw_circle(at,10+power*20,Color(ACCENT,.65))
-			v.draw_circle(at,4+power*11,Color.WHITE)
+			flare(v,at,6+power*14,tone,r.elapsed)
 		else:
-			var size:=20+power*32
-			v.creep_picture(at,r.face,ART,Rect2(-size*.5,-size*.5,size,size),FIST,tint)
-		v.draw_arc(at,29,-PI*.5,power*TAU-PI*.5,32,ACCENT,3,true)
+			# The whole wrapped fist, anchored at the wrist, with no rectangular cut through the arm.
+			var size:=15+power*16
+			v.Venom.glow(v,at,size*2,size*2,tone,.5)
+			v.creep_picture(at,r.face,ART,Rect2(-size*.55,-size*.53,size,size),Rect2(798,366,137,137),tint)
+		v.draw_arc(at,23,-PI*.5,power*TAU-PI*.5,32,tone,2,true)
+	if h.action_left>0 and not h.altered:
+		var phase:float=1-h.action_left/.26
+		var point:=center+Vector2(r.face*(44+phase*19),-5)
+		var turn:=0.0 if r.face==1 else PI
+		v.draw_arc(point,12+phase*22,turn-1.1,turn+1.1,18,Color(1,.73,.32,1-phase),4,true)
 	for e in r.foes:
 		if h._weak_timers.has(e.combat_id):
 			var spot:Vector2=r.foe_center(e)-Vector2(v.cam+e.facing*19,0)
