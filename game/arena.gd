@@ -3,6 +3,7 @@ const CabinInk = preload("res://game/cabin_ink.gd")
 const EncounterInk = preload("res://game/encounter_ink.gd")
 const ToolInk = preload("res://game/field_tool_ink.gd")
 const TerrainInk=preload("res://game/terrain_ink.gd")
+const HallInk=preload("res://game/hidden_hall_ink.gd")
 const GhostInk=preload("res://game/ghost_ink.gd")
 const DebugHitboxInk=preload("res://game/debug_hitbox_ink.gd")
 const ActionInk=preload("res://game/action_ink.gd")
@@ -303,6 +304,9 @@ func local_pointer(p: Vector2) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.canceled:
+			if overlay=="hall":
+				held.erase(event.index)
+				return
 			if overlay=="encounter": return
 			cancel_pointer_dash_tap(event.index)
 			if landing_tap_owner==event.index: landing_tap_until=-1.0
@@ -345,6 +349,10 @@ func _input(event: InputEvent) -> void:
 			if passive_draft_active(): passive_draft_key(event.keycode,event.shift_pressed)
 			elif not shop_preview_id.is_empty() and event.keycode in [KEY_ENTER,KEY_KP_ENTER]: shop_preview_id=""
 			elif event.keycode == KEY_ENTER and not shop_exit_confirm: start_prepared()
+			return
+		if overlay=="hall":
+			if event.keycode in [KEY_SPACE,KEY_UP,KEY_W]: model.hall.jump()
+			elif event.keycode==KEY_F: clear_overlay()
 			return
 		if overlay=="encounter":
 			if event.keycode in [KEY_1,KEY_2,KEY_3]: choose_encounter(event.keycode-KEY_1)
@@ -473,6 +481,10 @@ func movement_axis(left: bool, right: bool) -> float:
 	return float(int(right)-int(left))
 
 func _physics_process(dt: float) -> void:
+	if overlay=="hall":
+		var keys:=held.values()
+		model.hall.step(model,dt,movement_axis(keys.has("left") or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A),keys.has("right") or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)))
+		return
 	if overlay != "" or model.state != "combat": return
 	if battle.hold(dt): return
 	var actions := held.values()
@@ -668,6 +680,10 @@ func choose_encounter(index: int) -> void:
 	if model.encounter.choose(model,index): clear_overlay()
 
 func use_world_action()->void:
+	if model.world_action()=="hall":
+		model.hall.start()
+		open_overlay("hall")
+		return
 	if model.world_action()=="encounter":
 		open_overlay("encounter")
 		return
@@ -869,7 +885,7 @@ func pointer_drag(id: int, point: Vector2) -> void:
 		return
 	if not held.has(id): return
 	var old: String = held[id]
-	var next := at(point)
+	var next := HallInk.control(self,point) if overlay=="hall" else at(point)
 	if old in ["left","right","neutral"]:
 		held[id] = next if next in ["left","right"] else "neutral"
 	elif old == "attack" and next != "attack": held.erase(id)
@@ -1114,6 +1130,14 @@ func shop_tree_input(point:Vector2) -> void:
 		return
 
 func pointer_down(id: int, point: Vector2) -> void:
+	if overlay=="hall":
+		if HallInk.EXIT.has_point(point):
+			clear_overlay()
+			return
+		var key:=HallInk.control(self,point)
+		if key in ["left","right","jump"]: held[id]=key
+		if key=="jump": model.hall.jump()
+		return
 	if overlay=="encounter":
 		if EncounterInk.LEAVE.has_point(point):
 			clear_overlay()
@@ -1766,6 +1790,9 @@ func impact_sparks(position: Vector2,life: float,color: Color) -> void:
 		draw_line(position+normal*(3+t*12),position+normal*(8+t*15),Color(color,1.0-t),1.8,true)
 
 func _draw() -> void:
+	if overlay=="hall":
+		HallInk.draw(self)
+		return
 	if model.state=="preparing":
 		if passive_draft_active(): passive_draft.draw(self)
 		else: draw_shop()
@@ -2016,6 +2043,7 @@ func draw_world() -> void:
 	_world_draw_y=camera_lift
 	draw_set_transform(Vector2(0,_world_draw_y))
 	TerrainInk.paint_rear(self,bounds)
+	HallInk.scenery(self)
 	TimedIceRoomInk.rear(self,timed,cam,bounds)
 	Run.World.Waysides.draw(self,model.stage,model.world.waysides(model.stage),cam,bounds)
 	PathForkInk.backdrop(self,fork,ice,cam,bounds)
@@ -2069,6 +2097,9 @@ func draw_world() -> void:
 		var rr: Rect2 = r
 		rr.position.x -= cam
 		if rr.end.x < -margin or rr.position.x > 960+margin: continue
+		if rr.size.x>=92 and posmod(hash([model.world.run_seed,r.position,"deck-art"]),3)!=0:
+			HallInk.deck(self,rr)
+			continue
 		var deck := "ice_scaffold" if ice and tex.has("ice_scaffold") else ("scaffold_deck" if tex.has("scaffold_deck") else "scaffold")
 		var sections := WoodInk.deck_sections(model.stage,rr.size.x) if not wood.is_empty() else maxi(1,roundi(rr.size.x/(140.0 if deck=="ice_scaffold" else 120.0)))
 		var stepx := rr.size.x/sections
@@ -2115,6 +2146,7 @@ func draw_world() -> void:
 	blood_altar_ink.spark(self,altar,cam,BOARD.x)
 	arena_challenge_ink.signals(self,challenge)
 	LootInk.warnings(self,bounds)
+	HallInk.entrance(self)
 	EncounterInk.world(self)
 	ToolInk.world(self,bounds)
 	for m in model.marks:

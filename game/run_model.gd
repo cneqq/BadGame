@@ -230,6 +230,8 @@ func tick_rupture(dt:float, from:Vector2, walking:bool, ascending:bool)->void:
 
 const BossPhases = preload("res://game/boss_phases.gd")
 var phases := BossPhases.new()
+const HiddenHall = preload("res://game/hidden_hall.gd")
+var hall := HiddenHall.new()
 const Encounter = preload("res://game/encounter.gd")
 var encounter := Encounter.new()
 var cursed := false
@@ -794,7 +796,10 @@ func enter_stage() -> void:
 	# Keep affix selection, original combat IDs and peaceful rolls intact.
 	_arena_challenge.enter(self)
 	encounter=Encounter.new()
-	if next_shop: encounter.enter(self)
+	hall=HiddenHall.new()
+	if next_shop:
+		encounter.enter(self)
+		hall.enter(self)
 	ghost_trace.enter(self)
 
 var merchant_shop:=false
@@ -833,6 +838,7 @@ func world_action() -> String:
 	if _blood_altar.can_use(self): return BloodAltar.ACTION
 	if _arena_challenge.can_use(self): return ArenaChallenge.ACTION
 	var lift:String=_mine_lift.status(self)
+	if lift=="" and hall.near(self): return "hall"
 	return "" if lift==MineLift.BOARD_HINT else lift
 
 func mine_lift_boarding_hint() -> bool:

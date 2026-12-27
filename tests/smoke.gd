@@ -21,6 +21,7 @@ func test_game() -> void:
 	test_encounter_balance()
 	test_creep_variants()
 	test_moth_toad()
+	test_hidden_halls()
 	test_pull()
 	test_battle_feedback()
 	test_boss_hud()
@@ -176,6 +177,34 @@ func test_tool_choice() -> void:
 	r.start(0,2)
 	assert(r.tools.held=="" and r.tools.offer==offered)
 	slot.clear()
+
+func test_hidden_halls() -> void:
+	var r:=Run.new(true)
+	for seed_id in [1,9,99,126]:
+		r.start(0,seed_id)
+		for s in 4:
+			r.stage=s
+			r.enter_stage()
+			var h:=r.hall
+			assert(h.door.is_finite())
+			r.p=h.door
+			r.grounded=true
+			assert(r.world_action()=="hall")
+			var gold:int=r.shop.gold
+			h.start()
+			h.feet=h.platforms.back()
+			h.step(r,.016,0)
+			assert(not h.complete)
+			for index in h.marks:
+				h.feet=h.platforms[index]
+				h.step(r,.016,0)
+			h.start()
+			assert(h.collected==7)
+			for visit in 2:
+				h.feet=h.platforms.back()
+				h.step(r,.016,0)
+				assert(h.complete and r.shop.gold==gold+24+s*4)
+				h.start()
 
 func test_moth_toad() -> void:
 	var r := Run.new(true)

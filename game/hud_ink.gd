@@ -236,6 +236,7 @@ static func fixed_controls(v) -> void:
 				"lift_call":"Вызвать подъёмник","lift_up":"Подняться  ↑","lift_down":"Спуститься  ↓","arena_challenge":"Принять испытание"}.get(action,"Рычаг на ярусе ниже")
 			if action.is_empty() and bridge_hint: label="Ключ в постройке слева"
 			if action=="encounter": label=m.encounter.title()
+			if action=="hall": label="Войти в тайник  ›" if not m.hall.complete else "Тайник открыт  ›"
 			if action=="take_tool": label="Взять · "+m.tools.NAMES[m.tools.offer]
 			if action.is_empty() and board_hint: label="Встаньте на площадку"
 			if action.is_empty() and well_hint=="full": label="Мана уже полная"
