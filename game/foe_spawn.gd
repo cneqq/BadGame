@@ -11,7 +11,7 @@ const FOE_DAMAGE_SCALE := [1.35,2.15,2.35,2.48]
 const FOE_SPEED_SCALE := [1.14,1.24,1.26,1.27]
 const FOE_RECOVERY_SCALE := [0.87,0.82,0.80,0.80]
 const REGULAR_FOE_HP_BUMP := 1.05
-const REGULAR_FOE_DAMAGE_BUMP := 1.04
+const REGULAR_FOE_DAMAGE_BUMP := 1.04 * 1.20
 const REGULAR_FOE_BODY_SCALE := 0.92
 
 static func populate(world: World, stage: int, foes: Array[Dictionary]) -> void:

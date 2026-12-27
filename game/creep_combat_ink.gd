@@ -25,9 +25,62 @@ static func _path(view,a:Dictionary,x0:float,x1:float,c:Color,wide:float,dashed:
 		var r:=lerpf(x0,x1,float(i+1)/n)
 		view.draw_line(Vector2(l-view.cam,_floor(view,a,l)-3.0),Vector2(r-view.cam,_floor(view,a,r)-3.0),c,wide,true)
 
+# Projectiles hit the hero's center. Ground effects test the feet instead.
+static func _lane(view,start:Vector2,stop:Vector2,radius:float,c:Color,t:float) -> void:
+	var dir:=start.direction_to(stop)
+	if dir.is_zero_approx(): return
+	var shape:=PackedVector2Array()
+	for sign_dir in [1,-1]:
+		var center:=stop if sign_dir==1 else start
+		for i in 13:
+			shape.append(center+dir.rotated(PI*(i/12.0-.5))*sign_dir*radius)
+	view.draw_colored_polygon(shape,Color(c,.10+.16*t))
+	shape.append(shape[0])
+	view.draw_polyline(shape,Color(c,.48+.48*t),1.6,true)
+	var at:=start.lerp(stop,t)
+	view.draw_line(at-dir.orthogonal()*radius,at+dir.orthogonal()*radius,Color(c,.7),2,true)
+
+static func _charge(view,e:Dictionary,a:Dictionary,t:float) -> void:
+	var start:Vector2=a.start
+	var stop:Vector2=a.spot
+	var lift:float=start.y-view.model.foe_center(e).y
+	var points:=PackedVector2Array()
+	var steps:=maxi(1,ceili(absf(stop.x-start.x)/7.0))
+	for i in steps+1:
+		var x:=lerpf(start.x,stop.x,float(i)/steps)
+		var y:float=view.model.floor_y_at(x) if a.terrain else start.y
+		var point:=Vector2(x,y-lift)
+		if i>0 and (absf(point.y-points[-1].y)>20 or not view.model.clear_line(points[-1],point)): break
+		points.append(point)
+	if points.size()<2: return
+	var shape:=PackedVector2Array()
+	var side:=Vector2(0,33)
+	for p in points: shape.append(p-side)
+	for i in range(1,13): shape.append(points[-1]-side.rotated(e.aim*PI*i/12.0))
+	for i in range(points.size()-2,-1,-1): shape.append(points[i]+side)
+	for i in range(1,12): shape.append(points[0]+side.rotated(e.aim*PI*i/12.0))
+	for i in shape.size(): shape[i].x-=view.cam
+	view.draw_colored_polygon(shape,Color(AMBER,.10+.16*t))
+	shape.append(shape[0])
+	view.draw_polyline(shape,Color(AMBER,.48+.48*t),1.6,true)
+	var at:=points[roundi(t*(points.size()-1))]-Vector2(view.cam,0)
+	view.draw_line(at-side,at+side,Color(AMBER,.7),2,true)
+
+static func _ground(view,a:Dictionary,left:float,right:float,c:Color,t:float) -> void:
+	if right<=left: return
+	var n:=ceili((right-left)/6.0)
+	for i in n:
+		var x:=lerpf(left,right,(i+.5)/n)
+		var y:=_floor(view,a,x)
+		if absf(y-a.spot.y)>28 or not view.model.clear_line(a.spot-Vector2(0,12),Vector2(x,y-26)): continue
+		var w:float=(right-left)/n
+		var rect:=Rect2(x-view.cam-w*.5,y-13,w+.1,26)
+		view.draw_rect(rect,Color(c,.18+.18*t))
+		view.draw_rect(Rect2(rect.position,Vector2(w+.1,2)),Color(c,.58+.40*t))
+
 static func _warning(view,a:Dictionary,radius:float,color:Color,t:float, show_pointer:=true) -> void:
 	var spot:Vector2=a.spot
-	_path(view,a,spot.x-radius,spot.x+radius,Color(color,.20),11)
+	_ground(view,a,spot.x-radius,spot.x+radius,color,t)
 	_path(view,a,spot.x-radius,spot.x+radius,Color(color,.68+.28*t),2.3,true)
 	var base:=Vector2(spot.x-view.cam,_floor(view,a,spot.x)-3.0)
 	var length:=10.0+5.0*t
@@ -44,16 +97,12 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 	if a.is_empty(): return false
 	var t:=_ratio(a)
 	if a.phase=="tell":
-		if t<.25 and view.model.difficulty==view.model.Challenge.NORMAL: return true
 		match a.kind:
 			"moth":
 				_moth_guide(view,a,t)
+			"stomp": _warning(view,a,Move.STOMP_RADIUS,AMBER,t)
 			"ram":
-				var start:Vector2=a.start
-				var stop:Vector2=a.spot
-				_path(view,a,start.x,stop.x,Color(AMBER,.22),12)
-				_path(view,a,start.x,stop.x,Color(AMBER,.73+.22*t),3.0,true)
-				_warning(view,a,16.0,AMBER,t)
+				_charge(view,e,a,t)
 				if a.get("retry",false):
 					# Two bold chevrons at the re-brace, in addition to the fresh route below.
 					for offset in [12.0,24.0]:
@@ -62,23 +111,29 @@ static func before_actor(view,e:Dictionary,toe:Vector2) -> bool:
 						view.draw_line(tip-back-Vector2(0,5),tip,Color(AMBER,.61+.37*t),2.2,true)
 						view.draw_line(tip,tip-back+Vector2(0,5),Color(AMBER,.61+.37*t),2.2,true)
 			"mole":
-				_warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,t,false)
+				_warning(view,a,a.radius,EARTH,t,false)
 				view.expansion_motion.cast(view,a,toe,view.cam)
 			"toad": _spit_tell(view,a,t)
 			"bird":
 				var origin:Vector2=view.model.foe_center(e)
 				var dir:=(Vector2(a.aim)-origin).normalized()
 				if dir.is_zero_approx(): dir=Vector2(e.aim,0)
-				for angle in Move.FAN:
-					var end:=origin+dir.rotated(angle)*float(e.range+35.0)
+				for angle in a.angles:
+					var end:=origin+dir.rotated(angle)*Move.FEATHER_SPEED*Move.FEATHER_LIFE
 					var clip:float=view.model.segment_limit(origin,end)
-					view.draw_line(origin-Vector2(view.cam,0),origin.lerp(end,clip)-Vector2(view.cam,0),
-						Color(PALE,.18+.56*t),1.5,true)
+					var tip:=origin.lerp(end,clip)
+					var steps:=ceili(origin.distance_to(tip)/7.0)
+					for i in range(1,steps+1):
+						var point:=origin.lerp(tip,float(i)/steps)
+						if point.y>view.model.floor_y_at(point.x):
+							tip=point
+							break
+					_lane(view,origin-Vector2(view.cam,0),tip-Vector2(view.cam,0),18.0,PALE,t)
 				view.draw_circle(origin-Vector2(view.cam,0),4.0+3.0*t,Color(PALE,.62))
 	elif a.phase=="move":
 		match a.kind:
 			"mole":
-				_warning(view,a,float(Move.IMPACT_RADII.mole),EARTH,.92)
+				_warning(view,a,a.radius,EARTH,.92)
 				_sprite(view,DUST,toe-Vector2(0,5),Vector2(52.0,26.0),Color(EARTH,.58))
 			"ram": view.expansion_motion.cast(view,a,toe,view.cam)
 			"moth":
@@ -94,14 +149,13 @@ static func _moth_guide(view,a:Dictionary,t:float) -> void:
 	var length:=from.distance_to(to)
 	var dir:=from.direction_to(to)
 	var side:=Vector2(-dir.y,dir.x)
-	view.draw_line(from,to,Color(AMBER,.19+.10*t),9,true)
+	_lane(view,from,to,30.0,AMBER,t)
 	var count:=maxi(2,ceili(length/11.0))
 	for i in range(0,count,2):
 		var start:=from.lerp(to,float(i)/count)
 		var end:=from.lerp(to,float(i+1)/count)
 		view.draw_line(start,end,Color(AMBER,.65+.30*t),2.4,true)
 	view.draw_colored_polygon(PackedVector2Array([to,to-dir*13.0+side*6.0,to-dir*13.0-side*6.0]),Color(AMBER,.83+.14*t))
-	if not a.route.blocked: _warning(view,a,25.0,AMBER,t)
 
 static func _spit_tell(view,a:Dictionary,t:float) -> void:
 	var preview:Dictionary=a.preview
@@ -124,7 +178,7 @@ static func _spit_tell(view,a:Dictionary,t:float) -> void:
 		left=maxf(left,deck.position.x)
 		right=minf(right,deck.end.x)
 	var hint:Dictionary={"terrain":terrain,"spot":at}
-	_path(view,hint,left,right,Color(LIME,.20),11)
+	_ground(view,hint,left,right,LIME,t)
 	_path(view,hint,left,right,Color(LIME,.69+.26*t),2.3,true)
 	view.draw_arc(at-shift-Vector2(0,5),8.0+3.0*t,PI,TAU,8,Color(LIME,.75+.2*t),2.3,true)
 

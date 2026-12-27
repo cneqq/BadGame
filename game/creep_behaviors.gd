@@ -14,6 +14,10 @@ const IMPACT_RADII := {"mole":42.0,"toad":51.0}
 const MOTH_MIN_RUN:=27.0
 const MOLE_BACK:=34.0
 const MOLE_FOOT:=17.0 # Same horizontal footprint as Run.foe_slide.
+const STOMP_RADIUS := 88.0
+const WIDE_FAN := [-.42,-.21,0.0,.21,.42]
+const FEATHER_SPEED := 390.0
+const FEATHER_LIFE := 1.05
 const FAN := [-.19,0.0,.19]
 const POOL_TIME := 2.4
 const POOL_DELAY := .20
@@ -116,6 +120,21 @@ static func begin(r, e:Dictionary, target:Vector2) -> bool:
 	e.creep_cast={"kind":kind,"phase":"tell","age":0.0,"duration":e.windup,
 		"start":Vector2(e.x,e.y),"spot":spot,"aim":target,"spent":false,
 		"terrain":absf(e.y-r.floor_y_at(e.x))<=.08,"rear":rear}
+	# Count successful preparations only. A missed charge retry is the same attack.
+	var alternate:bool=int(e.get("attack_count",0))%2==1
+	e.attack_count=int(e.get("attack_count",0))+1
+	var action:Dictionary=e.creep_cast
+	if kind=="ram" and alternate and absf(r.p.x-e.x)<=STOMP_RADIUS:
+		action.kind="stomp"
+		action.spot=action.start
+		action.duration=.84
+	elif kind=="mole":
+		action.radius=64.0 if alternate else IMPACT_RADII.mole
+		if alternate: action.duration=.82
+	elif kind=="bird":
+		action.angles=WIDE_FAN if alternate else FAN
+		if alternate: action.duration=.78
+	e.wind=action.duration
 	if kind=="moth": e.creep_cast.route=dive
 	if kind=="toad":
 		var cast:Dictionary=e.creep_cast
@@ -222,7 +241,13 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 			a.dive_center=a.route.from
 			return true
 		if kind=="bird":
-			_bird(r,e,a.aim)
+			_bird(r,e,a.aim,a.angles)
+			_end(r,e)
+			return true
+		if kind=="stomp":
+			for dx in [-65,0,65]:
+				_effect(r,"creep_dust",Vector2(a.spot)+Vector2(dx,0),.38)
+			if _ground_has(r,a.spot,STOMP_RADIUS,a.terrain): r.take_hit(e)
 			_end(r,e)
 			return true
 		if kind=="toad":
@@ -270,7 +295,7 @@ static func advance(r, e:Dictionary, dt:float) -> bool:
 	if kind=="ram" and _ram_retry(r,e,a): return true
 	if kind=="mole" and absf(e.x-spot.x)<=2.0 and absf(e.y-spot.y)<=2.5 and _mole_safe(r,e,spot):
 		_effect(r,"creep_dust",spot,.46)
-		if _ground_has(r,spot,float(IMPACT_RADII.mole),a.terrain):
+		if _ground_has(r,spot,a.radius,a.terrain):
 			r.take_hit(e)
 	_end(r,e)
 	return true
@@ -318,20 +343,20 @@ static func _ground_has(r,spot:Vector2,radius:float,terrain:bool) -> bool:
 static func _effect(r,kind:String,at:Vector2,life:float) -> void:
 	r.effects.append({"kind":kind,"pos":at,"life":life,"amount":0})
 
-static func _bird(r,e:Dictionary,target:Vector2) -> void:
+static func _bird(r,e:Dictionary,target:Vector2,angles:Array) -> void:
 	# Each feather is drawn/blocked independently. The whole cast shares
 	# one damage receipt, so overlapping projectiles never burst-hit.
 	var origin:Vector2=r.foe_center(e)
 	var dir:=(target-origin).normalized()
 	if dir.is_zero_approx(): dir=Vector2(e.aim,0)
 	var volley := {"spent":false}
-	for angle in FAN:
-		r.bolts.append({"kind":"creep_feather","pos":origin,"vel":dir.rotated(angle)*390.0,
-			"source":e,"life":1.05,"volley":volley})
+	for angle in angles:
+		r.bolts.append({"kind":"creep_feather","pos":origin,"vel":dir.rotated(angle)*FEATHER_SPEED,
+			"source":e,"life":FEATHER_LIFE,"volley":volley})
 
 static func feather(r,bolt:Dictionary,dt:float) -> bool:
 	var tail:Vector2=bolt.pos
-	var head:Vector2=tail+Vector2(bolt.vel)*dt
+	var head:Vector2=tail+Vector2(bolt.vel)*minf(dt,bolt.life)
 	bolt.life-=dt
 	var wall:float=r.segment_limit(tail,head)
 	var end:=tail.lerp(head,wall)

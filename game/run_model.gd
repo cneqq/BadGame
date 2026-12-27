@@ -159,7 +159,9 @@ func attack_clock(dt:float)->float:
 	return dt*1.2 if difficulty==Challenge.HARD else dt
 
 func hide_guide(e:Dictionary)->bool:
-	return e.wind>0 and difficulty==Challenge.NORMAL and e.wind>e.windup*.75
+	if e.wind<=0 or difficulty!=Challenge.NORMAL: return false
+	var cast:Dictionary=e.get("creep_cast",{})
+	return e.wind>float(cast.get("duration",e.windup))*.75
 
 func hazard_damage(amount:float)->float:
 	return amount*.4 if difficulty==Challenge.EASY else amount

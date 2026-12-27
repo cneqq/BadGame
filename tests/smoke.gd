@@ -19,6 +19,7 @@ func test_game() -> void:
 	test_tool_choice()
 	test_encounters()
 	test_encounter_balance()
+	test_creep_variants()
 	test_pull()
 	test_battle_feedback()
 	test_boss_hud()
@@ -174,6 +175,49 @@ func test_tool_choice() -> void:
 	r.start(0,2)
 	assert(r.tools.held=="" and r.tools.offer==offered)
 	slot.clear()
+
+func test_creep_variants() -> void:
+	var r := Run.new(true)
+	r.start(0,123)
+	for kind in ["ram","bird","mole"]:
+		var e:Dictionary=r.foes.filter(func(f): return Run.CreepActions.mode(f)==kind)[0]
+		e.x=350.0
+		e.home=e.x
+		e.y=r.floor_y_at(e.x)
+		e.returning=false
+		e.falling=false
+		for i in 4:
+			r.p=Vector2(390,e.y)
+			r.immunity=0
+			var hp:float=r.hp
+			assert(Run.CreepActions.begin(r,e,r.p-Vector2(0,30)))
+			var cast:Dictionary=e.creep_cast
+			if kind=="bird":
+				r.bolts.clear()
+				assert(Run.CreepActions.advance(r,e,2))
+				assert(r.bolts.size()==(3 if i%2==0 else 5))
+				var hits:=0
+				for b in r.bolts:
+					r.immunity=0
+					var before:float=r.hp
+					r.p=b.pos+Vector2(0,30)
+					Run.CreepActions.feather(r,b,.01)
+					if r.hp<before: hits+=1
+				assert(hits==1)
+			elif kind=="ram":
+				if i%2==0:
+					assert(cast.kind=="ram")
+					Run.CreepActions.cancel(r,e)
+					continue
+				assert(cast.kind=="stomp")
+				if i==3: r.p.y-=40
+				assert(Run.CreepActions.advance(r,e,2))
+				assert((r.hp<hp)==(i==1))
+			else:
+				assert(cast.radius==(42.0 if i%2==0 else 64.0))
+				r.p=cast.spot+Vector2(cast.radius+(1 if i>=2 else -1),0)
+				assert(Run.CreepActions._ground_has(r,cast.spot,cast.radius,cast.terrain)==(i<2))
+				Run.CreepActions.cancel(r,e)
 
 func test_encounter_balance() -> void:
 	var r := Run.new(true)
