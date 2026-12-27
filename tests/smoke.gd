@@ -18,6 +18,7 @@ func test_game() -> void:
 	test_economy()
 	test_tool_choice()
 	test_encounters()
+	test_encounter_balance()
 	test_pull()
 	test_battle_feedback()
 	test_boss_hud()
@@ -174,6 +175,42 @@ func test_tool_choice() -> void:
 	assert(r.tools.held=="" and r.tools.offer==offered)
 	slot.clear()
 
+func test_encounter_balance() -> void:
+	var r := Run.new(true)
+	r.difficulty=Run.Challenge.HARD
+	r.start(0,123)
+	r.stage=3
+	r.enter_stage()
+	var event := r.encounter
+	r.p=event.foot
+	r.grounded=true
+	event.kind=Run.Encounter.Kind.CHESTS
+	r.hp=r.max_hp-13
+	r.mana=r.max_mana-7
+	assert(event.options(r)[1][1]=="+7 маны" and event.options(r)[2][1]=="+13 здоровья")
+	var gold: int=r.shop.gold
+	assert(event.options(r)[0][1]=="+41 золота" and event.choose(r,0))
+	assert(r.shop.gold==gold+41 and not event.choose(r,0))
+	r.enter_stage()
+	event=r.encounter
+	r.p=event.foot
+	r.grounded=true
+	event.kind=Run.Encounter.Kind.WAVES
+	assert(event.payout(r)==79 and event.choose(r,0))
+	gold=r.shop.gold
+	r.p.x+=500
+	event.step(r)
+	assert(event.return_by>r.elapsed and not event.complete)
+	r.elapsed+=1.9
+	r.p=event.foot
+	event.step(r)
+	assert(event.return_by<0 and event.wave==1 and event.fighters.size()==1)
+	r.p.x+=500
+	event.step(r)
+	r.elapsed+=2.1
+	event.step(r)
+	assert(event.complete and event.fighters.is_empty() and r.shop.gold==gold)
+
 func test_encounters() -> void:
 	var r := Run.new(true)
 	r.start(0,123)
@@ -192,7 +229,14 @@ func test_encounters() -> void:
 		r.grounded=true
 		assert(r.world_action()=="encounter")
 		if kind==Run.Encounter.Kind.FORGE:
+			assert(event.choose(r,0) and r.shop.gold==Run.START_GOLD+30)
 			assert(not event.choose(r,0))
+			r.prepare_run(0,123)
+			assert(r.begin_prepared_stage())
+			event=r.encounter
+			event.kind=kind
+			r.p=event.foot
+			r.grounded=true
 			r.shop.add_gold(30)
 			assert(r.shop.buy("edge"))
 		if kind==Run.Encounter.Kind.VAULT:

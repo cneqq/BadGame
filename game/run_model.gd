@@ -164,8 +164,11 @@ func hide_guide(e:Dictionary)->bool:
 func hazard_damage(amount:float)->float:
 	return amount*.4 if difficulty==Challenge.EASY else amount
 
+func reward_amount(amount: int) -> int:
+	return roundi(amount*.75) if difficulty==Challenge.HARD else amount
+
 func reward(amount:int)->void:
-	shop.add_gold(roundi(amount*.75) if difficulty==Challenge.HARD else amount)
+	shop.add_gold(reward_amount(amount))
 
 func health_cap()->float:
 	return (stats().hp+shop.bonus("max_hp"))*(.9 if cursed else 1.0)*(.8 if difficulty==Challenge.HARD else 1.0)

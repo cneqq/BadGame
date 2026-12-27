@@ -6,6 +6,9 @@ enum Kind { ALTAR, WAVES, FORGE, MERCHANT, CHESTS, MIRROR, VAULT }
 const TITLES := ["Проклятый алтарь","Испытание волнами","Заброшенная кузница",
 	"Тайный торговец","Сокровищница","Зеркальная арена","Тайный склеп"]
 const PRICE := 105
+const RADIUS := 480.0
+const RETURN_TIME := 2.0
+var return_by := -1.0
 var kind := -1
 var foot := Vector2.INF
 var complete := false
@@ -67,31 +70,41 @@ func near(r) -> bool:
 		and r.grounded and not r.climbing and not r.gear_dash_active() and not r.night_controls_locked() \
 		and absf(r.p.x-foot.x)<62 and absf(r.p.y-foot.y)<24 and not r.tools.active()
 
+func payout(r) -> int:
+	match kind:
+		Kind.WAVES: return r.reward_amount(75+10*r.stage)
+		Kind.MIRROR: return r.reward_amount(65+10*r.stage)
+		Kind.FORGE: return r.reward_amount(30)
+		Kind.CHESTS: return r.reward_amount(55)
+		Kind.VAULT: return r.reward_amount(45)
+	return 0
+
 func options(r) -> Array:
 	match kind:
 		Kind.ALTAR: return [["Принять проклятие","−10% макс. здоровья, +20% урона до конца забега"]]
-		Kind.WAVES: return [["Начать испытание","Выдержи три волны и получи 75 золота"]]
-		Kind.MIRROR: return [["Вызвать отражение","Победи свою копию и получи 65 золота"]]
+		Kind.WAVES: return [["Начать испытание","Выдержи три волны и получи %d золота"%payout(r)]]
+		Kind.MIRROR: return [["Вызвать отражение","Победи свою копию и получи %d золота"%payout(r)]]
 		Kind.FORGE:
 			var rows := []
 			for id in r.shop.equipment:
 				var tier: int=r.shop.item_tier(id)
 				if tier<3: rows.append([r.shop.item_name(id),"Бесплатно до уровня %s · основная ветка"%("II" if tier==1 else "III"),id])
+			if rows.is_empty(): rows.append(["Продать металл","+%d золота"%payout(r),""])
 			return rows
 		Kind.MERCHANT:
 			return [["Стальная кожа","−12%% входящего урона · %d золота"%PRICE,"armor"],
 				["Быстрые руки","+15%% к скорости атак · %d золота"%PRICE,"speed"]]
-		Kind.CHESTS: return [["Золотой","+55 золота"],["Лунный","+120 маны"],["Рубиновый","+220 здоровья"]]
+		Kind.CHESTS: return [["Золотой","+%d золота"%payout(r)],["Лунный","+%d маны"%ceili(minf(120,r.max_mana-r.mana))],["Рубиновый","+%d здоровья"%ceili(minf(220,r.max_hp-r.hp))]]
 		Kind.VAULT:
 			if r.tools.held=="": return []
-			return [["Забрать клад","+45 золота и полное восстановление маны"]]
+			return [["Забрать клад","+%d золота и полное восстановление маны"%payout(r)]]
 	return []
 
 func description(r) -> String:
 	match kind:
 		Kind.ALTAR: return "Алтарь требует часть твоей жизненной силы."
-		Kind.WAVES,Kind.MIRROR: return "Отойдёшь дальше чем на пол-экрана — испытание закончится."
-		Kind.FORGE: return "Выбери один предмет." if not options(r).is_empty() else "Вернись с экипировкой I или II уровня."
+		Kind.WAVES,Kind.MIRROR: return "За границей арены у тебя будет 2 секунды, чтобы вернуться."
+		Kind.FORGE: return "Улучши предмет или продай металл, если улучшать нечего."
 		Kind.MERCHANT: return "Выбери одно усиление до конца забега. У тебя %d золота."%r.shop.gold
 		Kind.CHESTS: return "Открой один сундук. Остальные исчезнут."
 		Kind.VAULT:
@@ -118,19 +131,22 @@ func choose(r,index: int) -> bool:
 			r.cursed=true
 			r.refresh_equipped_caps()
 		Kind.FORGE:
-			if not r.shop.forge(rows[index][2]): return false
-			r.refresh_equipped_caps()
+			if rows[index][2]=="":
+				r.shop.add_gold(payout(r))
+			else:
+				if not r.shop.forge(rows[index][2]): return false
+				r.refresh_equipped_caps()
 		Kind.MERCHANT:
 			if not r.shop.spend(PRICE): return false
 			r.blessing=rows[index][2]
 		Kind.CHESTS:
 			match index:
-				0: r.shop.add_gold(55)
+				0: r.shop.add_gold(payout(r))
 				1: r.mana=minf(r.max_mana,r.mana+120)
 				2: r.hp=minf(r.max_hp,r.hp+220)
 		Kind.VAULT:
 			r.mana=r.max_mana
-			r.shop.add_gold(45)
+			r.shop.add_gold(payout(r))
 		Kind.MIRROR,Kind.WAVES:
 			start_wave(r)
 			return true
@@ -197,7 +213,12 @@ func start_wave(r) -> void:
 
 func step(r) -> void:
 	if wave==0 or complete or r.hp<=0: return
-	if r.p.distance_to(foot)>480:
+	if r.p.distance_to(foot)<=RADIUS:
+		return_by=-1.0
+	elif return_by<0:
+		return_by=r.elapsed+RETURN_TIME
+	if return_by>=0:
+		if r.elapsed<return_by: return
 		for e in fighters: r.foes.erase(e)
 		for i in range(r.bolts.size()-1,-1,-1):
 			if r.bolts[i].get("source",{}).get("event_enemy",false): r.bolts.remove_at(i)
@@ -213,7 +234,7 @@ func step(r) -> void:
 		if r.elapsed>=next_wave: start_wave(r)
 		return
 	complete=true
-	var gold := 75 if kind==Kind.WAVES else 65
+	var gold := payout(r)
 	r.shop.add_gold(gold)
 	message="Победа  ·  +%d золота"%gold
 	message_until=r.elapsed+2.4

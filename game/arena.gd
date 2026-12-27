@@ -1806,7 +1806,8 @@ func _draw() -> void:
 	draw_world()
 	_world_draw_y=0.0
 	draw_set_transform(Vector2.ZERO)
-	if model.state=="combat" and overlay=="": battle.arrival(self)
+	if model.state=="combat" and overlay=="" and model.encounter.wave==0 and model.elapsed>=model.encounter.message_until:
+		battle.arrival(self)
 	if model.state=="combat": draw_low_health()
 	# Final world pass: nothing in the scene can obscure collision ink; HUD stays on top.
 	if appearance.debug_hitboxes: DebugHitboxInk.draw(self)

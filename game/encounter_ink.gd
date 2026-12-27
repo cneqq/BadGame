@@ -32,6 +32,10 @@ static func banner(v) -> void:
 	var label: String=ev.message if v.model.elapsed<ev.message_until else ""
 	if ev.wave>0 and not ev.complete:
 		label="Волна %d из 3"%ev.wave if ev.kind==Event.Kind.WAVES else "Зеркальная арена"
+		if ev.return_by>=0:
+			label="Вернись к месту боя  ·  %.1f с"%maxf(0,ev.return_by-v.model.elapsed)
+		elif v.model.p.distance_to(ev.foot)>Event.RADIUS-90:
+			label+="  ·  Рядом граница арены"
 	if label.is_empty(): return
 	var box := Rect2(205,136,550,34)
 	v.ui_face(box,Color("#101823ef"),Color("#59616b"),9)
