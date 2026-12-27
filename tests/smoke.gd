@@ -62,7 +62,7 @@ func test_route(hero: int, mode: int, seed_value: int) -> void:
 		assert(r.p.is_finite() and r.p.x>130)
 		if stage==3:
 			r.ghost_trace.capture(r,true)
-			assert(Run.GhostTrace._valid_frames(r.ghost_trace._frames,roundi(r.elapsed*1000)))
+			assert(Run.GhostTrace._valid_prefix(r.ghost_trace._frames,roundi(r.elapsed*1000),3,r.hero))
 			test_marsh(r)
 			break
 		r.p = Vector2(r.gate_x(),Run.FLOOR+(r.world.crossing(stage).depth() if stage==2 else 0))
@@ -134,7 +134,7 @@ func test_human_and_balance() -> void:
 	r.prepare_run(4,123)
 	assert(r.begin_prepared_stage())
 	var health:=r.max_hp
-	r.ability(0)
+	r.ability(1)
 	assert(r.human.altered and r.mana==300 and is_equal_approx(r.hp,health*.7))
 	r.press_attack()
 	for i in 90: r.advance(1./60,0,true)
@@ -145,7 +145,7 @@ func test_human_and_balance() -> void:
 	assert(slot.save(r))
 	var saved=slot.restore(slot.read(),false)
 	assert(saved and saved.human.altered and saved.mana==r.mana)
-	saved.ability(1)
+	saved.ability(0)
 	assert(saved.human.allies.snapshot().size()==1)
 	r.start(1,123)
 	r.ability(1)

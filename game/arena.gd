@@ -119,6 +119,9 @@ var shop_preview_id := ""
 var shop_art_cache: Dictionary[String,Texture2D] = {}
 var use_note := ""
 var use_note_time := 0.0
+# One physical attack gesture at a time for the Human. Touch IDs are
+# nonnegative, -1 is mouse, -2 is keyboard; -3 means no owner.
+var human_attack_owner := -3
 var hero_focus := 4
 var hero_unlocks = Unlocks.new()
 var hero_unlocked_notice := false
@@ -313,6 +316,7 @@ func _input(event: InputEvent) -> void:
 			cancel_pointer_dash_tap(event.index)
 			if landing_tap_owner==event.index: landing_tap_until=-1.0
 			if model.state=="combat" and overlay=="":
+				cancel_human_attack(event.index)
 				held.erase(event.index)
 				return
 			if passive_draft_active():
@@ -334,12 +338,15 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.canceled and model.state=="combat" and overlay=="":
 			cancel_pointer_dash_tap(-1)
+			cancel_human_attack(-1)
 			held.erase(-1)
 			return
 		if event.pressed: pointer_down(-1,local_pointer(event.position))
 		else: pointer_up(-1,local_pointer(event.position))
 	elif event is InputEventMouseMotion:
 		pointer_drag(-1,local_pointer(event.position))
+	elif event is InputEventKey and not event.pressed:
+		if event.keycode==KEY_J: finish_human_attack(-2)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			back()
@@ -402,7 +409,9 @@ func _input(event: InputEvent) -> void:
 				else: use_world_action()
 			KEY_Q, KEY_L: model.ability(0)
 			KEY_E, KEY_K: model.ability(1)
-			KEY_J: model.press_attack()
+			KEY_J:
+				if model.hero==Run.STATS.HUMAN: begin_human_attack(-2)
+				else: model.press_attack()
 			KEY_R: use_tool()
 			KEY_1, KEY_2: use_slot(event.keycode-KEY_1)
 
@@ -415,7 +424,24 @@ func cancel_pointer_dash_tap(id:int) -> void:
 		model.clear_dash_taps()
 		dash_tap_owner=-2
 
+func begin_human_attack(owner:int) -> void:
+	if model.hero!=Run.STATS.HUMAN or overlay!="" or model.state!="combat" or human_attack_owner!=-3: return
+	human_attack_owner=owner
+	model.press_attack()
+
+func cancel_human_attack(owner:int) -> void:
+	if human_attack_owner!=owner: return
+	human_attack_owner=-3
+	model.human.cancel_attack()
+
+func finish_human_attack(owner:int) -> void:
+	if human_attack_owner!=owner: return
+	human_attack_owner=-3
+	if overlay=="" and model.state=="combat": model.human.release(model)
+	else: model.human.cancel_attack()
+
 func clear_control_input() -> void:
+	human_attack_owner=-3
 	model.human.cancel_attack()
 	model.clear_dash_taps()
 	dash_tap_owner=-2
@@ -500,7 +526,8 @@ func _physics_process(dt: float) -> void:
 	var bank_lip:=walking_bank_lip(bank,axis)
 	var before_elapsed:float=model.elapsed
 	var arriving:=model.swamp==null
-	model.advance(dt,axis,actions.has("attack") or Input.is_key_pressed(KEY_J))
+	var striking:=human_attack_owner!=-3 if model.hero==Run.STATS.HUMAN else (actions.has("attack") or Input.is_key_pressed(KEY_J))
+	model.advance(dt,axis,striking)
 	if arriving and model.swamp:
 		cam=0
 		clear_control_input()
@@ -900,11 +927,18 @@ func pointer_drag(id: int, point: Vector2) -> void:
 	var next := HallInk.control(self,point) if overlay=="hall" else at(point)
 	if old in ["left","right","neutral"]:
 		held[id] = next if next in ["left","right"] else "neutral"
-	elif old == "attack" and next != "attack": held.erase(id)
+	elif old == "attack" and next != "attack":
+		cancel_human_attack(id)
+		held.erase(id)
 
 func pointer_up(id: int, point: Vector2) -> void:
 	# A completed tap is valid even if the OS reuses its pointer ID.
 	if dash_tap_owner==id: dash_tap_owner=-2
+	if human_attack_owner==id:
+		# Some platforms send only the final coordinate, without a drag.
+		# Releasing outside the owning attack button is cancellation.
+		if overlay=="" and model.state=="combat" and at(point)=="attack": finish_human_attack(id)
+		else: cancel_human_attack(id)
 	if passive_draft_active():
 		var action:=passive_draft.touch_end(id,hud_safe(),point,model.passive_draft_options().size(),shop_exit_confirm)
 		if action!=0: passive_draft_action(action)
@@ -1254,7 +1288,9 @@ func pointer_down(id: int, point: Vector2) -> void:
 	match action:
 		"jump": press_jump(id)
 		"drop": model.press_down()
-		"attack": model.press_attack()
+		"attack":
+			if model.hero==Run.STATS.HUMAN: begin_human_attack(id)
+			else: model.press_attack()
 		"fury": model.ability(0)
 		"mark": model.ability(1)
 		"pause": open_overlay("pause")
@@ -1352,7 +1388,7 @@ func draw_settings() -> void:
 		ui_face(r,Color("#efc77d") if d==i else Color("#1e2932"),GOLD if d==i else MUTED,10)
 		ui_heading(r,Run.Challenge.NAMES[i],19,Color("#18212a") if d==i else LIGHT)
 	middle(Rect2(10,298,940,24),Run.Challenge.NOTES[d],15,LIGHT)
-	middle(Rect2(50,324,860,21),"РЕКОРДЫ  ·  "+Run.Challenge.NAMES[d].to_upper() if challenge.saved else "Не удалось сохранить данные",15,GOLD)
+	middle(Rect2(50,324,860,21),"РЕКОРДЫ (5 ГЛАВ)  ·  "+Run.Challenge.NAMES[d].to_upper() if challenge.saved else "Не удалось сохранить данные",15,GOLD)
 	var best:float=challenge.get_stat("time",d)
 	var low:float=challenge.get_stat("low",d)
 	var values:=[OutcomeInk.timer(best) if best>0 else "—",str(int(challenge.get_stat("kills",d))),str(int(challenge.get_stat("worth",d))),str(ceili(low)) if low>0 else "—"]
@@ -1369,11 +1405,11 @@ func draw_settings() -> void:
 
 func ghost_setting_note()->String:
 	if not appearance.ghost_enabled:
-		return "При включении используется сид лучшего забега того же героя и сложности."
+		return "Используется сид лучшего прохождения пяти глав тем же героем и сложностью."
 	var available:=0
 	for i in HERO_PICK.size():
 		if not model.ghost_trace.best(i,challenge.selected).is_empty(): available+=1
-	if available==0: return "Пока нет записей на этой сложности. Следующий забег будет на случайной карте."
+	if available==0: return "Нет записей пяти глав. Следующий забег будет на случайной карте."
 	return "Записей на этой сложности: %d из %d героев. Без записи карта случайная."%[available,HERO_PICK.size()]
 
 func ghost_picker_note(which:int)->String:
@@ -1516,7 +1552,7 @@ func draw_pause() -> void:
 	ui_face(Rect2(287,68,386,316),Color("#142235"),Color(GOLD,.74),22,1)
 	ui_chip(Rect2(418,81,124,25),"ЗАБЕГ",GOLD)
 	ui_heading(Rect2(304,108,352,48),"Пауза",32)
-	middle(Rect2(311,151,338,25),Run.World.NAMES[model.stage],16,MUTED)
+	middle(Rect2(311,151,338,25),("Ядовитое болото" if model.swamp else Run.World.NAMES[model.stage]),16,MUTED)
 	ui_primary(PLAY,"Продолжить",GOLD)
 	btn(SETTINGS,"В меню")
 	middle(Rect2(288,350,384,26),"Продолжение с начала локации" if checkpoint_ok else "Не удалось сохранить забег",15,MUTED)
@@ -1862,7 +1898,7 @@ func stat_seconds(value: float) -> String:
 	return ("%.2f" % value).trim_suffix("0").trim_suffix("0").trim_suffix(".").replace(".",",")+" с"
 
 func guide_descriptions(i:int) -> Array:
-	if i==4: return [["Меняет форму на срок от 20 с.","Удерживай атаку для заряда до ×4.","Вторая форма стреляет энергией."],["Пинок оглушает и открывает спину.","Вторая форма призывает убитого врага.","Цена призыва — 35 HP и 65 маны."]]
+	if i==4: return [["Пинок оглушает и открывает спину.","Вторая форма призывает убитого врага.","Цена призыва — 35 HP и 65 маны."],["Меняет форму. КД в обе стороны — 20 с.","Удерживай атаку для заряда до ×4.","Вторая форма стреляет энергией."]]
 	match i:
 		0:
 			return [
@@ -2299,7 +2335,7 @@ func draw_projectiles_and_hero() -> void:
 		for i in range(3):
 			var q: Vector2 = puff.pos-Vector2(cam+puff.dir*t*(7.0+5.0*i),2.8+t*4.0+i)
 			draw_circle(q,1.25+i*.42+t*.48,c,true,-1,true)
-	if not model.swamp: GhostInk.draw(self)
+	GhostInk.draw(self)
 	var pos: Vector2 = model.p-Vector2(cam,0)
 	if model.swamp: pos.y+=smoothstep(0,2,model.swamp.sink)*160
 	ActionInk.motion(self,pos,hero_accent(model.hero))

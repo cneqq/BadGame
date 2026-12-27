@@ -95,5 +95,9 @@ static func live(v,pos:Vector2,tint:Color)->void:
 		if atlas:
 			var src:Rect2=v.Motion.cell(Vector2i(int(r.elapsed*6)%4,0),v.Motion.FOE_CELL)
 			v.creep_picture(toe,a.facing,atlas,Rect2(-31,-53,62,53),src,Color("#dfadff"))
+		elif a.archetype in ["marsh_fish","marsh_boar"]:
+			var frame:=7
+			if a.archetype=="marsh_fish": frame=6 if a.phase=="rush" else 5
+			v.creep_picture(toe,-a.facing,v.MarshInk.ART,Rect2(-31,-53,62,53),v.MarshInk.SOURCE[frame],Color("#dfadff"))
 		else: v.draw_circle(toe-Vector2(0,18),17,ACCENT)
 		v.strip(Rect2(toe.x-21,toe.y-62,42,5),a.hp,a.max_hp,ACCENT)

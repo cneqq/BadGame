@@ -36,7 +36,7 @@ static func skill_icon(hero: int, index: int) -> Texture2D:
 	if hero==4:
 		var texture:=AtlasTexture.new()
 		texture.atlas=preload("res://assets/human_icons.png")
-		texture.region=Rect2(512*(index+1),0,512,512)
+		texture.region=Rect2(512*(2-clampi(index,0,1)),0,512,512)
 		return texture
 	return SKILLS[hero][clampi(index,0,1)]
 
@@ -310,7 +310,7 @@ static func battle_controls(v,edit:bool) -> void:
 			var uv := PackedVector2Array()
 			for point in shape: uv.append((point-image_box.position)/image_box.size)
 			if hero==4:
-				for i in uv.size(): uv[i]=v.HumanInk.icon_uv(idx+1,m.human.altered,uv[i])
+				for i in uv.size(): uv[i]=v.HumanInk.icon_uv(2-idx,m.human.altered,uv[i])
 			v.draw_polygon(shape,PackedColorArray([color]),uv,v.HumanInk.ICONS if hero==4 else skill_icon(hero,idx))
 			for j in v.Run.MAX_SKILL_RANK:
 				v.draw_circle(Vector2(c.x+(j-(v.Run.MAX_SKILL_RANK-1)*.5)*5.5,r.end.y-10),1.45,accent(hero) if j<m.skill_ranks[idx] else Color("#676260"),true,-1,true)

@@ -1,6 +1,6 @@
 extends RefCounted
-## Human hero rules only. One instance per run; intentionally not registered in
-## HEROES or connected to arena input, saves, rendering, enemy AI or rewards.
+## Human rules, independent of arena input, rendering and enemy AI. The
+## playable HumanPlayer subclass owns their actual RunModel integration.
 ##
 ## The arena owns HP, normal-form max HP (including current gear/levels), damage
 ## rolls, target IDs and hit detection. Apply returned HP/action once. Call tick()
@@ -18,12 +18,14 @@ const MAX_CHARGE_DAMAGE_SCALE := 4.0
 const SUMMON_DAMAGE_SOURCE := "human_summon"
 const SUMMON_ARCHETYPES := [
 	"creature_moth", "creature_ram", "creature_mole", "creature_bird", "creature_toad",
+	"marsh_fish", "marsh_boar",
 ]
 
 var altered := false
 var switch_left := 0.0
 var _transformed_before := false
 var _mana := 0.0
+var _mana_cap := MANA_CAP
 var _held := -1.0
 var _weak_timers := {}   # Arena combat IDs; clear when entering another room.
 var _last_creep := ""  # Archetype only: never copy enemy state, loot or boss AI.
@@ -33,6 +35,7 @@ func reset() -> void:
 	switch_left = 0.0
 	_transformed_before = false
 	_mana = 0.0
+	_mana_cap = MANA_CAP
 	cancel_attack()
 	clear_room_targets()
 	_last_creep = ""
@@ -49,9 +52,21 @@ func speed(normal_speed: float) -> float:
 func usable_mana() -> float:
 	return _mana if altered else 0.0
 
+func mana_capacity() -> float:
+	return _mana_cap
+
+## Capacity is 300 plus equipment. Preserve remaining reserve in the ordinary
+## form; a larger equipment cap adds only the newly opened capacity, exactly
+## as for the other heroes. Restore callers disable that one-time addition.
+func configure_mana_cap(cap: float, grant_delta: bool=true) -> void:
+	if not is_finite(cap) or cap < MANA_CAP: return
+	var extra:=maxf(0.0,cap-_mana_cap) if grant_delta and _transformed_before else 0.0
+	_mana_cap=cap
+	_mana=clampf(_mana+extra,0.0,_mana_cap)
+
 func restore_mana(amount: float) -> void:
 	if altered and is_finite(amount) and amount > 0.0:
-		_mana = minf(MANA_CAP, _mana + amount)
+		_mana = minf(_mana_cap, _mana + amount)
 
 ## Fractions of the missing reserve, supplied by balancing rather than baked in.
 ## The first change and reverse direction preserve the HP percentage; optional
@@ -69,10 +84,10 @@ func switch_form(hp: float, normal_max_hp: float, reentry_mana_fraction: float,
 	switch_left = SWITCH_COOLDOWN
 	if altered:
 		if _transformed_before:
-			restore_mana((MANA_CAP - _mana) * reentry_mana_fraction)
+			restore_mana((_mana_cap - _mana) * reentry_mana_fraction)
 			hp_fraction += (1.0 - hp_fraction) * reentry_hp_fraction
 		else:
-			_mana = MANA_CAP
+			_mana = _mana_cap
 			_transformed_before = true
 	return {"hp": hp_fraction * max_hp(normal_max_hp), "max_hp": max_hp(normal_max_hp)}
 

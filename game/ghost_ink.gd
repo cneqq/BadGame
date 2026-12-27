@@ -4,6 +4,7 @@ extends RefCounted
 const HeroInk := preload("res://game/illustrated_heroes.gd")
 const ShieldInk := preload("res://game/shieldbearer_ink.gd")
 const Stats := preload("res://game/stats.gd")
+const HumanInk := preload("res://game/human_ink.gd")
 const ButcherInk := preload("res://game/butcher_player_ink.gd")
 const WorldInk := preload("res://game/world_ink.gd")
 const GHOST_TINT := Color(.57,.84,1.22,.44)
@@ -14,13 +15,14 @@ static func visible_frame(v)->Dictionary:
 	# recorded simulation clock; preparing/terminal menus never show a trace.
 	if v.model.state!="combat": return {}
 	var sample:Dictionary=v.model.optional_ghost()
-	if sample.is_empty() or int(sample.hero)!=v.model.hero or int(sample.stage)!=v.model.stage: return {}
+	if sample.is_empty() or int(sample.hero)!=v.model.hero or int(sample.stage)!=v.model.GhostTrace.stage_of(v.model): return {}
 	var world_pos:Vector2=sample.pos
 	if not is_finite(world_pos.x) or not is_finite(world_pos.y): return {}
 	var feet:=world_pos-Vector2(v.cam,0)
 	var sprite:String=v.model.STATS.HEROES[int(sample.hero)].sprite
 	var frame: Rect2
 	match int(sample.hero):
+		Stats.HUMAN: frame=_human_extent(_human_pose(sample,int(sample.altered)))
 		Stats.SHIELDBEARER: frame=Rect2(-HEIGHT*.5,-HEIGHT,HEIGHT,HEIGHT)
 		2: frame=ButcherInk.destination(HEIGHT)
 		_: frame=HeroInk.destination(sprite,HEIGHT)
@@ -31,7 +33,7 @@ static func visible_frame(v)->Dictionary:
 	frame.position+=feet+Vector2(0,v.camera_lift)
 	if not v.gutter.area.intersects(frame.grow(8),true): return {}
 	return {"feet":feet,"hero":int(sample.hero),"sprite":sprite,"face":face,
-		"pose":str(sample.get("pose","idle")),"time":float(sample.time)}
+		"pose":str(sample.get("pose","idle")),"time":float(sample.time),"altered":sample.get("altered",false)}
 
 static func _ordinary_pose(frame:Dictionary)->Vector2i:
 	var sprite:String=frame.sprite
@@ -56,15 +58,24 @@ static func _butcher_pose(frame:Dictionary)->Vector2i:
 		"attack","skill": return ButcherInk.loop_pose(ButcherInk.ATTACK,clock*2.8)
 	return ButcherInk.loop_pose(ButcherInk.IDLE,clock/ButcherInk.IDLE_SECONDS)
 
+static func _human_pose(frame:Dictionary,altered:int)->int:
+	var pose:int=4 if frame.pose=="air" else (HumanInk.RUN[int(frame.time*10)%4] if frame.pose=="run" else 0)
+	return pose+8*altered
+
+static func _human_extent(pose:int)->Rect2:
+	var cell_size:=Vector2(HumanInk.ART.get_size())/4.0
+	var cell:=Rect2(Vector2(pose%4,pose>>2)*cell_size,cell_size).grow(-5)
+	var scale:=HEIGHT/266.0
+	return Rect2((cell.position-HumanInk.ANCHORS[pose])*scale,cell.size*scale)
+
 static func draw(v)->void:
 	var frame:=visible_frame(v)
 	if frame.is_empty(): return
 	paint(v,frame,GHOST_TINT)
 
 static func paint(v,frame: Dictionary,tint: Color) -> void:
-	if frame.hero==4:
-		var pose:int=4 if frame.pose=="air" else (v.HumanInk.RUN[int(frame.time*10)%4] if frame.pose=="run" else 0)
-		v.HumanInk.paint(v,frame.feet,frame.face,pose+(8 if v.model.human.altered else 0),HEIGHT,tint)
+	if frame.hero==Stats.HUMAN:
+		HumanInk.paint(v,frame.feet,frame.face,_human_pose(frame,int(frame.get("altered",v.model.human.altered))),HEIGHT,tint)
 		return
 	if frame.hero==Stats.SHIELDBEARER:
 		var strike := absf(sin(frame.time*8.0)) if frame.pose in ["attack","skill"] else 0.0
