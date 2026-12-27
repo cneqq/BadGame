@@ -71,6 +71,8 @@ func begin(r,kind:String,rank:int=1) -> void:
 
 func strike(r) -> void:
 	var special:=action=="cleave"
+	var factor:=2.0 if r.hook_bonus and not special else 1.0
+	if not special: r.hook_bonus=false
 	var origin:Vector2=r.p-Vector2(0,37)
 	var bonus:float=r.shop.bonus("damage")
 	for e in r.foes:
@@ -79,7 +81,7 @@ func strike(r) -> void:
 		if e.hp<=0.0 or forward < -9.0 or forward > (127.0 if special else 88.0): continue
 		if absf(center.y-origin.y)>(70.0 if special else 57.0) or not r.clear_line(origin,center): continue
 		var damage:float=r.butcher_cleave_damage(power_rank) if special else r.rng.randf_range(r.stats().damage_min,r.stats().damage_max)
-		r.harm(e,damage+bonus,true,"butcher_cleave" if special else "")
+		r.harm(e,(damage+bonus+(0 if special else 4*(r.level-1)))*factor,true,"butcher_cleave" if special else "")
 	r.loot.melee(r,origin,direction,9.0,127.0 if special else 88.0,70.0 if special else 57.0)
 
 func holding(e:Dictionary) -> bool:
@@ -125,6 +127,7 @@ func tick_chain(r,dt:float) -> void:
 			chain.remaining=float(chain.remaining)-travel
 			if found!=null:
 				chain.pos=r.foe_center(found)
+				r.hook_bonus=true
 				r.harm(found,r.butcher_hook_damage(power_rank),true,"butcher_hook")
 				if r.passives.has("swift_chain"):
 					r.cooldowns[0]=maxf(0.0,r.cooldowns[0]-r.Passives.SWIFT_CHAIN_REFUND)

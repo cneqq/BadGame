@@ -13,6 +13,7 @@ func test_game() -> void:
 	for hero in Run.STATS.HEROES.size():
 		for mode in 3:
 			test_route(hero,mode,54321+hero*10+mode)
+	test_human_and_balance()
 	test_damage()
 	test_supports()
 	test_economy()
@@ -43,7 +44,10 @@ func test_route(hero: int, mode: int, seed_value: int) -> void:
 		assert(r.stage==stage and r.foes.size()>0)
 		assert(r.combat_solids==r.rocks()+r.scaffolds()+r._escape_steps())
 		assert(slot.save(r))
-		var copy = slot.restore(slot.read(),false)
+		var data=slot.read()
+		if hero<4 and stage==0:
+			for field in ["swamp","growth","hook_bonus","dive_ready"]: data.erase(field)
+		var copy = slot.restore(data,false)
 		assert(copy!=null and copy.stage==stage and copy.hero==hero and copy.difficulty==mode)
 		assert(copy.world.run_seed==seed_value and copy.combat_solids==r.combat_solids)
 		assert(copy.foes.size()==r.foes.size() and copy.gate_x()==r.gate_x())
@@ -59,6 +63,7 @@ func test_route(hero: int, mode: int, seed_value: int) -> void:
 		if stage==3:
 			r.ghost_trace.capture(r,true)
 			assert(Run.GhostTrace._valid_frames(r.ghost_trace._frames,roundi(r.elapsed*1000)))
+			test_marsh(r)
 			break
 		r.p = Vector2(r.gate_x(),Run.FLOOR+(r.world.crossing(stage).depth() if stage==2 else 0))
 		if stage>0: assert(not r.enter_gate())
@@ -82,6 +87,82 @@ func test_route(hero: int, mode: int, seed_value: int) -> void:
 			assert(r.upgrade_item("heart",2,"alternate"))
 		r.refresh_equipped_caps()
 		assert(r.begin_prepared_stage())
+
+func test_marsh(r) -> void:
+	r.final_boss_defeated=true
+	r.advance(.016,0,false)
+	assert(r.swamp and r.state=="combat" and slot.save(r))
+	var saved=slot.restore(slot.read(),false)
+	assert(saved and saved.swamp and saved.hp==r.hp and saved.swamp.decks==r.swamp.decks)
+	r.tools.held="harpoon"
+	r.tools.ready_at=0
+	r.face=1
+	r.foes[0].x=r.p.x+180
+	r.foes[0].y=r.p.y
+	r.tools.use(r)
+	assert(r.tools.active())
+	var before:float=r.p.x
+	r.move(.016,0,0)
+	assert(r.p.x>before)
+	r=saved
+	# Movement only: isolate reachability from combat balance.
+	for frame in 2600:
+		r.immunity=2
+		if r.grounded: r.jump()
+		r.advance(1./60,1,false)
+		if r.swamp.scene>0: break
+	assert(r.swamp.scene>0 and not r.swamp.water._return_started)
+	for frame in 1300:
+		r.immunity=2
+		if r.grounded: r.jump()
+		r.advance(1./60,-1,false)
+		if r.swamp.story.phase==r.swamp.story.Phase.SEEKER: break
+	assert(r.swamp.water._return_started and r.foes.size()==1)
+	assert(r.foes[0].swamp_mutant=="seeker")
+	r.harm(r.foes[0],99999)
+	for frame in 75: r.advance(1./60,0,false)
+	assert(r.foes.size()==2)
+	r.harm(r.foes.back(),99999)
+	r.advance(.016,0,false)
+	assert(r.state=="combat" and r.foes.size()==1)
+	r.harm(r.foes.back(),99999)
+	for frame in 160: r.advance(1./60,0,false)
+	assert(r.state=="won")
+
+func test_human_and_balance() -> void:
+	var r:=Run.new(true)
+	r.prepare_run(4,123)
+	assert(r.begin_prepared_stage())
+	var health:=r.max_hp
+	r.ability(0)
+	assert(r.human.altered and r.mana==300 and is_equal_approx(r.hp,health*.7))
+	r.press_attack()
+	for i in 90: r.advance(1./60,0,true)
+	r.advance(.016,0,false)
+	assert(r.arrows.size()==1 and is_equal_approx(r.mana,150))
+	r.harm(r.foes[0],9999)
+	r.advance(.016,0,false)
+	assert(slot.save(r))
+	var saved=slot.restore(slot.read(),false)
+	assert(saved and saved.human.altered and saved.mana==r.mana)
+	saved.ability(1)
+	assert(saved.human.allies.snapshot().size()==1)
+	r.start(1,123)
+	r.ability(1)
+	assert(r.archer_burst.size()==1 and r.archer_burst[0].x==250)
+	r.start(2,123)
+	assert(r.max_hp==950)
+	r.hp=500
+	r.harm(r.foes[0],9999)
+	r.advance(.016,0,false)
+	assert(r.max_hp==955 and r.hp>547)
+	r.start(0,123)
+	r.finish_dive()
+	r.dive_stun=0
+	r.jump()
+	assert(not r.can_prime_dive())
+	r.press_attack()
+	assert(not r.diving and r.hit_cd>0)
 
 func test_damage() -> void:
 	var r := Run.new(true)
@@ -676,6 +757,8 @@ func test_menu() -> void:
 	view.back()
 	view.soundscape.set_muted(true)
 	view.challenge.file = slot.path+".cfg"
+	assert(view.hero_unlocks.available(4))
+	view.hero_unlocks.shieldbearer_unlocked=true
 	view.begin(0,100)
 	view.model.p.x = view.model.world.cabin(0)
 	view.use_world_action()

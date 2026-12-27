@@ -19,7 +19,8 @@ func load_saved() -> void:
 
 func available(i: int) -> bool:
 	match i:
-		0: return true
+		0: return shieldbearer_unlocked
+		4: return true
 		1: return archer_unlocked
 		2: return butcher_unlocked
 		3: return shieldbearer_unlocked

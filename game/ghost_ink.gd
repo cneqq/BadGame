@@ -62,6 +62,10 @@ static func draw(v)->void:
 	paint(v,frame,GHOST_TINT)
 
 static func paint(v,frame: Dictionary,tint: Color) -> void:
+	if frame.hero==4:
+		var pose:int=4 if frame.pose=="air" else (v.HumanInk.RUN[int(frame.time*10)%4] if frame.pose=="run" else 0)
+		v.HumanInk.paint(v,frame.feet,frame.face,pose+(8 if v.model.human.altered else 0),HEIGHT,tint)
+		return
 	if frame.hero==Stats.SHIELDBEARER:
 		var strike := absf(sin(frame.time*8.0)) if frame.pose in ["attack","skill"] else 0.0
 		ShieldInk.paint(v,frame.feet,HEIGHT,frame.face,tint,frame.time*2.7,

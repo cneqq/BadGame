@@ -4,6 +4,8 @@ const EncounterInk = preload("res://game/encounter_ink.gd")
 const ToolInk = preload("res://game/field_tool_ink.gd")
 const TerrainInk=preload("res://game/terrain_ink.gd")
 const HallInk=preload("res://game/hidden_hall_ink.gd")
+const MarshInk=preload("res://game/swamp/chapter_ink.gd")
+const HumanInk=preload("res://game/human_ink.gd")
 const GhostInk=preload("res://game/ghost_ink.gd")
 const DebugHitboxInk=preload("res://game/debug_hitbox_ink.gd")
 const ActionInk=preload("res://game/action_ink.gd")
@@ -87,8 +89,8 @@ const CLASSIC_MODE:=Rect2(224,15,210,48)
 const SMALLER:=Rect2(226,70,61,48)
 const BIGGER:=Rect2(373,70,61,48)
 const BUTTON_NAMES:={"left":"Влево","right":"Вправо","jump":"Прыжок","drop":"Спуск","attack":"Атака","fury":"Умение 1","mark":"Умение 2"}
-const HERO_PICK := [Rect2(34,150,214,280),Rect2(260,150,214,280),Rect2(486,150,214,280),Rect2(712,150,214,280)]
-const GUIDE_HERO := [Rect2(56,138,203,43),Rect2(271,138,203,43),Rect2(486,138,203,43),Rect2(701,138,203,43)]
+const HERO_PICK := [Rect2(207,150,176,280),Rect2(392,150,176,280),Rect2(577,150,176,280),Rect2(762,150,176,280),Rect2(22,150,176,280)]
+const GUIDE_HERO := [Rect2(26,138,155,43),Rect2(189,138,228,43),Rect2(425,138,149,43),Rect2(582,138,180,43),Rect2(770,138,164,43)]
 const BUTCHER_ACCENT:=Color("#e6bc89")
 const DARK := Color("#172130")
 const LIGHT := Color("#f1f3eb")
@@ -117,7 +119,7 @@ var shop_preview_id := ""
 var shop_art_cache: Dictionary[String,Texture2D] = {}
 var use_note := ""
 var use_note_time := 0.0
-var hero_focus := 0
+var hero_focus := 4
 var hero_unlocks = Unlocks.new()
 var hero_unlocked_notice := false
 var newest_unlock := -1
@@ -364,14 +366,14 @@ func _input(event: InputEvent) -> void:
 		if overlay == "heroes":
 			if event.keycode in [KEY_LEFT,KEY_A]: hero_focus = posmod(hero_focus-1,HERO_PICK.size())
 			elif event.keycode in [KEY_RIGHT,KEY_D]: hero_focus = posmod(hero_focus+1,HERO_PICK.size())
-			elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]: hero_focus = event.keycode-KEY_1
+			elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]: hero_focus = (event.keycode-KEY_1+4)%5
 			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: begin(hero_focus)
 			queue_redraw()
 			return
 		if overlay=="guide":
 			if event.keycode in [KEY_LEFT,KEY_A]: guide_focus=posmod(guide_focus-1,GUIDE_HERO.size())
 			elif event.keycode in [KEY_RIGHT,KEY_D]: guide_focus=posmod(guide_focus+1,GUIDE_HERO.size())
-			elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]: guide_focus=event.keycode-KEY_1
+			elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]: guide_focus=event.keycode-KEY_1
 			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]: back()
 			queue_redraw()
 			return
@@ -414,6 +416,7 @@ func cancel_pointer_dash_tap(id:int) -> void:
 		dash_tap_owner=-2
 
 func clear_control_input() -> void:
+	model.human.cancel_attack()
 	model.clear_dash_taps()
 	dash_tap_owner=-2
 	held.clear()
@@ -496,7 +499,12 @@ func _physics_process(dt: float) -> void:
 	var bank=model.world.short_gap(model.stage)
 	var bank_lip:=walking_bank_lip(bank,axis)
 	var before_elapsed:float=model.elapsed
+	var arriving:=model.swamp==null
 	model.advance(dt,axis,actions.has("attack") or Input.is_key_pressed(KEY_J))
+	if arriving and model.swamp:
+		cam=0
+		clear_control_input()
+		save_boundary()
 	if model.phases.cinematic:
 		clear_control_input()
 		cam=lerpf(cam,clampf((model.p.x+model.phases.seeker.x)*.5-480.0,0,model.width()-960),1-exp(-8*dt))
@@ -540,7 +548,7 @@ func _physics_process(dt: float) -> void:
 		hero_unlocks.record_mine_victory(model)
 		hero_unlocked_notice = true
 		newest_unlock = Run.STATS.SHIELDBEARER
-		use_note = "Щитоносец открыт!"
+		use_note = "Открыты Охотник и Щитоносец!"
 		use_note_time = 3.1
 	if model.stage==2 and model.boss_defeated and not hero_unlocks.archer_unlocked:
 		hero_unlocks.record_ice_victory(model)
@@ -554,7 +562,11 @@ func _physics_process(dt: float) -> void:
 		newest_unlock = 2
 		use_note = "Мясник открыт!"
 		use_note_time = 3.1
+	if model.swamp and cam>model.width()-960: cam=0
 	cam = lerpf(cam,clampf(model.p.x-410.0,0.0,model.width()-960),1-exp(-8*dt))
+	if model.swamp:
+		camera_lift=0
+		return
 	var crossing=model.world.crossing(model.stage)
 	var basin=model.world.short_gap(model.stage)
 	if basin and basin.inside(model.p.x): crossing=basin
@@ -631,7 +643,7 @@ func resume_run() -> void:
 	clear_overlay()
 	if model.state=="preparing": open_shop()
 
-func begin(which: int = 0, explicit_seed:int=-1) -> void:
+func begin(which: int = 4, explicit_seed:int=-1) -> void:
 	if not hero_unlocks.available(which):
 		hero_focus = clampi(which,0,HERO_PICK.size()-1)
 		open_overlay("heroes")
@@ -1316,7 +1328,7 @@ func ui_section(eyebrow: String, title: String, hint: String, accent: Color=GOLD
 	middle(Rect2(56,95,848,32),hint,17,MUTED)
 
 func painted_player_pose() -> Vector2i:
-	if model.hero==Run.STATS.SHIELDBEARER: return Vector2i.ZERO
+	if model.hero in [4,Run.STATS.SHIELDBEARER]: return Vector2i.ZERO
 	if model.hero==2: return ButcherInk.player_pose(model,stride_turns,landing_compress)
 	return HeroInk.player_pose(model,stride_turns,
 		ink_move_age if ink_moving_shot==model.visual_attack_at else -1.0, ink_turned_shot==model.visual_attack_at)
@@ -1454,45 +1466,34 @@ func draw_gain(box: Rect2,caption: String,vol: float) -> void:
 	draw_circle(track.position+Vector2(track.size.x*vol,4.5),9.2,GOLD,true,-1,true)
 
 func hero_accent(i:int)->Color:
-	return [Color("#ffa28e"),FX.ICE_EDGE,BUTCHER_ACCENT,ShieldInk.ACCENT][i]
+	return [Color("#ffa28e"),FX.ICE_EDGE,BUTCHER_ACCENT,ShieldInk.ACCENT,HumanInk.ACCENT][i]
 
 func draw_hero_picker() -> void:
 	ui_backdrop(0)
-	var hint: String="Призрак использует сид лучшего забега героя; без записи карта случайная." if appearance.ghost_enabled else "Нажми на карточку, чтобы перейти к закупке."
-	ui_section("ПОДГОТОВКА","Выбери героя",hint)
-	ui_divider(132)
-	for i in range(HERO_PICK.size()):
-		var r:Rect2=HERO_PICK[i]
-		var at:=r.position
-		var hero:Dictionary=Run.STATS.HEROES[i]
+	ui_section("ПОДГОТОВКА","Выбери героя","Эксперимент с порталом перенёс Человека в чужой мир. Теперь у него две формы.")
+	for i in HERO_PICK.size():
+		var box:Rect2=HERO_PICK[i]
+		var at:=box.position
+		var data:Dictionary=Run.STATS.HEROES[i]
 		var accent:=hero_accent(i)
-		var locked:bool=not hero_unlocks.available(i)
-		var selected:=i==hero_focus
-		ui_face(r,Color("#202e40") if selected else Color("#142232"),Color(accent,.95 if selected else .44),16,2 if selected else 1)
-		var seal:=at+Vector2(143,76)
-		draw_arc(seal,53,0,TAU,52,Color(accent,.25),1.2,true)
-		draw_arc(seal,44,.3,5.7,38,Color(accent,.13),1.0,true)
-		var feet:=at+Vector2(139,127)
-		var tint:=Color("#acb8c2") if locked else Color.WHITE
-		if i==Run.STATS.SHIELDBEARER:
-			ShieldInk.paint(self,feet,98.0,1,tint,0.0,false,false,0.0 if locked else clock)
-		elif i==2:
-			ButcherInk.paint(self,feet,105.0,1,tint,ButcherInk.loop_pose(ButcherInk.IDLE,0.0 if locked else clock/1.76))
-		else:
-			var f:=Motion.phase(clock*3) if not locked else 0
-			hero_actor(hero.sprite,feet,106,1,tint,Vector4i(f,0,f,0),1,Vector2.ONE,HeroInk.loop_pose(hero.sprite,HeroInk.IDLE,0.0 if locked else clock*.68))
-		ui_chip(Rect2(at+Vector2(14,15),Vector2(106,25)),["Ближний бой","Дальний бой","Захват","Защита"][i],accent)
-		txt(at+Vector2(17,151),hero.name,19,LIGHT)
-		draw_line(at+Vector2(17,161),at+Vector2(197,161),Color(accent,.35),1,true)
-		if locked:
-			txt(at+Vector2(17,185),["","Победи Дровку","Победи Мясника","Победи Сикера"][i],17,accent)
-			txt(at+Vector2(17,207),["","в ледяной пещере.","на ночной равнине.","в шахте."][i],16,MUTED)
-			ui_face(Rect2(at+Vector2(17,222),Vector2(180,41)),Color("#233143"),Color("#536174"),11)
-			middle(Rect2(at+Vector2(17,222),Vector2(180,41)),"Пока недоступен",16,MUTED)
-		else:
-			txt(at+Vector2(17,185),hero.skills[0],17,MUTED)
-			txt(at+Vector2(17,207),hero.skills[1],17,MUTED)
-			ui_primary(Rect2(at+Vector2(17,222),Vector2(180,41)),ghost_picker_note(i),accent,15)
+		var locked:=not hero_unlocks.available(i)
+		ui_face(box,Color("#263449") if i==hero_focus else Color("#142232"),Color(accent,.95 if i==hero_focus else .4),14,2)
+		var feet:=at+Vector2(88,121)
+		var tint:=Color("#788393") if locked else Color.WHITE
+		draw_arc(feet-Vector2(0,53),53,0,TAU,48,Color(accent,.25),1.5,true)
+		if i==4:
+			HumanInk.paint(self,feet,1,8 if sin(clock*1.6)<0 else 0,106)
+		elif i==3: ShieldInk.paint(self,feet,98,1,tint,0,false,false,clock)
+		elif i==2: ButcherInk.paint(self,feet,105,1,tint,ButcherInk.loop_pose(ButcherInk.IDLE,clock/1.76))
+		else: hero_actor(data.sprite,feet,102,1,tint,Vector4i.ZERO,1,Vector2.ONE,HeroInk.loop_pose(data.sprite,HeroInk.IDLE,clock*.68))
+		ui_heading(Rect2(at+Vector2(2,128),Vector2(172,30)),data.name,15 if i==1 else 18,LIGHT)
+		for j in 2:
+			var line:String=data.skills[j]
+			if locked: line=["Победи босса",["в Шахте","в Ледяной пещере","на Ночной равнине","в Шахте"][i]][j]
+			middle(Rect2(at+Vector2(2,162+24*j),Vector2(172,24)),line,15,MUTED)
+		var button:=Rect2(at+Vector2(9,224),Vector2(158,43))
+		if locked: middle(button,"Закрыто",16,MUTED)
+		else: ui_primary(button,ghost_picker_note(i),accent,14)
 	btn(GUIDEBACK,"Назад")
 
 func draw_resume() -> void:
@@ -1500,7 +1501,7 @@ func draw_resume() -> void:
 	ui_backdrop(stage,true)
 	ui_face(Rect2(174,65,612,420),Color("#142235"),Color(GOLD,.74),22)
 	ui_chip(Rect2(373,87,214,28),"СОХРАНЁННЫЙ ЗАБЕГ")
-	ui_heading(Rect2(190,122,580,52),"Шахта" if stage==1 else Run.World.NAMES[stage],32)
+	ui_heading(Rect2(190,122,580,52),"Ядовитое болото" if saved_run.get("swamp",false) else ("Шахта" if stage==1 else Run.World.NAMES[stage]),32)
 	var hero: String = Run.STATS.HEROES[saved_run.hero].name
 	middle(Rect2(190,177,580,30),"%s  ·  Ур. %d  ·  %s" % [hero,saved_run.level,Run.Challenge.NAMES[saved_run.difficulty]],19)
 	var hint := "Выбор пассивки перед локацией" if saved_run.portal else "С начала локации"
@@ -1848,13 +1849,20 @@ func _draw() -> void:
 		EncounterInk.modal(self)
 		return
 	EncounterInk.banner(self)
+	if model.dive_ready>model.elapsed:
+		var lock:=Rect2(Vector2(257,80)+hud_left_offset(),Vector2(144,31))
+		ui_face(lock,Color("#101b29dd"),MUTED,7)
+		middle(lock,"Падение  %.1f с"%(model.dive_ready-model.elapsed),15,LIGHT)
+	if model.hero==4 and model.human.note_left>0: middle(Rect2(110,125,740,35),model.human.notice,17,GOLD)
 	if not model.phases.cinematic: draw_controls()
+	if model.swamp: MarshInk.overlay(self)
 	if overlay=="pause": draw_pause()
 
 func stat_seconds(value: float) -> String:
 	return ("%.2f" % value).trim_suffix("0").trim_suffix("0").trim_suffix(".").replace(".",",")+" с"
 
 func guide_descriptions(i:int) -> Array:
+	if i==4: return [["Меняет форму на срок от 20 с.","Удерживай атаку для заряда до ×4.","Вторая форма стреляет энергией."],["Пинок оглушает и открывает спину.","Вторая форма призывает убитого врага.","Цена призыва — 35 HP и 65 маны."]]
 	match i:
 		0:
 			return [
@@ -1863,7 +1871,7 @@ func guide_descriptions(i:int) -> Array:
 		1:
 			return [
 				["Наводится на видимого врага. Урон: %d." % Run.FROST_DAMAGE,"Сковывает на %s, но враг всё ещё" % stat_seconds(Run.FROST_ROOT),"может атаковать."],
-				["Три стрелы веером, %d урона за попадание." % Run.VOLLEY_DAMAGE,"На земле лучница останавливается,","чтобы выстрелить."]]
+				["Урон 250, +70 за ранг.","За дальность до +35% урона.","20% шанс удвоить урон."]]
 		2:
 			return [
 				["Отправляет крюк вперёд и подтягивает","первого задетого врага к Мяснику.","Преграда остановит цепь."],
@@ -1925,7 +1933,7 @@ func ui_item_icon(id: String, p: Vector2, width: float=26.0) -> void:
 	draw_set_transform(p,0.0,Vector2.ONE*(width/24.0))
 	match id:
 		ShopNext.DASH_SIGIL:
-			var tone:Color=[Color("#f38572"),Color("#98daf7"),Color("#b8d687"),ShieldInk.ACCENT][model.hero]
+			var tone:Color=[Color("#f38572"),Color("#98daf7"),Color("#b8d687"),ShieldInk.ACCENT,HumanInk.ACCENT][model.hero]
 			var rune:=PackedVector2Array([Vector2(-10,0),Vector2(-3,-8),Vector2(5,-9),Vector2(10,-1),Vector2(3,8),Vector2(-5,9)])
 			draw_colored_polygon(rune,tone.darkened(.63))
 			draw_polyline(rune+PackedVector2Array([rune[0]]),tone,1.3,true)
@@ -2006,6 +2014,14 @@ func paint_terrain(scroll:float)->void:
 		NightInk.terrain(self,scroll,tex["night_grass"],tex["underlay_night"],stop)
 
 func draw_world() -> void:
+	if model.swamp:
+		_world_draw_y=-62.0
+		actor_transform(Vector2.ZERO)
+		MarshInk.paint(self)
+		draw_projectiles_and_hero()
+		_world_draw_y=0
+		actor_transform(Vector2.ZERO)
+		return
 	var wood := WoodInk.for_stage(model.stage)
 	var ice: bool = model.stage==2
 	var icicle:Dictionary=model.optional_ice_icicle() if ice and model.has_method("optional_ice_icicle") else {}
@@ -2227,9 +2243,21 @@ func draw_world() -> void:
 			if not danger.is_empty():
 				var warning_color:Color=GOLD if miniature else (Run.Mine.TELL if e.style=="seeker_boss" else FX.ICE_CORE)
 				middle(Rect2(x-85,bar.position.y-25,170,23),danger,16,warning_color)
+	draw_projectiles_and_hero()
+
+func draw_projectiles_and_hero() -> void:
+	var path=model.world.crossing(model.stage)
+	var basin=null if model.swamp else model.world.short_gap(model.stage)
 	for bolt in model.bolts:
 		var b: Vector2 = bolt.pos-Vector2(cam,0)
 		var vel: Vector2 = bolt.vel.normalized()
+		if bolt.get("kind","")=="toxic":
+			var hook:bool=bolt.source.style=="butcher"
+			var src:=Rect2(630,945,304,302) if hook else Rect2(945,1040,301,110)
+			actor_transform(b,vel.angle()+PI)
+			draw_texture_rect_region(MarshInk.ART,Rect2(-21,-20,42,42) if hook else Rect2(-27,-9,54,18),src)
+			actor_transform(Vector2.ZERO)
+			continue
 		if bolt.get("kind","")=="night_chain": continue # Draw over the hero so the catch is visible.
 		elif bolt.get("kind","")=="drow_rain": Run.DrowBoss.arrow(self,bolt)
 		elif bolt.get("kind","")=="creep_spit": CreepCombatInk.spit(self,bolt)
@@ -2250,6 +2278,12 @@ func draw_world() -> void:
 			draw_circle(b,7,Color("#92e09a"))
 			draw_line(b,b-vel*19.0,Color("#9fe4a9"),3,true)
 	for a in model.arrows:
+		if a.get("shot_kind","")=="snap":
+			var orb:Vector2=a.pos-Vector2(cam,0)
+			draw_line(orb-a.vel*.055,orb,Color("#bf67ff99"),9,true)
+			draw_circle(orb,14,Color("#c865ff88"))
+			draw_circle(orb,7,LIGHT)
+			continue
 		if a.get("shot_kind","")=="volley":
 			FX.volley_arrow(self,Vector2(a.pos)-Vector2(cam,0),a.vel)
 			continue
@@ -2266,8 +2300,9 @@ func draw_world() -> void:
 		for i in range(3):
 			var q: Vector2 = puff.pos-Vector2(cam+puff.dir*t*(7.0+5.0*i),2.8+t*4.0+i)
 			draw_circle(q,1.25+i*.42+t*.48,c,true,-1,true)
-	GhostInk.draw(self)
+	if not model.swamp: GhostInk.draw(self)
 	var pos: Vector2 = model.p-Vector2(cam,0)
+	if model.swamp: pos.y+=smoothstep(0,2,model.swamp.sink)*160
 	ActionInk.motion(self,pos,hero_accent(model.hero))
 	var dir: int = model.face
 	if model.fury>0.0:
@@ -2281,7 +2316,7 @@ func draw_world() -> void:
 	var tint := Color(1,1,1,.6) if model.immunity > 0 and sin(clock*38)>0 else Color.WHITE
 	if model.chill_left>0: tint*=Color.WHITE.lerp(Color(.46,.79,1.0),minf(1,model.chill_left*3))
 	if basin and (basin.inside(model.p.x) or basin.return_fx>0): path=basin
-	if (((path.bridge() and not path.ready_to_walk()) or path==basin) and path.inside(model.p.x)):
+	if not model.swamp and (((path.bridge() and not path.ready_to_walk()) or path==basin) and path.inside(model.p.x)):
 		var drop:=smoothstep(4,90,model.p.y-Run.FLOOR)
 		tint.a=1.0-drop
 		for i in 5:
@@ -2296,7 +2331,8 @@ func draw_world() -> void:
 	if model.grounded: actor_shadow(pos-Vector2(0,1),WorldInk.height(20),.27)
 	var ink_pose:=painted_player_pose()
 	var ink_dir:=ButcherInk.facing_for(model,ink_pose) if model.hero==2 else HeroInk.facing_for(model,ink_pose)
-	if model.hero==Run.STATS.SHIELDBEARER:
+	if model.hero==4: HumanInk.live(self,pos,tint)
+	elif model.hero==Run.STATS.SHIELDBEARER:
 		var age: float = model.elapsed-model.visual_attack_at
 		var duration: float = model.visual_attack_duration
 		var striking := duration>0.0 and age>=0.0 and age<duration
@@ -2324,7 +2360,7 @@ func draw_world() -> void:
 	for fx in model.effects:
 		var origin: Vector2 = fx.pos-Vector2(cam,0)
 		if fx.kind=="dissolve":
-			battle.dissolve(self,fx,origin)
+			if not model.swamp: battle.dissolve(self,fx,origin)
 			continue
 		if fx.kind=="xp": expansion_motion.reward(self,origin+Vector2(0,34),.76-float(fx.life))
 		if fx.kind=="hurt": expansion_motion.play(self,"hit",origin+Vector2(0,58),.46-float(fx.life))
@@ -2332,6 +2368,10 @@ func draw_world() -> void:
 		if CreepCombatInk.effect(self,fx,origin): continue
 		if fx.kind=="dive_wave":
 			ActionInk.wave(self,origin,fx.life,hero_accent(model.hero))
+			var wave_age:=1.0-float(fx.life)/.32
+			for i in 12:
+				var shard:=Vector2((i-5.5)*18*wave_age,-sin(PI*wave_age)*(14+7*(i%4)))
+				draw_line(origin+shard,origin+shard*.85,Color(GOLD,1-wave_age),3,true)
 			continue
 		if fx.kind=="gear_dash":
 			var to: Vector2=fx.to-Vector2(cam,0)

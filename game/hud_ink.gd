@@ -33,13 +33,18 @@ const GLYPHS := {
 }
 
 static func skill_icon(hero: int, index: int) -> Texture2D:
+	if hero==4:
+		var texture:=AtlasTexture.new()
+		texture.atlas=preload("res://assets/human_icons.png")
+		texture.region=Rect2(512*(index+1),0,512,512)
+		return texture
 	return SKILLS[hero][clampi(index,0,1)]
 
 static func icon(v, tex: Texture2D, center: Vector2, width: float, color: Color=Color.WHITE) -> void:
 	v.draw_texture_rect(tex,Rect2(center-Vector2.ONE*width*.5,Vector2.ONE*width),false,color)
 
 static func accent(hero:int) -> Color:
-	return [Color("#ed9884"),Color("#98d6ef"),Color("#e2b580"),ShieldInk.ACCENT][hero]
+	return [Color("#ed9884"),Color("#98d6ef"),Color("#e2b580"),ShieldInk.ACCENT,Color("#d699ff")][hero]
 
 static func panel(v,r:Rect2) -> void:
 	v.ui_face(Rect2(r.position+Vector2(0,2),r.size),Color("#101619aa"),Color("#10161955"),7)
@@ -61,7 +66,9 @@ static func vitals(v) -> void:
 	var hero: int = m.hero
 	panel(v,Rect2(p,Vector2(240,55)))
 	v.ui_face(Rect2(p+Vector2(5,5),Vector2(44,45)),Color("#373438"),Color("#4b4844"),4)
-	if hero==Stats.SHIELDBEARER:
+	if hero==4:
+		v.HumanInk.icon(v,Rect2(p+Vector2(6,5),Vector2(42,40)),0,m.human.altered)
+	elif hero==Stats.SHIELDBEARER:
 		ShieldInk.helmet(v,p+Vector2(26,21),Color.WHITE)
 	else:
 		v.draw_texture_rect(FACES[hero],Rect2(p+Vector2(6,5),Vector2(42,36)),false)
@@ -71,7 +78,9 @@ static func vitals(v) -> void:
 	v.draw_rect(Rect2(p+Vector2(8,50),Vector2(38*(clampf(float(m.xp)/goal,0,1) if goal>0 else 1.0),2)),GOLD)
 	v.draw_line(p+Vector2(55,10),p+Vector2(55,45),Color("#464c4f"),1)
 	counter(v,p+Vector2(63,7),"heart",m.hp,m.max_hp,CORAL)
-	counter(v,p+Vector2(149,7),"drop",m.mana,m.max_mana,CYAN)
+	if hero==4 and not m.human.altered:
+		v.middle(Rect2(p+Vector2(140,5),Vector2(99,43)),"Человек",15,GOLD)
+	else: counter(v,p+Vector2(149,7),"drop",m.mana,m.max_mana,CYAN)
 	var center:Vector2=(v.hud_left_offset()+v.hud_right_offset())*.5
 
 	var boss_bar: bool = not v.battle.boss.is_empty()
@@ -300,7 +309,8 @@ static func battle_controls(v,edit:bool) -> void:
 			var shape := corners(image_box).slice(0,8)
 			var uv := PackedVector2Array()
 			for point in shape: uv.append((point-image_box.position)/image_box.size)
-			v.draw_polygon(shape,PackedColorArray([color]),uv,skill_icon(hero,idx))
+			if hero==4: v.HumanInk.icon(v,image_box,idx+1,m.human.altered,color)
+			else: v.draw_polygon(shape,PackedColorArray([color]),uv,skill_icon(hero,idx))
 			for j in v.Run.MAX_SKILL_RANK:
 				v.draw_circle(Vector2(c.x+(j-(v.Run.MAX_SKILL_RANK-1)*.5)*5.5,r.end.y-10),1.45,accent(hero) if j<m.skill_ranks[idx] else Color("#676260"),true,-1,true)
 			if cd>0:

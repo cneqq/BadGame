@@ -39,7 +39,7 @@ const CARDS := [
 	[
 		{"id":"deep_freeze","name":"Глубокая заморозка","description":"Морозная стрела обездвиживает врага на 0,45 сек. дольше.","icon_id":"frost"},
 		{"id":"shatter","name":"Хрупкий лёд","description":"Обычная стрела наносит на 35% больше урона обездвиженным морозом врагам.","icon_id":"attack"},
-		{"id":"sharp_volley","name":"Холодный шквал","description":"Каждая стрела Шквала наносит на 20% больше урона.","icon_id":"volley"},
+		{"id":"sharp_volley","name":"Точный глаз","description":"Прицельный выстрел наносит на 20% больше урона.","icon_id":"volley"},
 		{"id":"cold_focus","name":"Холодный разум","description":"Мана восстанавливается на 3 ед./сек. быстрее.","icon_id":"mana"},
 		{"id":"recover_arrow","name":"Верная рука","description":"Каждое попадание обычной стрелой возвращает 3 маны.","icon_id":"mana"},
 	],
@@ -56,6 +56,13 @@ const CARDS := [
 		{"id":"steady_guard","name":"Стойкая защита","description":"Стойка длится на 0,7 сек. дольше.","icon_id":"guard"},
 		{"id":"well_drilled","name":"Выучка","description":"Удар щитом перезаряжается на 1 сек. быстрее.","icon_id":"speed"},
 		{"id":"calm_breath","name":"Ровное дыхание","description":"Стойка стоит на 10 маны меньше.","icon_id":"mana"},
+	],
+	[
+		{"id":"quick_charge","name":"Концентрация","description":"Полный заряд за 1,05 секунды.","icon_id":"speed"},
+		{"id":"weak_spot","name":"Уязвимость","description":"Удар в спину после пинка наносит ×2,4 урона.","icon_id":"attack"},
+		{"id":"quick_kick","name":"Подсечка","description":"Перезарядка пинка сокращена до 4 секунд.","icon_id":"cleave"},
+		{"id":"bond","name":"Связь","description":"Приспешники живут на 8 секунд дольше.","icon_id":"mana"},
+		{"id":"rift","name":"Разлом","description":"Рывок восстанавливается на 25% быстрее.","icon_id":"speed"},
 	],
 ]
 

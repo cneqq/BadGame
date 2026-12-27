@@ -37,16 +37,16 @@ const FURY_DAMAGE := 1.18
 const FURY_RANK_BONUS := 0.08
 const FURY_DURATION := 3.5
 const FURY_RANK_DURATION := 0.7
-const FROST_DAMAGE := 110.0
-const FROST_RANK_DAMAGE := 26.0
+const FROST_DAMAGE := 150.0
+const FROST_RANK_DAMAGE := 40.0
 const FROST_ROOT := 1.2
 const FROST_ROOT_PER_RANK := 0.25
 const FROST_SEARCH_RADIUS := 465.0
 const FROST_SEARCH_HEIGHT := 150.0
 const FROST_TURN_SPEED := 3.8
 const FROST_TURN_LIMIT := 0.78
-const VOLLEY_DAMAGE := 63.0
-const VOLLEY_RANK_DAMAGE := 23.0
+const VOLLEY_DAMAGE := 250.0
+const VOLLEY_RANK_DAMAGE := 70.0
 const ARCHER_DRAW := 0.09
 const ARCHER_PLANT := 0.16
 const START_GOLD := 20
@@ -60,7 +60,7 @@ const FOE_LEASH := 940.0
 const FOE_RETURN_TRIGGER := 925.0
 const FOE_REENGAGE_RANGE := 575.0
 const PLAYER_JUMP_SPEED := 422.0
-const PLAYER_SPEEDS := [260.0,228.0,205.0,220.0]
+const PLAYER_SPEEDS := [260.0,228.0,205.0,220.0,265.0]
 const SHIELD_ATTACK_INTERVAL := .64
 const SHIELD_GUARD_COOLDOWN := 9.0
 const SHIELD_GUARD_TIME := 1.8
@@ -115,11 +115,15 @@ func _init(enable_new_shop: bool=false) -> void:
 	if next_shop: shop=ShopNext.new()
 
 var state := "menu"
+const Chapter=preload("res://game/swamp/chapter.gd")
+var swamp:Chapter
 var stage := 0
 var pending_stage := -1
 var mine_boss_defeated := false
 var boss_defeated := false # Actual Drow defeat in this run.
 var final_boss_defeated := false
+const HumanPlayer=preload("res://game/human_player.gd")
+var human:=HumanPlayer.new()
 var hero := 0
 var climbing := false
 # Touch: jump at a ladder footing commits to this rail only. Never latch on a walk-by.
@@ -173,7 +177,10 @@ func reward(amount:int)->void:
 	shop.add_gold(reward_amount(amount))
 
 func health_cap()->float:
-	return (stats().hp+shop.bonus("max_hp"))*(.9 if cursed else 1.0)*(.8 if difficulty==Challenge.HARD else 1.0)
+	return human.max_hp(normal_cap()) if hero==STATS.HUMAN else normal_cap()
+
+func normal_cap()->float:
+	return (stats().hp+shop.bonus("max_hp")+butcher_growth)*(.9 if cursed else 1.0)*(.8 if difficulty==Challenge.HARD else 1.0)
 
 var max_hp := 0.0
 var mana := 0.0
@@ -240,6 +247,9 @@ var night_stun_left := 0.0
 const DIVE_RADIUS:=108.0
 var jumped:=false
 var diving:=false
+var dive_ready:=0.0
+var butcher_growth:=0
+var hook_bonus:=false
 var dive_stun:=0.0
 var down_until:=-1.0
 
@@ -250,7 +260,7 @@ func reset_dive()->void:
 	dive_stun=0
 
 func can_prime_dive()->bool:
-	return state=="combat" and jumped and not grounded and not climbing and not diving and not night_controls_locked()
+	return elapsed>=dive_ready and state=="combat" and jumped and not grounded and not climbing and not diving and not night_controls_locked()
 
 func press_down()->void:
 	if can_prime_dive():
@@ -268,7 +278,7 @@ func press_attack()->void:
 	else: attack()
 
 func dive_damage()->float:
-	var interval:float=[.30 if fury>0 else .56,.57,.66,SHIELD_ATTACK_INTERVAL][hero]
+	var interval:float=[.30 if fury>0 else .56,.57,.66,SHIELD_ATTACK_INTERVAL,.43][hero]
 	if hero==0: interval*=passives.hunter_swing_recovery(hp,max_hp)
 	var base:float=(stats().damage_min+stats().damage_max)*.5+shop.bonus("damage")
 	if hero==0 and fury>0: base*=fury_damage_multiplier(skill_ranks[0])
@@ -276,6 +286,7 @@ func dive_damage()->float:
 	return base*interval/basic_attack_rate()
 
 func finish_dive()->void:
+	dive_ready=elapsed+5.0
 	diving=false
 	dive_stun=.30
 	var damage:=dive_damage()
@@ -302,7 +313,7 @@ func aimed_point(origin:Vector2,speed:float)->Vector2:
 
 
 func night_controls_locked() -> bool:
-	return phases.cinematic or night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
+	return (swamp!=null and swamp.locked()) or phases.cinematic or night_hook_latched or night_stun_left>0.0 or dive_stun>.000001
 
 func begin_night_reel(duration: float) -> void:
 	night_hook_latched=true
@@ -348,6 +359,7 @@ func hero_name() -> String: return hero_data().name
 func skill_name(i: int) -> String: return hero_data().skills[i]
 func short_skill(i: int) -> String: return hero_data().shorts[i]
 func mana_cost(i: int) -> float:
+	if hero==STATS.HUMAN: return 65.0 if human.altered and i==1 else 0.0
 	var cost: float = hero_data().cost[i]
 	if hero==STATS.SHIELDBEARER and i==1 and passives.has("calm_breath"): cost-=10.0
 	return cost
@@ -366,10 +378,11 @@ func frost_damage(rank: int) -> float: return FROST_DAMAGE+FROST_RANK_DAMAGE*ran
 func volley_damage(rank: int) -> float: return (VOLLEY_DAMAGE+VOLLEY_RANK_DAMAGE*rank_steps(rank))*(Passives.VOLLEY_MULT if passives.has("sharp_volley") else 1.0)
 func hp_regen() -> float: return stats().hp_regen*(1.0+gear_modifier("hp_regen_bonus"))
 func mana_regen() -> float: return stats().mana_regen*(1.0+gear_modifier("mana_regen_bonus"))+(Passives.COLD_FOCUS_REGEN if passives.has("cold_focus") else 0.0)
-func width() -> float: return world.width(stage)
-func floor_y_at(x: float) -> float: return world.floor_y_at(stage,x)
-func rocks() -> Array: return world.rocks(stage)
+func width() -> float: return Chapter.LENGTH if swamp else world.width(stage)
+func floor_y_at(x: float) -> float: return swamp.floor_at(x) if swamp else world.floor_y_at(stage,x)
+func rocks() -> Array: return [] if swamp else world.rocks(stage)
 func scaffolds() -> Array:
+	if swamp: return swamp.decks
 	var gap=world.short_gap(stage)
 	if gap and gap.solid_deck(): return world.scaffolds(stage)+[gap.deck()]
 	if stage!=2: return world.scaffolds(stage)
@@ -418,10 +431,10 @@ func timed_room_panels()->Array[Dictionary]: return timed_room.panel_states(elap
 func optional_ice_bridge() -> Dictionary:
 	# Rendering reads a fresh value, never owns the phase or collider.
 	return _ice_bridge.snapshot(elapsed) if stage==2 else {}
-func ladders() -> Array: return world.ladders(stage)
+func ladders() -> Array: return [] if swamp else world.ladders(stage)
 func props() -> Array: return world.props(stage)
 func gate_x() -> float: return world.gate_x(stage)
-func near_ladder() -> bool: return world.ladder_for(stage,p) != null
+func near_ladder() -> bool: return not swamp and world.ladder_for(stage,p) != null
 func ascent_candidate():
 	if state!="combat" or not grounded or dropping_through: return null
 	for rail in ladders():
@@ -435,6 +448,9 @@ func ascent_candidate():
 	return null
 
 func jump_or_climb() -> void:
+	if swamp:
+		jump()
+		return
 	if creep_ride.attached() or _swing.riding or _crumble.standing:
 		jump()
 		return
@@ -542,6 +558,7 @@ func press_gear_dash(direction: int) -> bool:
 		return false
 	var allowed:=not diving and state=="combat" and hp>0.0 and not night_controls_locked() and not climbing and not ascent_rail.has_area() and archer_plant<=0.0 and archer_release<=0.0
 	var cooldown:=GearDash.COOLDOWN*(ShopNext.SEEKER_DASH_FACTOR if hero==0 and has_dash_sigil() else 1.0)
+	if hero==STATS.HUMAN: cooldown*=.45 if passives.has("rift") else .6
 	if has_dash_sigil() and shield_guarding(): cooldown=2.5
 	if not gear_dash.press(direction,elapsed,allowed,cooldown): return false
 	dash_hit_ids.clear()
@@ -662,6 +679,11 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	dash_resolved_guard=false
 	dash_hit_ids.clear()
 	dash_contact_frame=false
+	swamp=null
+	butcher_growth=0
+	hook_bonus=false
+	dive_ready=0
+	human=HumanPlayer.new()
 	hero = clampi(which,0,STATS.HEROES.size()-1)
 	butcher.reset()
 	visual_basic_variant = -1
@@ -696,7 +718,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	max_hp = health_cap()
 	hp = max_hp
 	max_mana = stats().mana
-	mana = max_mana
+	mana = 0.0 if hero==STATS.HUMAN else max_mana
 	cooldowns = [0.0,0.0]
 	skill_ranks = [1,1]
 	hit_cd = 0.0
@@ -719,6 +741,7 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	human.room()
 	phases=BossPhases.new()
 	_crumble.enter(world,stage)
 	_ice_slide.reset()
@@ -820,6 +843,7 @@ func close_merchant()->void:
 		state="combat"
 
 func world_action() -> String:
+	if swamp: return ""
 	if phases.cinematic: return ""
 	if tools.nearby(self): return "take_tool"
 	if encounter.near(self): return "encounter"
@@ -941,6 +965,12 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	if e.style=="archer_boss" and phases.archer.is_empty() and before>=e.max_hp*.4:
 		e.hp=maxf(e.hp,e.max_hp*.4)
 	var real_loss:=before-float(e.hp)
+	if real_loss>0 and e.is_boss:
+		e.returning=false
+		e.facing=1 if p.x>=e.x else -1
+		e.pursue_until=elapsed+8.0
+		e.aggro_time=maxf(e.aggro_time,8.0)
+		e.alert=true
 	if real_loss>0 and e.get("peaceful",false):
 		e.peaceful=false
 		e.aggro_time=3.8
@@ -1035,7 +1065,7 @@ func foe_for_arrow(target_id: int):
 		if e.combat_id == target_id and e.hp > 0.0: return e
 	return null
 
-func archer_shot(burst: Array[Vector3]) -> void:
+func archer_shot(burst: Array[Vector3],aimed:=false) -> void:
 	frost_pending_id = -1
 	frost_pending_direction = Vector2(float(face),0)
 	if burst[0].y > 0.0:
@@ -1047,7 +1077,7 @@ func archer_shot(burst: Array[Vector3]) -> void:
 			if absf(offset.x) > .02: face = 1 if offset.x > 0 else -1
 			if offset.length_squared() > .001: frost_pending_direction = offset.normalized()
 	# Name the painted motion without changing the existing projectile or timing.
-	var art_kind := "frost" if burst[0].y>0.0 else ("volley" if burst.size()>1 else "attack")
+	var art_kind := "frost" if burst[0].y>0.0 else ("volley" if aimed else "attack")
 	show_attack(.43,art_kind)
 	if grounded and not climbing:
 		visual_attack_grounded = true
@@ -1062,6 +1092,9 @@ func archer_shot(burst: Array[Vector3]) -> void:
 func attack() -> void:
 	if diving or gear_dash.active(): return
 	if state != "combat" or night_controls_locked() or hit_cd > 0.0 or archer_release > 0.0: return
+	if hero==STATS.HUMAN:
+		human.begin_attack()
+		return
 	if hero == 2:
 		if not butcher.action.is_empty(): return
 		hit_cd=.66/basic_attack_rate()
@@ -1090,6 +1123,7 @@ func attack() -> void:
 			if swing_bonus==0.0: swing_bonus=passives.hunter_swing_multiplier()
 			harm(e,(rng.randf_range(stats().damage_min,stats().damage_max)+shop.bonus("damage"))*(fury_damage_multiplier(skill_ranks[0]) if fury>0 else 1.0)*swing_bonus,true,"",Vector2.ZERO,swing_bonus>1)
 			passives.refresh_bleed(e,elapsed)
+			break
 	loot.melee(self,aim,face,25.0,108.0,76.0)
 
 func shield_strike(bash: bool) -> void:
@@ -1135,7 +1169,7 @@ func shoot(damage: float, root_seconds: float, spread: float, shot_kind:String="
 	audio_cue.emit("arrow")
 	var heading := direction.rotated(spread).angle()
 	arrows.append({"pos":start,"vel":Vector2.from_angle(heading)*670.0,"damage":damage,"chill":root_seconds,
-		"shot_kind":shot_kind,"root_seconds":root_seconds,"homing":target_id >= 0,"target_id":target_id,"launch_heading":heading,"life":0.78})
+		"shot_kind":shot_kind,"root_seconds":root_seconds,"homing":target_id >= 0,"target_id":target_id,"origin":start,"launch_heading":heading,"life":0.78})
 
 func home_frost_arrow(arrow: Dictionary, dt: float) -> void:
 	if not arrow.homing: return
@@ -1154,6 +1188,9 @@ func home_frost_arrow(arrow: Dictionary, dt: float) -> void:
 
 func ability(i: int) -> void:
 	if diving or state != "combat" or night_controls_locked() or i < 0 or i >= cooldowns.size() or cooldowns[i] > 0.0 or archer_release > 0.0: return
+	if hero==STATS.HUMAN:
+		human.skill(self,i)
+		return
 	if hero==2 and not butcher.action.is_empty(): return
 	if hero==STATS.SHIELDBEARER and gear_dash.active(): return
 	if mana < mana_cost(i):
@@ -1181,7 +1218,7 @@ func ability(i: int) -> void:
 			cooldowns[0] = 3.5
 		else:
 			var damage := volley_damage(rank)
-			archer_shot([Vector3(damage,0.0,-0.20),Vector3(damage,0.0,0.0),Vector3(damage,0.0,0.20)])
+			archer_shot([Vector3(damage,0.0,0.0)],true)
 			cooldowns[1] = 7.0
 		return
 	visual_skill_kind = "fury" if i==0 else "mark"
@@ -1199,6 +1236,14 @@ func ability(i: int) -> void:
 func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) -> void:
 	if state != "combat": return
 	elapsed += dt
+	if swamp:
+		swamp.tick(self,dt)
+		if swamp.locked():
+			ghost_trace.capture(self)
+			if swamp.done:
+				state="won"
+				ghost_trace.finish(self)
+			return
 	if phases.cinematic:
 		phases.scene(self,dt)
 		ghost_trace.capture(self)
@@ -1207,8 +1252,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	dive_stun=maxf(0,dive_stun-dt)
 	var path=world.crossing(stage)
 	var intact_ice:bool=stage==2 and not path.pit()
-	path.step(self,dt)
-	var gap=world.short_gap(stage)
+	if not swamp: path.step(self,dt)
+	var gap=null if swamp else world.short_gap(stage)
 	if gap:
 		gap.return_fx=maxf(0, gap.return_fx-dt)
 		if gap.advance_deck(dt): _refresh_combat_geometry()
@@ -1287,7 +1332,12 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				if shot_kind=="attack" and hero==Passives.ARCHER:
 					if float(hit_foe.rooted)>0.0 and passives.has("shatter"): dmg*=Passives.SHATTER_MULT
 					if passives.has("recover_arrow"): mana=minf(max_mana,mana+Passives.ARROW_MANA)
-				harm(hit_foe,dmg,true,shot_kind,Vector2(a.vel).normalized())
+				var critical:=false
+				if shot_kind=="volley":
+					dmg*=1.0+.35*clampf(Vector2(a.origin).distance_to(point)/470.0,0,1)
+					critical=rng.randf()<.20
+					if critical: dmg*=2
+				harm(hit_foe,dmg,true,shot_kind,Vector2(a.vel).normalized(),critical)
 				if hit_foe.hp > 0.0 and a.root_seconds > 0.0:
 					hit_foe.rooted = maxf(hit_foe.rooted,a.root_seconds)
 					hit_foe.root_total = hit_foe.rooted
@@ -1297,6 +1347,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				delete = true
 		if travel < 1.0: delete = true
 		if delete: arrows.remove_at(i)
+	if hero==STATS.HUMAN: human.step(self,dt,striking)
 	if hero==2: butcher.tick(self,dt)
 	if striking or (dash_attack_queued and not gear_dash.active()):
 		if not gear_dash.active(): dash_attack_queued=false
@@ -1340,6 +1391,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				foes.remove_at(i)
 				continue
 			if stage==ArenaChallenge.STAGE and e.mini_boss: _arena_challenge.settle(self,e)
+			if swamp and e.has("swamp_mutant"): swamp.story.confirm_defeat(swamp.token,e)
+			if hero==STATS.HUMAN: human.record_kill(e)
 			elites.on_drop(self,e)
 			if stage==1 and e.style=="seeker_boss":
 				mine_boss_defeated=true
@@ -1354,6 +1407,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			reward(e.gold)
 			audio_cue.emit("coin")
 			if e.get("slain_by_hero",false) and hp > 0.0:
+				if hero==2:
+					butcher_growth+=5
+					max_hp=health_cap()
 				var heal_ratio: float = float(stats().kill_heal)+passives.kill_heal_for(str(e.get("slain_by_kind","")))
 				var restored := minf(maxf(0.0,max_hp-hp),max_hp*heal_ratio)
 				hp += restored
@@ -1373,6 +1429,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			if e.has("creep_cast"): CreepActions.cancel(self,e)
 			if e.falling: foe_air(e,e.x,dt,false)
 			butcher_chain.pos=foe_center(e)
+		elif swamp: swamp.enemy(self,e,dt)
 		else: update_foe(e,dt)
 	if not phases.mirror.is_empty():
 		if phases.archer.hp<=0:
@@ -1382,7 +1439,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		else: phases.sync(self)
 	encounter.step(self)
 	creep_ride.after_foes(self,dt)
-	elites.step(self)
+	if not swamp: elites.step(self)
 	for i in range(bolts.size()-1,-1,-1):
 		var bolt := bolts[i]
 		if bolt.get("kind","")=="night_chain":
@@ -1445,12 +1502,12 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 			elif bolts[i].get("kind","")=="night_chain":
 				bolts[i].source.hook_phase=""
 				bolts.remove_at(i)
-	elif stage+1 == World.NAMES.size() and final_boss_defeated:
+	elif not swamp and stage+1 == World.NAMES.size() and final_boss_defeated:
 		_crumble.detach(self)
 		_swing.detach(self)
 		creep_ride.leave(self)
-		state = "won"
-		butcher.reset()
+		swamp=Chapter.new()
+		swamp.enter(self)
 	if state=="combat":
 		tools.preview(self)
 		ghost_trace.capture(self)
@@ -1506,6 +1563,9 @@ func timed_support_removed(deck:Rect2)->void:
 		e.drop_y=NAN
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
+	if swamp:
+		swamp.move(self,dt,axis)
+		return
 	dash_resolved_guard=false
 	creep_ride.before_move(self)
 	_crumble.step(self)
@@ -1542,7 +1602,7 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		v = Vector2.ZERO
 		return
 	climbing = false
-	var run_speed:float = (.85 if difficulty==Challenge.HARD else 1.0)*(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
+	var run_speed:float = (.85 if difficulty==Challenge.HARD else 1.0)*(human.speed(float(PLAYER_SPEEDS[hero])+shop.bonus("speed")))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
 	v.x = _ice_slide.velocity(self,axis*run_speed,run_speed,dt)
 	if not _fork.is_empty() and grounded and p.x>=_fork.left-24.0 and p.x<=_fork.right+24.0 and not gear_dash.active() and dt>0.0 and absf(p.y-floor_y_at(p.x))<.08:
 		v.x=World.PathFork.surface_dx(_fork,p.x,v.x*dt)/dt
@@ -1971,6 +2031,10 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	var line := clear_line(origin,target)
 	var p_home_gap: float = absf(p.x-e.home)
 	var too_far: bool = p_home_gap > FOE_RETURN_TRIGGER or absf(e.x-e.home) >= FOE_RETURN_TRIGGER or absf(gap)>FOE_ALERT_RANGE
+	if e.is_boss and elapsed<e.get("pursue_until",0.0):
+		too_far=false
+		e.returning=false
+		e.aggro_time=maxf(e.aggro_time,.25)
 	if e.style=="archer_boss" and not phases.mirror.is_empty(): too_far=false
 	if (e.alert or e.aggro_time > 0.0 or e.charge_timer > 0.0) and too_far:
 		e.returning = true
@@ -1988,6 +2052,8 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	if memory_allowed and absf(gap)<=notice and absf(p.y-e.y)<=144 and (line or absf(p.y-e.y)<=62 or absf(gap)<=82.0):
 		e.aggro_time = maxf(e.aggro_time,3.8)
 	e.alert = memory_allowed and e.aggro_time > 0.0
+	if e.is_boss and not e.alert and not e.returning and absf(e.x-e.home)<30 and elapsed>=e.get("pursue_until",0.0):
+		e.hp=minf(e.max_hp,e.hp+e.max_hp*.025*dt)
 	var dest: float = p.x if e.alert else e.home
 	var dest_y: float = p.y if e.alert else e.home_y
 	if e.has("mine_cast") and (not e.alert or rooted or e.falling or not is_nan(e.ladder_exit)):

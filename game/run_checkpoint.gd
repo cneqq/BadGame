@@ -15,6 +15,7 @@ var path := "user://run.checkpoint"
 func save(r: Run) -> bool:
 	if not r.next_shop or (r.state != "combat" and not r.has_passive_draft()): return false
 	var data := {
+		"swamp":r.swamp!=null,"growth":r.butcher_growth,"hook_bonus":r.hook_bonus,"dive_ready":r.dive_ready,
 		"cursed":r.cursed, "blessing":r.blessing,
 		"version":VERSION, "hero":r.hero, "difficulty":r.difficulty,
 		"seed":r.world.run_seed, "rng":r.rng.state, "portal":r.has_passive_draft(),
@@ -24,6 +25,8 @@ func save(r: Run) -> bool:
 		"cooldowns":r.cooldowns, "frames":r.ghost_trace._frames,
 		"map":r.ghost_trace._map
 	}
+	if r.hero==Run.STATS.HUMAN:
+		data.human=[r.human.altered,r.human._transformed_before,r.human._mana,r.human.switch_left,r.human._last_creep]
 	for key in FIELDS: data[key] = r.get(key)
 	return _write(data)
 
@@ -84,8 +87,20 @@ func restore(data: Dictionary, show_ghost: bool) -> Run:
 	r.prepare_run(data.hero,data.seed)
 	if r.ghost_trace._map!=data.map or not r.shop.restore(data.shop): return null
 	if data.get("cursed",false) is not bool or data.get("blessing","") not in ["","armor","speed"]: return null
+	if r.hero==2:
+		r.butcher_growth=data.get("growth",0)
+		r.hook_bonus=data.get("hook_bonus",false)
+	r.dive_ready=data.get("dive_ready",0.0)
 	r.cursed=data.get("cursed",false)
 	r.blessing=data.get("blessing","")
+	if r.hero==Run.STATS.HUMAN:
+		var form:Array=data.get("human",[])
+		if form.size()!=5 or (form[4]!="" and form[4] not in r.human.SUMMON_ARCHETYPES): return null
+		r.human.altered=form[0]
+		r.human._transformed_before=form[1]
+		r.human._mana=clampf(form[2],0,300)
+		r.human.switch_left=clampf(form[3],0,20)
+		r.human._last_creep=form[4]
 	r.refresh_equipped_caps()
 	if data.hp>r.max_hp or data.mana>r.max_mana: return null
 	for key in FIELDS: r.set(key,data[key])
@@ -108,4 +123,11 @@ func restore(data: Dictionary, show_ghost: bool) -> Run:
 	else:
 		r.ghost_trace._stage = r.stage-1
 		r.enter_stage()
+		if data.get("swamp",false):
+			if r.stage!=3: return null
+			r.final_boss_defeated=true
+			r.swamp=Run.Chapter.new()
+			r.swamp.enter(r)
+			r.hp=data.hp
+			r.rng.state=data.rng
 	return r
