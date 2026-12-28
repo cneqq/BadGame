@@ -118,10 +118,20 @@ func test_marsh(r) -> void:
 		r.advance(1./60,-1,false)
 		if r.swamp.story.phase==r.swamp.story.Phase.SEEKER: break
 	assert(r.swamp.water._return_started and r.foes.size()==1)
-	assert(r.foes[0].swamp_mutant=="seeker")
+	assert(r.foes[0].swamp_mutant=="seeker" and r.swamp.locked())
+	var start:Vector2=r.p
+	for frame in 30: r.advance(1./60,1,true)
+	assert(r.p==start and r.arrows.is_empty())
+	for frame in 42: r.advance(1./60,0,false)
+	assert(not r.swamp.locked())
 	r.harm(r.foes[0],99999)
-	for frame in 75: r.advance(1./60,0,false)
-	assert(r.foes.size()==2)
+	for frame in 2: r.advance(1./60,0,false)
+	assert(r.foes.size()==2 and r.swamp.locked())
+	var falling_y:float=r.foes[0].y
+	for frame in 35: r.advance(1./60,0,false)
+	assert(r.foes[0].y>falling_y and r.bolts.is_empty())
+	for frame in 40: r.advance(1./60,0,false)
+	assert(not r.swamp.locked())
 	r.harm(r.foes.back(),99999)
 	r.advance(.016,0,false)
 	assert(r.state=="combat" and r.foes.size()==1)

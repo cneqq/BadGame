@@ -100,6 +100,17 @@ static func paint(v)->void:
 		soil(v,island.position.x,island.end.x,island.position.y,12,tint)
 	fade(v,Rect2(area.position.x,bank+22,area.size.x,area.end.y-bank-22),Color("#09152200"),Color("#091522ec"))
 
+	for splash in m.aftermath:
+		var at:Vector2=splash.at-Vector2(v.cam,0)
+		var t:float=1.0-splash.life/.58
+		for i in 12:
+			var spray:=Vector2(cos(i*TAU/12)*splash.radius*t,-sin(PI*t)*(14+i%4*10))
+			v.draw_circle(at+spray,2.0+3*(1-t),Color(GREEN,1-t),true,-1,true)
+		var wave:=PackedVector2Array()
+		for j in 33:
+			var angle:=j*TAU/32
+			wave.append(at+Vector2(cos(angle),sin(angle)*.18)*splash.radius*t)
+		v.draw_polyline(wave,Color(GREEN,(1-t)*.72),2,true)
 	for e in r.foes:
 		var pos:=Vector2(e.x-v.cam,e.y)
 		if pos.x<area.position.x-200 or pos.x>area.end.x+200: continue
@@ -113,19 +124,38 @@ static func paint(v)->void:
 		if (e.is_boss and (e.wind>0 or moving)) or (moving and frame==5): frame+=1
 		var src:Rect2=SOURCE[frame] if frame<8 else Rect2((frame%4)*313.5+3,(frame>>2)*313.5+3,307,307)
 		var h:=112.0 if e.is_boss else 60.0
-		if e.wind>0:
+		if m.cutscene==m.Cutscene.SEEKER and e.style=="seeker":
+			var rise:=smoothstep(0,.84,1.0-m.scene/m.scene_duration)
+			pos.y+=42*(1-rise)
+			v.Venom.glow(v,pos-Vector2(0,20),178,89,GREEN,.42*(1-rise))
+		if e.wind>0 and not m.locked():
 			var a:Vector2=r.foe_center(e)-Vector2(v.cam,0)
 			var b:Vector2=e.aim_point-Vector2(v.cam,0)
 			if e.style=="marsh_fish":
 				for j in 17:
 					var f:=j/16.0
 					v.draw_circle(Vector2(lerpf(e.x,e.to_x,f)-v.cam,427-172*sin(PI*f)),26,Color(GREEN,.11))
+			elif e.get("slam",false):
+				var center:Vector2=e.impact_at-Vector2(v.cam,0)
+				var zone:=Rect2(center-Vector2(112,66),Vector2(224,90))
+				fade(v,zone,Color(GREEN,.035),Color(GREEN,.29))
+				v.draw_rect(zone,Color(GREEN,.60),false,1.5)
 			elif e.style in ["butcher","drow"]:
-				for angle in ([-.16,0,.16] if e.style=="drow" else [0]):
-					v.draw_line(a,a+a.direction_to(b).rotated(angle)*640,Color(GREEN,.22),42)
-			else: v.draw_line(a,Vector2(e.to_x-v.cam,a.y),Color(GREEN,.34),96)
+				for angle in (m.arrow_angles(e) if e.style=="drow" else [0.0]):
+					var end:=a+a.direction_to(b).rotated(angle)*640
+					v.draw_line(a,end,Color(GREEN,.13),20,true)
+					v.draw_line(a,end,Color(GREEN,.55),2,true)
+			else:
+				var end:=Vector2(e.to_x-v.cam,a.y)
+				var zone:=Rect2(minf(a.x,end.x)-58,a.y-58,absf(end.x-a.x)+116,116)
+				fade(v,zone,Color(GREEN,.03),Color(GREEN,.29))
+				v.draw_rect(zone,Color(GREEN,.54),false,1.5)
+		if moving and e.style=="seeker":
+			for i in range(3,0,-1):
+				var trail_x:float=signf(e.to_x-e.from_x)*i*20
+				v.creep_picture(pos-Vector2(trail_x,0),-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color(.65,.94,.46,.24/i))
 		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color("#c7cddd") if e.flash<=0 else Color(1.7,1.7,1.7))
-		v.strip(Rect2(pos.x-39,pos.y-h-12,78,6),e.hp,e.max_hp,v.RED)
+		if not m.locked(): v.strip(Rect2(pos.x-39,pos.y-h-12,78,6),e.hp,e.max_hp,v.RED)
 static func surface(v)->void:
 	var m=v.model.swamp
 	var area:Rect2=v.gutter.area
@@ -157,8 +187,14 @@ static func surface(v)->void:
 
 static func overlay(v)->void:
 	var m=v.model.swamp
+	if m.locked():
+		var bounds:Rect2=v.gutter.area
+		var strength:=clampf(m.scene*5,0,1) if m.scene>0 else smoothstep(0,.6,m.sink)
+		var height:=32*strength
+		v.draw_rect(Rect2(bounds.position,Vector2(bounds.size.x,height)),Color("#091522"))
+		v.draw_rect(Rect2(bounds.position.x,bounds.end.y-height,bounds.size.x,height),Color("#091522"))
 	if m.age<m.until:
-		var box:=Rect2(272,77,416,40)
+		var box:=Rect2(272,452 if m.locked() else 77,416,40)
 		v.ui_face(box,Color("#0c171cdd"),GREEN.darkened(.5),8)
 		v.middle(box,m.caption,18,v.LIGHT)
 	if m.sink>0:

@@ -590,7 +590,11 @@ func _physics_process(dt: float) -> void:
 		use_note = "Мясник открыт!"
 		use_note_time = 3.1
 	if model.swamp and cam>model.width()-960: cam=0
-	cam = lerpf(cam,clampf(model.p.x-410.0,0.0,model.width()-960),1-exp(-8*dt))
+	var focus_x:float=model.p.x
+	if model.swamp and model.swamp.scene>0 and not model.foes.is_empty():
+		var foe:=model.foes[-1] as Dictionary
+		focus_x=lerpf(focus_x,float(foe.x),.4)
+	cam = lerpf(cam,clampf(focus_x-410.0,0.0,model.width()-960),1-exp(-8*dt))
 	if model.swamp:
 		camera_lift=0
 		return
@@ -1880,6 +1884,10 @@ func _draw() -> void:
 	if model.state!="combat":
 		outcome.draw(self)
 		return
+	if model.swamp and model.swamp.locked():
+		MarshInk.overlay(self)
+		if overlay=="pause": draw_pause()
+		return
 	draw_hud()
 	if overlay=="encounter":
 		EncounterInk.modal(self)
@@ -1890,7 +1898,7 @@ func _draw() -> void:
 		ui_face(lock,Color("#101b29dd"),MUTED,7)
 		middle(lock,"Падение  %.1f с"%(model.dive_ready-model.elapsed),15,LIGHT)
 	if model.hero==4 and model.human.note_left>0: middle(Rect2(110,125,740,35),model.human.notice,17,GOLD)
-	if not model.phases.cinematic: draw_controls()
+	if not model.phases.cinematic and not (model.swamp and model.swamp.locked()): draw_controls()
 	if model.swamp: MarshInk.overlay(self)
 	if overlay=="pause": draw_pause()
 
@@ -2051,7 +2059,7 @@ func paint_terrain(scroll:float)->void:
 
 func draw_world() -> void:
 	if model.swamp:
-		_world_draw_y=-62.0
+		_world_draw_y=-62.0+sin(model.elapsed*95)*model.swamp.shake*22*appearance.shake
 		actor_transform(Vector2.ZERO)
 		MarshInk.paint(self)
 		draw_projectiles_and_hero()
@@ -2337,7 +2345,6 @@ func draw_projectiles_and_hero() -> void:
 			draw_circle(q,1.25+i*.42+t*.48,c,true,-1,true)
 	GhostInk.draw(self)
 	var pos: Vector2 = model.p-Vector2(cam,0)
-	if model.swamp: pos.y+=smoothstep(0,2,model.swamp.sink)*160
 	ActionInk.motion(self,pos,hero_accent(model.hero))
 	var dir: int = model.face
 	if model.fury>0.0:
@@ -2348,7 +2355,7 @@ func draw_projectiles_and_hero() -> void:
 		actor_transform(pos,0.0,Vector2.ONE*WorldInk.SCALE)
 		FX.bow_glint(self,Vector2.ZERO,model.visual_attack_face,model.visual_attack_kind=="frost",1.-FX.timer_part(model.archer_release,Run.ARCHER_DRAW))
 		actor_transform(Vector2.ZERO)
-	var tint := Color(1,1,1,.6) if model.immunity > 0 and sin(clock*38)>0 else Color.WHITE
+	var tint := Color(1,1,1,.6) if model.immunity>0 and sin(clock*38)>0 and not (model.swamp and model.swamp.locked()) else Color.WHITE
 	if model.chill_left>0: tint*=Color.WHITE.lerp(Color(.46,.79,1.0),minf(1,model.chill_left*3))
 	if basin and (basin.inside(model.p.x) or basin.return_fx>0): path=basin
 	if not model.swamp and (((path.bridge() and not path.ready_to_walk()) or path==basin) and path.inside(model.p.x)):

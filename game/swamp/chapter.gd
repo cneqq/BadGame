@@ -14,7 +14,12 @@ var token:int
 var water:=Water.new()
 var decks:Array[Rect2]=[]
 var age:=0.0
+enum Cutscene { NONE, DEAD_END, SEEKER, DUO }
 var scene:=0.0
+var scene_duration:=0.0
+var cutscene:=Cutscene.NONE
+var shake:=0.0
+var aftermath:Array[Dictionary]=[]
 var sink:=0.0
 var caption:=""
 var until:=0.0
@@ -202,18 +207,50 @@ func move(r,dt:float,axis:float)->void:
 	if start.y<418 and r.p.y>=418: r.effects.append({"kind":"creep_spit_splash","pos":r.p,"life":.30,"amount":0})
 	water.apply_to_run(r,dt)
 
+func begin_scene(r,kind:Cutscene,duration:float,line:String)->void:
+	cutscene=kind
+	scene_duration=duration
+	scene=duration
+	r.v=Vector2.ZERO
+	r._interrupt_for_night_stun()
+	r.tools.stop()
+	r.bolts.clear()
+	r.arrows.clear()
+	r.effects.clear()
+	say(line,duration+.25)
+
+func impact(at:Vector2,radius:float)->void:
+	aftermath.append({"at":at,"radius":radius,"life":.58})
+	shake=.19
+
+static func arrow_angles(e:Dictionary)->Array:
+	return [0.0] if e.get("precise",false) else [-.21,0.0,.21]
+
 func tick(r,dt:float)->void:
 	age+=dt
+	shake=maxf(0,shake-dt)
+	for i in range(aftermath.size()-1,-1,-1):
+		aftermath[i].life-=dt
+		if aftermath[i].life<=0: aftermath.remove_at(i)
 	if scene>0:
 		scene=maxf(0,scene-dt)
-		if scene<=0: story.finish_dialogue(token)
+		if cutscene==Cutscene.DUO:
+			for e in r.foes:
+				if not e.falling: continue
+				r.foe_air(e,e.x,dt,false)
+				if not e.falling: impact(Vector2(e.x,e.y),122.0)
+		if scene<=0:
+			if cutscene==Cutscene.DEAD_END: story.finish_dialogue(token)
+			if cutscene==Cutscene.DUO:
+				for e in r.foes:
+					if e.style=="drow": e.aim_point=r.p-Vector2(0,32)
+			cutscene=Cutscene.NONE
 		return
 	match story.phase:
 		story.Phase.OUTBOUND:
 			if r.p.x>LENGTH-120:
 				story.reach_dead_end(token)
-				scene=2.2
-				say(story.DEAD_END_TEXT,scene)
+				begin_scene(r,Cutscene.DEAD_END,2.2,story.DEAD_END_TEXT)
 		story.Phase.TURNAROUND:
 			if r.v.x<0:
 				story.start_return(token,water)
@@ -225,16 +262,18 @@ func tick(r,dt:float)->void:
 				r.butcher.reset()
 				if story.meet_seeker(token,Vector2(2256,surface_at(2256,BANK-35)),ARENA):
 					mutant(r.foes.back())
-					say("Мутант-Сикер",1.5)
+					begin_scene(r,Cutscene.SEEKER,1.05,"Мутант-Сикер выбирается из воды")
 		story.Phase.DUO_PENDING:
 			var b_x:=clampf(r.p.x,ARENA.x+20,ARENA.y-20)
 			var d_x:=clampf(b_x+(320 if b_x<ARENA.x+(ARENA.y-ARENA.x)*.5 else -320),ARENA.x+35,ARENA.y-35)
 			if story.spawn_duo(token,Vector2(b_x,surface_at(b_x,r.p.y)),360,Vector2(d_x,surface_at(d_x,r.p.y)),ARENA):
 				for e in r.foes: mutant(e)
-				say("Мутанты  ·  Мясник и Дровка",1.6)
+				begin_scene(r,Cutscene.DUO,1.10,"Мутанты  ·  Мясник и Дровка")
 		story.Phase.SINKING:
 			r.bolts.clear()
 			if sink<=0:
+				r.arrows.clear()
+				r.effects.clear()
 				_sink_from=r.p
 				_sink_to=Vector2(_open_water_lane(r.p.x),maxf(r.p.y+16,ARENA_WATER.position.y+52))
 				r._interrupt_for_night_stun()
@@ -243,6 +282,7 @@ func tick(r,dt:float)->void:
 				r.v=Vector2.ZERO
 				r.grounded=false
 			sink+=dt
+			if sink-dt<.42 and sink>=.42: impact(_sink_to-Vector2(0,52),96)
 			# Drag the actual world-space actor into an open stretch of the
 			# pool, then below its surface. No further combat or water damage
 			# is applied during the cliffhanger.
@@ -333,8 +373,8 @@ func enemy(r,e:Dictionary,dt:float)->void:
 					e.motion_vy=0.0
 					e.drop_y=NAN
 				return
-			if old_center.distance_squared_to(contact)>.00001:
-				contact=Geometry2D.get_closest_point_to_segment(target,old_center,contact)
+		if old_center.distance_squared_to(contact)>.00001:
+			contact=Geometry2D.get_closest_point_to_segment(target,old_center,contact)
 		if not e.spent and contact.distance_to(target)<58 and r.clear_line(contact,target):
 			e.spent=true
 			AllyTargets.hit(r,e,e)
@@ -345,10 +385,17 @@ func enemy(r,e:Dictionary,dt:float)->void:
 		e.wind=maxf(0,e.wind-r.attack_clock(dt))
 		if e.wind>0: return
 		e.cooldown=1.45 if e.is_boss else 1.8
-		if archer or e.style=="butcher":
+		if e.get("slam",false):
+			var point:Vector2=e.impact_at
+			impact(point,112.0)
+			var zone:=Rect2(point-Vector2(112,66),Vector2(224,90))
+			if zone.has_point(focus) and r.clear_line(point-Vector2(0,20),target):
+				AllyTargets.hit(r,e,e)
+			e.slam=false
+		elif archer or e.style=="butcher":
 			var origin:Vector2=r.foe_center(e)
-			for angle in ([-.16,0,.16] if archer else [0]):
-				r.bolts.append({"pos":origin,"vel":origin.direction_to(e.aim_point).rotated(angle)*415,"life":1.55,"source":e,"kind":"toxic"})
+			for angle in (arrow_angles(e) if archer else [0.0]):
+				r.bolts.append({"pos":origin,"vel":origin.direction_to(e.aim_point).rotated(angle)*(545 if e.get("precise",false) else 415),"life":1.55,"source":e,"kind":"toxic"})
 		else:
 			e.surge=.43
 			e.from_x=e.x
@@ -358,12 +405,15 @@ func enemy(r,e:Dictionary,dt:float)->void:
 	if e.rooted>0: return
 	e.facing=1 if dx>0 else -1
 	if absf(dx)<=reach and e.cooldown<=0:
-		e.windup=.78
+		e.precise=archer and not e.get("precise",false)
+		e.slam=e.style=="butcher" and absf(dx)<154
+		if e.slam: e.impact_at=Vector2(e.x+e.facing*48,e.y)
+		e.windup=.60 if e.style=="seeker" else (.94 if e.slam else .78)
 		e.wind=e.windup
 		e.aim=e.facing
 		e.aim_point=r.p-Vector2(0,32) if AllyTargets.id(e)==0 else target
 		e.to_x=clampf(focus.x+e.aim*24,e.home-110,e.home+110) if fish else clampf(focus.x,e.home-125,e.home+125)
-		if e.is_boss: e.to_x=clampf(r.p.x,ARENA.x,ARENA.y)
+		if e.is_boss: e.to_x=clampf(focus.x+e.aim*38,ARENA.x,ARENA.y)
 	elif not fish and absf(dx)>reach*.75 and (e.is_boss or absf(dx)<310):
 		var next:float=e.x+e.facing*dt*(150 if e.is_boss else 84)
 		if e.is_boss:
