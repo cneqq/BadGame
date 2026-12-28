@@ -189,39 +189,67 @@ static func surface(v)->void:
 			var u:=fposmod(m.age*.44+j*.37,1)
 			v.draw_arc(Vector2(x,y+23-u*39),2+u*2,0,TAU,12,Color(GREEN,.75*(1-u)),1.3,true)
 
+const INTROS={
+	1:[["seeker","Слышишь? Внизу уже точат когти."],["hero","Мне нужен проход через шахту."],["seeker","Тогда попробуй пройти мимо меня."]],
+	2:[["drow","На льду каждый шаг слышен за полверсты."],["hero","Значит, ты давно меня ждёшь."],["drow","С первой трещины."]],
+	3:[["butcher","Дальше только топь. Даже я туда не хожу."],["hero","Что там, за болотом?"],["butcher","Спроси у тех, кто оттуда вернулся. Если найдёшь."]]
+}
+const BOSS_NAMES=["","Сикер","Ледяная лучница","Ночной мясник"]
+static var typeface:=SystemFont.new()
+
 static func portrait(v,id:String,box:Rect2,lit:bool)->void:
-	var tint:=Color.WHITE if lit else Color("#4b5260")
-	v.ui_face(box.grow(3),Color("#101823"),GREEN.darkened(.42) if lit else Color("#3d4654"),6)
-	var r=v.model
-	if id=="hero" and r.hero!=4:
-		if r.hero==3: v.HudInk.ShieldInk.helmet(v,box.get_center(),tint)
-		else: v.draw_texture_rect(v.HudInk.FACES[r.hero],box,false,tint)
-		return
+	var tint:=Color.WHITE if lit else Color("#646473")
 	var index:int=PORTRAIT_INDEX[id]
-	var cell:=Vector2(PORTRAITS.get_size())*.5
-	var src:=Rect2(Vector2(index%2,index>>1)*cell,cell).grow(-3)
+	var flip:=false
+	if id=="hero":
+		match v.model.hero:
+			0,1,2:
+				index=[5,7,6][v.model.hero]
+				flip=true
+			3:
+				v.actor_transform(box.get_center(),0,Vector2(5,5))
+				v.HudInk.ShieldInk.helmet(v,Vector2.ZERO,tint)
+				v.actor_transform(Vector2.ZERO)
+				return
+			4: index=4 if v.model.human.altered else 0
+	elif not v.model.swamp: index+=4
+	var cell:=Vector2(PORTRAITS.get_size())/Vector2(4,2)
+	var src:=Rect2(Vector2(index%4,index>>2)*cell,cell).grow(-3)
+	if flip: box.size.x=-box.size.x
 	v.draw_texture_rect_region(PORTRAITS,box,src,tint)
+
+static func lettering(v,text:String,y:float,size:int,color:Color)->void:
+	if typeface.font_names.is_empty():
+		typeface.font_names=PackedStringArray(["Georgia","Noto Serif","Droid Serif","serif"])
+	while size>15 and typeface.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>878: size-=1
+	var at:=Vector2(35,y)
+	v.draw_string_outline(typeface,at,text,HORIZONTAL_ALIGNMENT_CENTER,890,size,5,Color("#080d17"))
+	v.draw_string(typeface,at,text,HORIZONTAL_ALIGNMENT_CENTER,890,size,color)
 
 static func dialogue(v)->void:
 	var m=v.model.swamp
-	var row:Array=m.lines[m.line_index]
+	var lines:Array=m.lines if m else INTROS[v.model.stage]
+	var current:int=m.line_index if m else v.model.boss_line
+	var row:Array=lines[current]
 	var speaker:String=row[0]
 	var other:=""
-	for i in range(m.line_index,-1,-1):
-		if m.lines[i][0]!="hero":
-			other=m.lines[i][0]
+	for i in range(current,-1,-1):
+		if lines[i][0]!="hero":
+			other=lines[i][0]
 			break
-	if other=="" and m.cutscene==m.Cutscene.SEEKER: other="seeker"
-	v.draw_rect(v.gutter.area,Color("#08101b73"))
-	portrait(v,"hero",Rect2(45,99,235,235),speaker=="hero")
-	if other!="": portrait(v,other,Rect2(680,99,235,235),speaker==other)
-	var panel:=Rect2(45,354,870,168)
-	v.ui_face(panel,Color("#111b29f5"),Color("#73805b"),12)
-	var name:String=v.model.hero_data().name if speaker=="hero" else SPEAKER_NAMES[speaker]
-	var accent:Color=v.hero_accent(v.model.hero) if speaker=="hero" else GREEN
-	v.ui_heading(Rect2(67,366,822,29),name,19,accent)
-	v.middle(Rect2(70,403,820,38),row[1],20,v.LIGHT)
-	v.btn(NEXT_LINE,"Дальше" if m.line_index+1<m.lines.size() else "Продолжить")
+	if other=="" and m and m.cutscene==m.Cutscene.SEEKER: other="seeker"
+	var area:Rect2=v.gutter.area
+	var edge:=minf(76,-area.position.x)
+	portrait(v,"hero",Rect2(-edge,63,365,365),speaker=="hero")
+	if other!="": portrait(v,other,Rect2(595+edge,63,365,365),speaker==other)
+	fade(v,Rect2(area.position.x,315,area.size.x,113),Color("#080f1900"),Color("#080f19"))
+	fade(v,Rect2(area.position.x,428,area.size.x,112),Color("#080f19"),Color("#080f19b0"))
+	var name:String=v.model.hero_data().name
+	if speaker!="hero": name=SPEAKER_NAMES[speaker] if m else BOSS_NAMES[v.model.stage]
+	lettering(v,name,408,28,v.hero_accent(v.model.hero) if speaker=="hero" else v.GOLD)
+	lettering(v,row[1],451,25,Color("#fff5df"))
+	var prompt:="Дальше  ›" if current+1<lines.size() else "Продолжить  ›"
+	v.draw_string(typeface,Vector2(699,494),prompt,HORIZONTAL_ALIGNMENT_CENTER,201,21,v.GOLD)
 
 static func overlay(v)->void:
 	var m=v.model.swamp

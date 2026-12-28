@@ -119,6 +119,19 @@ func _init(enable_new_shop: bool=false) -> void:
 var state := "menu"
 const Chapter=preload("res://game/swamp/chapter.gd")
 var swamp:Chapter
+var boss_line:=-1
+var boss_spoken:=false
+
+func start_boss_dialogue()->bool:
+	if swamp or boss_spoken or stage<1 or stage>3 or phases.cinematic: return false
+	for e in foes:
+		if not e.is_boss or e.mini_boss or e.hp<=0 or e.get("mirror",false): continue
+		if absf(e.x-p.x)>395 or absf(e.y-p.y)>185: continue
+		boss_spoken=true
+		boss_line=0
+		return true
+	return false
+
 var stage := 0
 var pending_stage := -1
 var mine_boss_defeated := false
@@ -754,6 +767,8 @@ func setup_run(which: int, explicit_seed: int) -> void:
 	pending_stage = -1
 
 func enter_stage() -> void:
+	boss_line=-1
+	boss_spoken=false
 	human.room()
 	phases=BossPhases.new()
 	_crumble.enter(world,stage)

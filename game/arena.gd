@@ -348,8 +348,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and not event.pressed:
 		if event.keycode==KEY_J: finish_human_attack(-2)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if overlay=="" and model.swamp and model.swamp.locked() and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]:
-			model.swamp.advance_dialogue()
+		if overlay=="" and (model.boss_line>=0 or (model.swamp and model.swamp.locked())) and event.keycode!=KEY_ESCAPE:
+			if event.keycode in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]: next_dialogue_line()
 			return
 		if event.keycode == KEY_ESCAPE:
 			back()
@@ -512,12 +512,22 @@ func consume_landing_tap() -> void:
 func movement_axis(left: bool, right: bool) -> float:
 	return float(int(right)-int(left))
 
+func next_dialogue_line()->void:
+	if model.boss_line>=0:
+		model.boss_line+=1
+		if model.boss_line>=MarshInk.INTROS[model.stage].size(): model.boss_line=-1
+	elif model.swamp: model.swamp.advance_dialogue()
+
 func _physics_process(dt: float) -> void:
 	if overlay=="hall":
 		var keys:=held.values()
 		model.hall.step(model,dt,movement_axis(keys.has("left") or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A),keys.has("right") or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)))
 		return
 	if overlay != "" or model.state != "combat": return
+	if model.boss_line>=0: return
+	if model.start_boss_dialogue():
+		clear_control_input()
+		return
 	if battle.hold(dt): return
 	var actions := held.values()
 	var axis := movement_axis(actions.has("left") or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A),actions.has("right") or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D))
@@ -1183,8 +1193,8 @@ func shop_tree_input(point:Vector2) -> void:
 		return
 
 func pointer_down(id: int, point: Vector2) -> void:
-	if overlay=="" and model.swamp and model.swamp.locked():
-		if MarshInk.NEXT_LINE.has_point(point): model.swamp.advance_dialogue()
+	if overlay=="" and (model.boss_line>=0 or (model.swamp and model.swamp.locked())):
+		if MarshInk.NEXT_LINE.has_point(point): next_dialogue_line()
 		return
 	if overlay=="hall":
 		if HallInk.EXIT.has_point(point):
@@ -1889,6 +1899,10 @@ func _draw() -> void:
 	camera_lift = saved_lift
 	if model.state!="combat":
 		outcome.draw(self)
+		return
+	if model.boss_line>=0:
+		MarshInk.dialogue(self)
+		if overlay=="pause": draw_pause()
 		return
 	if model.swamp and model.swamp.locked():
 		MarshInk.overlay(self)
