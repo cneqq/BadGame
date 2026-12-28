@@ -3,15 +3,15 @@ extends RefCounted
 const Loot=preload("res://game/loot_props.gd")
 const NAMES:=["Забытая мельница","Медная литейная","Ледяной собор","Обсерватория"]
 const FLOOR:=419.0
-const WIDTH:=136.0
-# A jump reaches 116 px up and travels 210 px at a rise of 80 px.
+const WIDTH:=156.0
+# Platform rises fit the same jump arc as the main run.
 const PATHS:=[
-	[Vector2(185,339),Vector2(364,260),Vector2(540,181),Vector2(720,248),Vector2(856,171)],
-	[Vector2(228,340),Vector2(414,266),Vector2(610,340),Vector2(780,258),Vector2(696,177)],
-	[Vector2(186,335),Vector2(370,335),Vector2(535,255),Vector2(705,175),Vector2(862,251)],
-	[Vector2(264,340),Vector2(440,260),Vector2(258,180),Vector2(623,241),Vector2(804,167)],
-	[Vector2(220,340),Vector2(390,260),Vector2(575,260),Vector2(786,339),Vector2(681,178)],
-	[Vector2(245,339),Vector2(418,259),Vector2(594,179),Vector2(698,335),Vector2(860,250)]
+	[Vector2(185,344),Vector2(364,269),Vector2(540,194),Vector2(720,248),Vector2(856,175)],
+	[Vector2(228,344),Vector2(414,269),Vector2(610,344),Vector2(780,269),Vector2(696,194)],
+	[Vector2(186,346),Vector2(370,346),Vector2(535,271),Vector2(705,196),Vector2(862,266)],
+	[Vector2(264,344),Vector2(440,269),Vector2(258,195),Vector2(623,241),Vector2(804,167)],
+	[Vector2(220,344),Vector2(390,269),Vector2(575,269),Vector2(786,344),Vector2(681,194)],
+	[Vector2(245,344),Vector2(418,269),Vector2(594,194),Vector2(698,344),Vector2(860,269)]
 ]
 var door:=Vector2.INF
 var ruins:Array[Vector2]=[]
@@ -102,18 +102,18 @@ func step(r,dt:float,axis:float) -> void:
 	if walking: face=1 if axis>0 else -1
 	if standing: grace=.09
 	if buffer>0 and grace>0:
-		speed=-510 if r.stage==3 else -560
+		speed=-r.PLAYER_JUMP_SPEED
+		r.audio_cue.emit("jump")
 		buffer=0
 		grace=0
 	grace=maxf(0,grace-dt)
 	buffer=maxf(0,buffer-dt)
-	# The observatory has longer jumps. Ice keeps a short glide on release.
-	var gravity:=1120.0 if r.stage==3 else 1350.0
-	drift=move_toward(drift,axis*330,dt*2600) if r.stage==2 and standing else axis*330
+	var gravity:float=r.PLAYER_GRAVITY
+	drift=axis*r.player_run_speed()
 	feet.x=clampf(feet.x+drift*dt,32,928)
 	var top:=feet.y
-	feet.y+=speed*dt+.5*gravity*dt*dt
 	speed+=gravity*dt
+	feet.y+=speed*dt
 	standing=false
 	if speed>=0:
 		var surface:=FLOOR

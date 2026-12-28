@@ -60,6 +60,7 @@ const FOE_LEASH := 940.0
 const FOE_RETURN_TRIGGER := 925.0
 const FOE_REENGAGE_RANGE := 575.0
 const PLAYER_JUMP_SPEED := 422.0
+const PLAYER_GRAVITY := 1040.0
 const PLAYER_SPEEDS := [260.0,228.0,205.0,220.0,265.0]
 const SHIELD_ATTACK_INTERVAL := .64
 const SHIELD_GUARD_COOLDOWN := 9.0
@@ -927,6 +928,12 @@ func gain_xp(amount: int) -> void:
 		target = xp_target()
 	if target==0: xp=0
 
+func player_run_speed() -> float:
+	var speed:float=human.speed(float(PLAYER_SPEEDS[hero])+shop.bonus("speed"))
+	speed*=.85 if difficulty==Challenge.HARD else 1.0
+	speed*=1.31 if fury>0 else 1.0
+	return speed*(.65 if slow>0 or chill_left>0 else 1.0)
+
 func jump() -> void:
 	if difficulty==Challenge.HARD and elapsed<next_jump: return
 	if state == "combat" and not night_controls_locked() and (grounded or climbing):
@@ -1602,11 +1609,11 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 		v = Vector2.ZERO
 		return
 	climbing = false
-	var run_speed:float = (.85 if difficulty==Challenge.HARD else 1.0)*(human.speed(float(PLAYER_SPEEDS[hero])+shop.bonus("speed")))*(1.31 if fury > 0 else 1.0)*(0.65 if slow > 0 or chill_left > 0 else 1.0)
+	var run_speed:=player_run_speed()
 	v.x = _ice_slide.velocity(self,axis*run_speed,run_speed,dt)
 	if not _fork.is_empty() and grounded and p.x>=_fork.left-24.0 and p.x<=_fork.right+24.0 and not gear_dash.active() and dt>0.0 and absf(p.y-floor_y_at(p.x))<.08:
 		v.x=World.PathFork.surface_dx(_fork,p.x,v.x*dt)/dt
-	v.y += 1040.0*dt
+	v.y += PLAYER_GRAVITY*dt
 	var was_pulling := tools.active()
 	tools.pull(self,dt)
 	var old_p:=p

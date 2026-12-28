@@ -1,6 +1,15 @@
 extends RefCounted
 
-const HALLS=preload("res://assets/hidden_halls.png")
+const Ground=preload("res://game/terrain_ink.gd")
+const BACKGROUNDS=["plain","cave","ice_bg","night_plain"]
+const ARCHES=["prop_ruin","prop_cave_arch","prop_ice_arch","prop_night_ruin"]
+const DECKS=[
+	preload("res://assets/wood/forest/scaffold_deck.png"),
+	preload("res://assets/wood/cave/scaffold_deck.png"),
+	preload("res://assets/wood/ice/scaffold_deck.png"),
+	preload("res://assets/wood/forest/scaffold_deck.png"),
+]
+const BEAM=preload("res://assets/wood/forest/scaffold_deck.png")
 const ART=preload("res://assets/hidden_structures.png")
 const EXIT:=Rect2(805,15,134,48)
 const HUES:=[Color("#ffcf66"),Color("#ff9845"),Color("#73eaff"),Color("#e4a0ff")]
@@ -24,8 +33,8 @@ static func deck(v,rect:Rect2) -> void:
 	var n:=maxi(1,roundi(rect.size.x/126.0))
 	var width:=rect.size.x/n
 	for i in n:
-		var box:=Rect2(rect.position+Vector2(i*width,-3),Vector2(width,34))
-		v.draw_texture_rect_region(ART,box,TILE[s])
+		var box:=Rect2(rect.position+Vector2(i*width,0),Vector2(width,rect.size.y))
+		v.draw_texture_rect(DECKS[s],box,false)
 
 static func scenery(v) -> void:
 	var room=v.model.hall
@@ -59,23 +68,39 @@ static func control(v,point:Vector2) -> String:
 		if button(v,key).has_point(point): return key
 	return ""
 
+static func backdrop(v,stage:int,time:float) -> void:
+	var bounds:Rect2=v.gutter.area
+	var floor_y:float=v.model.hall.FLOOR
+	v.draw_texture_rect(v.tex[BACKGROUNDS[stage]],bounds,false)
+	v.draw_rect(bounds,Color("#15223140"))
+	var tone:=Color("#6f7a7f")
+	for x in [-42,115,472,810,1010]:
+		var height:=168.0+38.0*sin(x)
+		v.draw_texture_rect(v.tex[ARCHES[stage]],Rect2(x-105,floor_y-height,210,height),false,tone)
+	if stage==0:
+		var hub:=Vector2(184,282)
+		v.Venom.glow(v,hub,305,295,Color("#fac47f"),.28)
+		v.draw_circle(hub,111,Color("#3a3530"),false,17,true)
+		v.draw_circle(hub,108,Color("#9a7954"),false,4,true)
+		for i in 8:
+			v.draw_set_transform(hub,i*TAU/8+time*.14)
+			v.draw_texture_rect(BEAM,Rect2(0,-6,111,12),false,Color("#a88e6b"))
+		v.draw_set_transform(Vector2.ZERO)
+		v.draw_circle(hub,18,Color("#4f4339"))
+		v.draw_circle(hub,9,Color("#a48a6f"))
+	for i in range(floori(bounds.position.x/384.0),ceili(bounds.end.x/384.0)):
+		v.draw_texture_rect(Ground.MATERIALS[stage],Rect2(i*384,floor_y,384,272),false)
+	v.draw_rect(Rect2(bounds.position.x,floor_y+33,bounds.size.x,90),Color("#1017257a"))
+
 static func draw(v) -> void:
 	var r=v.model
 	var h=r.hall
 	var s:int=r.stage
 	var hue:Color=HUES[s]
-	var bg:=Rect2((s%2)*768+3,(s>>1)*512+4,762,503)
-	v.draw_rect(v.gutter.area,Color("#090d14"))
-	v.draw_texture_rect_region(HALLS,Rect2(0,0,960,540),bg,Color(.76,.78,.85))
-	for i in 32:
-		var dust:=Vector2(fposmod(i*173+sin(h.age+i)*8,960),fposmod(431*i-h.age*(8+i%6),415))
-		v.draw_circle(dust,1+i%2,Color(hue,.42))
-	for i in 8:
-		v.draw_texture_rect_region(ART,Rect2(i*120,414,121,81),TILE[s])
-	v.draw_rect(Rect2(0,449,960,91),Color("#080e1ad5"))
+	backdrop(v,s,h.age)
 	for p:Vector2 in h.platforms:
-		v.draw_texture_rect_region(ART,Rect2(p.x-h.WIDTH*.5,p.y-5,h.WIDTH,59),TILE[s])
-		v.draw_line(p-Vector2(61,0),p+Vector2(61,0),Color(hue,.64),2,true)
+		var box:=Rect2(p-Vector2(h.WIDTH*.5,0),Vector2(h.WIDTH,20))
+		v.draw_texture_rect(DECKS[s],box,false,Color.WHITE if s!=3 else Color("#9a939b"))
 	for i in 3:
 		if (h.collected & (1<<i))==0:
 			spark(v,h.platforms[h.marks[i]]-Vector2(0,30+4*sin(h.age*3+i)),hue,h.age)

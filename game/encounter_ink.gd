@@ -17,15 +17,13 @@ static func world(v) -> void:
 	var at: Vector2=event.foot-Vector2(v.cam,0)
 	if at.x<v.gutter.area.position.x-70 or at.x>v.gutter.area.end.x+70: return
 	var tint: Color=COLORS[event.kind]
-	var lifted := 72.0*(1.0-smoothstep(42,112,absf(event.foot.x-v.model.p.x)))
-	var point := at-Vector2(0,44+lifted+2*sin(v.clock*2.7))
-	v.draw_circle(point,43,Color(tint,.09))
-	v.draw_line(at-Vector2(28,2),at+Vector2(28,-2),tint,2,true)
-	var tile := Rect2(point-Vector2(30,30),Vector2(60,60))
-	v.ui_face(tile.grow(3),Color("#14212a"),tint,5)
-	art(v,event.kind,tile)
-	for side in [-1,1]:
-		v.draw_line(point+Vector2(side*8,-46),point-Vector2(0,38),tint,2,true)
+	var post:=at-Vector2(0,49)
+	v.draw_line(at,post,Color("#30252a"),6,true)
+	v.draw_line(at-Vector2(1,0),post-Vector2(1,0),Color("#ad8b59"),2,true)
+	v.draw_colored_polygon(PackedVector2Array([post,post+Vector2(29,5),post+Vector2(20,14),post+Vector2(26,22),post+Vector2(0,17)]),tint.darkened(.42))
+	if event.foot.distance_to(v.model.p)<76:
+		var tip:=post-Vector2(0,12+2*sin(v.clock*3))
+		v.draw_polyline(PackedVector2Array([tip+Vector2(-6,-5),tip,tip+Vector2(6,-5)]),tint,2,true)
 
 static func banner(v) -> void:
 	var ev=v.model.encounter
