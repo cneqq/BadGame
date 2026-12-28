@@ -8,6 +8,7 @@ const GREEN=Color("#b8f453")
 const NEXT_LINE:=Rect2(699,460,201,47)
 const PORTRAIT_INDEX={"hero":0,"seeker":1,"butcher":2,"drow":3}
 const SPEAKER_NAMES={"seeker":"Мутант-Сикер","butcher":"Мутант-Мясник","drow":"Мутант-Дровка"}
+static var ALTERED:=Filter.smooth(preload("res://assets/human_altered_dialogue.png"))
 static var PORTRAITS:=Filter.smooth(preload("res://assets/swamp_dialogue.png"))
 const FRAMES={"seeker":8,"butcher":10,"drow":12,"marsh_fish":5,"marsh_boar":7}
 const SOURCE=[Rect2(8,67,296,219),Rect2(317,46,306,235),Rect2(631,60,309,207),Rect2(951,26,297,246),
@@ -211,7 +212,10 @@ static func portrait(v,id:String,box:Rect2,lit:bool)->void:
 				v.HudInk.ShieldInk.helmet(v,Vector2.ZERO,tint)
 				v.actor_transform(Vector2.ZERO)
 				return
-			4: index=4 if v.model.human.altered else 0
+			4:
+				if v.model.human.altered:
+					v.draw_texture_rect(ALTERED,box,false,tint)
+					return
 	elif not v.model.swamp: index+=4
 	var cell:=Vector2(PORTRAITS.get_size())/Vector2(4,2)
 	var src:=Rect2(Vector2(index%4,index>>2)*cell,cell).grow(-3)
