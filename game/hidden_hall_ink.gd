@@ -68,6 +68,82 @@ static func control(v,point:Vector2) -> String:
 		if button(v,key).has_point(point): return key
 	return ""
 
+static func beam(v,a:Vector2,b:Vector2,width:float,tone:Color) -> void:
+	var direction:=b-a
+	v.draw_set_transform(a,direction.angle())
+	v.draw_texture_rect(BEAM,Rect2(0,-width*.5,direction.length(),width),false,tone)
+	v.draw_set_transform(Vector2.ZERO)
+
+static func brickwork(v,area:Rect2,stone:Color) -> void:
+	v.draw_rect(area,stone.darkened(.25))
+	for row in ceili(area.size.y/25):
+		for column in range(-1,ceili(area.size.x/54)):
+			var block:=Rect2(area.position+Vector2(column*54+27*(row%2),row*25),Vector2(52,23)).intersection(area)
+			if not block.has_area(): continue
+			var shade:=.13*sin(row*19+column*31)
+			v.draw_rect(block,stone.lightened(shade))
+			v.draw_line(block.position,Vector2(block.end.x,block.position.y),stone.lightened(.13),1)
+
+static func building(v,stage:int,floor_y:float) -> void:
+	var colors:=[Color("#57534a"),Color("#514846"),Color("#4f6576"),Color("#484359")]
+	var stone:Color=colors[stage]
+	match stage:
+		0:
+			brickwork(v,Rect2(71,198,350,floor_y-198),stone)
+			var roof:=PackedVector2Array([Vector2(48,210),Vector2(221,99),Vector2(452,190),Vector2(435,209)])
+			v.draw_colored_polygon(roof,Color("#3a3532"))
+			beam(v,Vector2(48,210),Vector2(221,99),11,Color("#685340"))
+			beam(v,Vector2(221,99),Vector2(452,190),11,Color("#685340"))
+			for x in [80,416]: beam(v,Vector2(x,198),Vector2(x,floor_y),15,Color("#77614a"))
+			v.draw_rect(Rect2(318,299,55,floor_y-299),Color("#252523"))
+			v.draw_arc(Vector2(345.5,300),27.5,PI,TAU,24,stone.lightened(.23),8,true)
+			v.draw_rect(Rect2(325,231,42,37),Color("#332a25"))
+			v.Venom.glow(v,Vector2(345,250),93,89,Color("#edb261"),.45)
+			v.draw_rect(Rect2(330,236,32,27),Color("#aa8152"))
+			beam(v,Vector2(346,235),Vector2(346,264),4,Color("#5e4936"))
+		1:
+			brickwork(v,Rect2(134,177,260,floor_y-177),stone)
+			brickwork(v,Rect2(300,85,58,102),stone.darkened(.10))
+			brickwork(v,Rect2(554,144,74,floor_y-144),stone)
+			beam(v,Vector2(352,182),Vector2(600,152),19,Color("#b58662"))
+			v.draw_rect(Rect2(195,330,126,floor_y-330),Color("#241b1e"))
+			v.Venom.glow(v,Vector2(257,395),197,102,Color("#e27942"),.51)
+		2:
+			for x in [126,340,603,823]:
+				brickwork(v,Rect2(x,136,35,floor_y-136),stone)
+				v.draw_rect(Rect2(x-8,400,51,19),stone.lightened(.15))
+			for x in [250,489,730]:
+				v.draw_arc(Vector2(x,230),105,PI,TAU,42,stone,18,true)
+				v.draw_arc(Vector2(x,230),97,PI,TAU,42,stone.lightened(.17),3,true)
+		3:
+			brickwork(v,Rect2(342,184,275,floor_y-184),stone)
+			var dome:=PackedVector2Array()
+			for i in 41:
+				dome.append(Vector2(479,185)+Vector2.from_angle(PI+i*PI/40)*138)
+			v.draw_colored_polygon(dome,stone.darkened(.18))
+			for rib in [0.35,0.68]:
+				var curve:=PackedVector2Array()
+				for i in 25:
+					var angle:=PI+i*PI/24
+					curve.append(Vector2(479+cos(angle)*138*rib,185+sin(angle)*138))
+				v.draw_polyline(curve,stone.lightened(.10),2,true)
+			v.draw_colored_polygon(PackedVector2Array([Vector2(485,53),Vector2(504,56),Vector2(529,184),Vector2(501,184)]),Color("#262437"))
+			v.draw_arc(Vector2(479,185),138,PI,TAU,54,stone.lightened(.14),5,true)
+			for x in [388,556]: v.draw_rect(Rect2(x,240,26,69),Color("#252237"))
+			v.draw_rect(Rect2(338,181,283,11),stone.lightened(.12))
+
+static func platform_support(v,p:Vector2,floor_y:float,stage:int) -> void:
+	var stone:=[Color("#6e6151"),Color("#6c5550"),Color("#57788d"),Color("#625773")]
+	for side in [-1,1]:
+		var x:float=p.x+side*54
+		if stage==2 or stage==3:
+			brickwork(v,Rect2(x-9,p.y+16,18,floor_y-p.y-16),stone[stage])
+		else:
+			var tone:Color=stone[stage]
+			beam(v,Vector2(x,floor_y),Vector2(x,p.y+12),14,tone)
+			beam(v,Vector2(x,p.y+55),Vector2(x-side*32,p.y+15),9,tone)
+		v.draw_rect(Rect2(x-11,floor_y-9,22,9),Color(stone[stage]).darkened(.14))
+
 static func backdrop(v,stage:int,time:float) -> void:
 	var bounds:Rect2=v.gutter.area
 	var floor_y:float=v.model.hall.FLOOR
@@ -77,6 +153,7 @@ static func backdrop(v,stage:int,time:float) -> void:
 	for x in [-42,115,472,810,1010]:
 		var height:=168.0+38.0*sin(x)
 		v.draw_texture_rect(v.tex[ARCHES[stage]],Rect2(x-105,floor_y-height,210,height),false,tone)
+	building(v,stage,floor_y)
 	if stage==0:
 		var hub:=Vector2(184,282)
 		v.Venom.glow(v,hub,305,295,Color("#fac47f"),.28)
@@ -99,12 +176,15 @@ static func draw(v) -> void:
 	var hue:Color=HUES[s]
 	backdrop(v,s,h.age)
 	for p:Vector2 in h.platforms:
+		platform_support(v,p,h.FLOOR,s)
+	for p:Vector2 in h.platforms:
 		var box:=Rect2(p-Vector2(h.WIDTH*.5,0),Vector2(h.WIDTH,20))
 		v.draw_texture_rect(DECKS[s],box,false,Color.WHITE if s!=3 else Color("#9a939b"))
 	for i in 3:
 		if (h.collected & (1<<i))==0:
 			spark(v,h.platforms[h.marks[i]]-Vector2(0,30+4*sin(h.age*3+i)),hue,h.age)
-	var chest:Vector2=h.platforms.back()
+	var chest:Vector2=h.platforms.back()+Vector2(0,4)
+	v.draw_rect(Rect2(chest-Vector2(26,3),Vector2(52,4)),Color("#342923"))
 	v.expansion_motion.play(v,"rare",chest,h.age-h.opened if h.complete else -1.0)
 	if h.collected==7 and not h.complete: spark(v,chest-Vector2(0,59),v.GOLD,h.age)
 	v.GhostInk.paint(v,{"hero":r.hero,"sprite":r.hero_data().sprite,"feet":h.feet,"face":h.face,
