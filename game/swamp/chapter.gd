@@ -18,6 +18,19 @@ enum Cutscene { NONE, DEAD_END, SEEKER, DUO }
 var scene:=0.0
 var scene_duration:=0.0
 var cutscene:=Cutscene.NONE
+var lines:Array=[]
+var line_index:=0
+const DIALOGUE={
+	Cutscene.DEAD_END:[["hero","Дальше прохода нет."],["hero","Вода прибывает. Надо вернуться к мостам."]],
+	Cutscene.SEEKER:[["seeker","Ты дошёл до края. Здесь всё возвращается."],["hero","Я уже победил тебя в шахте."],["seeker","В шахте ты оставил моё тело. Болото дало мне другое."]],
+	Cutscene.DUO:[["butcher","Хорошо, что ты остался. Я только разогрелся."],["drow","Вытесни его с настила. В воде я его достану."],["hero","Придётся пройти через вас обоих."]],
+}
+
+func dialogue_ready()->bool:
+	return scene>0 and scene<=.001 and line_index<lines.size()
+
+func advance_dialogue()->void:
+	if dialogue_ready(): line_index+=1
 var shake:=0.0
 var aftermath:Array[Dictionary]=[]
 var sink:=0.0
@@ -211,6 +224,8 @@ func begin_scene(r,kind:Cutscene,duration:float,line:String)->void:
 	cutscene=kind
 	scene_duration=duration
 	scene=duration
+	lines=DIALOGUE.get(kind,[])
+	line_index=0
 	r.v=Vector2.ZERO
 	r._interrupt_for_night_stun()
 	r.tools.stop()
@@ -233,7 +248,9 @@ func tick(r,dt:float)->void:
 		aftermath[i].life-=dt
 		if aftermath[i].life<=0: aftermath.remove_at(i)
 	if scene>0:
-		scene=maxf(0,scene-dt)
+		if dialogue_ready(): return
+		var limit:=.001 if line_index<lines.size() else 0.0
+		scene=maxf(limit,scene-dt)
 		if cutscene==Cutscene.DUO:
 			for e in r.foes:
 				if not e.falling: continue

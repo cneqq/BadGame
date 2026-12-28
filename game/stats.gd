@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Reference combat numbers live here; movement, timing, and XP are tuned for this 2D field.
-const HERO := {"hp":620.0,"mana":279.0,"damage_min":59.0,"damage_max":65.0,"hp_regen":2.65,"mana_regen":1.35,"kill_heal":0.08}
+const HERO := {"hp":620.0,"mana":279.0,"damage_min":56.0,"damage_max":62.0,"hp_regen":2.65,"mana_regen":1.75,"kill_heal":0.08}
 const NEUTRALS := [
 	{"name":"Ночная моль","sprite":"creature_moth","source":"Harpy Scout","hp":400.0,"mana":200.0,"damage_min":28.0,"damage_max":34.0,"xp":14,"x":475.0,"speed":85.0,"range":142.0,"h":60.0,"hover":28.0,"style":"bolt","windup":0.55,"recovery":1.15},
 	{"name":"Степной баран","sprite":"creature_ram","source":"Centaur Courser","hp":350.0,"mana":0.0,"damage_min":18.0,"damage_max":20.0,"xp":22,"x":865.0,"speed":120.0,"range":128.0,"h":75.0,"hover":0.0,"style":"charge","windup":0.59,"recovery":1.32},
@@ -12,15 +12,15 @@ const NEUTRALS := [
 ]
 
 # Archer retains her previous PvE sustain. Hunter trades base HP for a stronger kill heal.
-const ARCHER := {"hp":520.0,"mana":255.0,"damage_min":60.0,"damage_max":68.0,"hp_regen":1.85,"mana_regen":1.20,"kill_heal":0.058}
-const BUTCHER := {"hp":950.0,"mana":252.0,"damage_min":75.0,"damage_max":85.0,"hp_regen":2.4,"mana_regen":1.25,"kill_heal":0.05}
+const ARCHER := {"hp":520.0,"mana":255.0,"damage_min":57.0,"damage_max":65.0,"hp_regen":1.85,"mana_regen":1.60,"kill_heal":0.058}
+const BUTCHER := {"hp":950.0,"mana":252.0,"damage_min":71.0,"damage_max":81.0,"hp_regen":2.4,"mana_regen":1.65,"kill_heal":0.05}
 const HUMAN := 4
 const SHIELDBEARER := 3
-const SHIELD_STATS := {"hp":690.0,"mana":250.0,"damage_min":49.0,"damage_max":56.0,"hp_regen":2.1,"mana_regen":1.3,"kill_heal":0.0}
+const SHIELD_STATS := {"hp":690.0,"mana":250.0,"damage_min":47.0,"damage_max":53.0,"hp_regen":2.1,"mana_regen":1.7,"kill_heal":0.0}
 const HEROES := [
 	{"name":"Охотник","sprite":"hunter","desc":"Ближний бой. Убийство лечит на 8% макс. HP", "stats":HERO, "skills":["Азарт","Кровавая метка"],"shorts":["Азарт","Метка"],"cost":[30.0,65.0]},
 	{"name":"Ледяная лучница","sprite":"archer","desc":"Лёд и прицельный выстрел с бонусом за дальность", "stats":ARCHER,"skills":["Морозная стрела","Прицельный выстрел"],"shorts":["Мороз","Прицел"],"cost":[25.0,55.0]},
 	{"name":"Мясник","sprite":"butcher","desc":"Тяжёлый боец: подтягивает крюком и рубит тесаком", "stats":BUTCHER,"skills":["Цепной хук","Тяжёлый рассекатель"],"shorts":["Хук","Тесак"],"cost":[35.0,50.0]},
 	{"name":"Щитоносец","sprite":"shieldbearer","desc":"Ближний бой, оглушение и защитная стойка","stats":SHIELD_STATS,"skills":["Удар щитом","Стойка"],"shorts":["Щит","Стойка"],"cost":[30.0,40.0]},
-	{"name":"Человек","sprite":"human","desc":"Удерживай атаку для заряда. Меняй форму для стрельбы и призыва.","stats":{"hp":720.0,"mana":300.0,"damage_min":63.0,"damage_max":71.0,"hp_regen":2.4,"mana_regen":3.0,"kill_heal":.04},"skills":["Пинок / призыв","Смена формы"],"shorts":["Пинок","Форма"],"cost":[0.0,0.0]}
+	{"name":"Человек","sprite":"human","desc":"Удерживай атаку для заряда. Меняй форму для стрельбы и призыва.","stats":{"hp":720.0,"mana":300.0,"damage_min":60.0,"damage_max":67.0,"hp_regen":2.4,"mana_regen":3.9,"kill_heal":.04},"skills":["Пинок / призыв","Смена формы"],"shorts":["Пинок","Форма"],"cost":[0.0,0.0]}
 ]

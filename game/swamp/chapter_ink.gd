@@ -5,6 +5,10 @@ const BEAM=preload("res://assets/wood/forest/scaffold_deck.png")
 static var SKY:=Filter.smooth(preload("res://assets/swamp_view.png"))
 static var ART:=Filter.smooth(preload("res://assets/swamp_sprites.png"))
 const GREEN=Color("#b8f453")
+const NEXT_LINE:=Rect2(699,460,201,47)
+const PORTRAIT_INDEX={"hero":0,"seeker":1,"butcher":2,"drow":3}
+const SPEAKER_NAMES={"seeker":"Мутант-Сикер","butcher":"Мутант-Мясник","drow":"Мутант-Дровка"}
+static var PORTRAITS:=Filter.smooth(preload("res://assets/swamp_dialogue.png"))
 const FRAMES={"seeker":8,"butcher":10,"drow":12,"marsh_fish":5,"marsh_boar":7}
 const SOURCE=[Rect2(8,67,296,219),Rect2(317,46,306,235),Rect2(631,60,309,207),Rect2(951,26,297,246),
 	Rect2(11,319,293,293),Rect2(325,340,296,260),Rect2(641,323,280,290),Rect2(945,328,306,270)]
@@ -185,8 +189,45 @@ static func surface(v)->void:
 			var u:=fposmod(m.age*.44+j*.37,1)
 			v.draw_arc(Vector2(x,y+23-u*39),2+u*2,0,TAU,12,Color(GREEN,.75*(1-u)),1.3,true)
 
+static func portrait(v,id:String,box:Rect2,lit:bool)->void:
+	var tint:=Color.WHITE if lit else Color("#4b5260")
+	v.ui_face(box.grow(3),Color("#101823"),GREEN.darkened(.42) if lit else Color("#3d4654"),6)
+	var r=v.model
+	if id=="hero" and r.hero!=4:
+		if r.hero==3: v.HudInk.ShieldInk.helmet(v,box.get_center(),tint)
+		else: v.draw_texture_rect(v.HudInk.FACES[r.hero],box,false,tint)
+		return
+	var index:int=PORTRAIT_INDEX[id]
+	var cell:=Vector2(PORTRAITS.get_size())*.5
+	var src:=Rect2(Vector2(index%2,index>>1)*cell,cell).grow(-3)
+	v.draw_texture_rect_region(PORTRAITS,box,src,tint)
+
+static func dialogue(v)->void:
+	var m=v.model.swamp
+	var row:Array=m.lines[m.line_index]
+	var speaker:String=row[0]
+	var other:=""
+	for i in range(m.line_index,-1,-1):
+		if m.lines[i][0]!="hero":
+			other=m.lines[i][0]
+			break
+	if other=="" and m.cutscene==m.Cutscene.SEEKER: other="seeker"
+	v.draw_rect(v.gutter.area,Color("#08101b73"))
+	portrait(v,"hero",Rect2(45,99,235,235),speaker=="hero")
+	if other!="": portrait(v,other,Rect2(680,99,235,235),speaker==other)
+	var panel:=Rect2(45,354,870,168)
+	v.ui_face(panel,Color("#111b29f5"),Color("#73805b"),12)
+	var name:String=v.model.hero_data().name if speaker=="hero" else SPEAKER_NAMES[speaker]
+	var accent:Color=v.hero_accent(v.model.hero) if speaker=="hero" else GREEN
+	v.ui_heading(Rect2(67,366,822,29),name,19,accent)
+	v.middle(Rect2(70,403,820,38),row[1],20,v.LIGHT)
+	v.btn(NEXT_LINE,"Дальше" if m.line_index+1<m.lines.size() else "Продолжить")
+
 static func overlay(v)->void:
 	var m=v.model.swamp
+	if m.dialogue_ready():
+		dialogue(v)
+		return
 	if m.locked():
 		var bounds:Rect2=v.gutter.area
 		var strength:=clampf(m.scene*5,0,1) if m.scene>0 else smoothstep(0,.6,m.sink)

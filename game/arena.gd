@@ -348,6 +348,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and not event.pressed:
 		if event.keycode==KEY_J: finish_human_attack(-2)
 	elif event is InputEventKey and event.pressed and not event.echo:
+		if overlay=="" and model.swamp and model.swamp.locked() and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]:
+			model.swamp.advance_dialogue()
+			return
 		if event.keycode == KEY_ESCAPE:
 			back()
 			return
@@ -1180,6 +1183,9 @@ func shop_tree_input(point:Vector2) -> void:
 		return
 
 func pointer_down(id: int, point: Vector2) -> void:
+	if overlay=="" and model.swamp and model.swamp.locked():
+		if MarshInk.NEXT_LINE.has_point(point): model.swamp.advance_dialogue()
+		return
 	if overlay=="hall":
 		if HallInk.EXIT.has_point(point):
 			clear_overlay()

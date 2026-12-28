@@ -112,6 +112,7 @@ func test_marsh(r) -> void:
 		r.advance(1./60,1,false)
 		if r.swamp.scene>0: break
 	assert(r.swamp.scene>0 and not r.swamp.water._return_started)
+	finish_marsh_dialogue(r,150)
 	for frame in 1300:
 		r.immunity=2
 		if r.grounded: r.jump()
@@ -122,7 +123,7 @@ func test_marsh(r) -> void:
 	var start:Vector2=r.p
 	for frame in 30: r.advance(1./60,1,true)
 	assert(r.p==start and r.arrows.is_empty())
-	for frame in 42: r.advance(1./60,0,false)
+	finish_marsh_dialogue(r,42)
 	assert(not r.swamp.locked())
 	r.harm(r.foes[0],99999)
 	for frame in 2: r.advance(1./60,0,false)
@@ -130,7 +131,7 @@ func test_marsh(r) -> void:
 	var falling_y:float=r.foes[0].y
 	for frame in 35: r.advance(1./60,0,false)
 	assert(r.foes[0].y>falling_y and r.bolts.is_empty())
-	for frame in 40: r.advance(1./60,0,false)
+	finish_marsh_dialogue(r,40)
 	assert(not r.swamp.locked())
 	r.harm(r.foes.back(),99999)
 	r.advance(.016,0,false)
@@ -138,6 +139,16 @@ func test_marsh(r) -> void:
 	r.harm(r.foes.back(),99999)
 	for frame in 160: r.advance(1./60,0,false)
 	assert(r.state=="won")
+
+func finish_marsh_dialogue(r,frames:int)->void:
+	for frame in frames: r.advance(1./60,0,false)
+	assert(r.swamp.dialogue_ready())
+	var p:Vector2=r.p
+	var line:int=r.swamp.line_index
+	r.advance(.1,1,true)
+	assert(r.p==p and r.swamp.line_index==line and r.swamp.dialogue_ready())
+	while r.swamp.dialogue_ready(): r.swamp.advance_dialogue()
+	r.advance(1./60,0,false)
 
 func test_human_and_balance() -> void:
 	var r:=Run.new(true)
