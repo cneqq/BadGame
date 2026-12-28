@@ -10,7 +10,7 @@ const SOURCE := Human.SUMMON_DAMAGE_SOURCE
 const MAX_SUBSTEP := 1.0/60.0
 const MAX_ALLIES_SAFETY := 8
 const ARCHETYPES := {"creature_moth":"dive","creature_ram":"charge",
-	"creature_mole":"eruption","creature_bird":"feathers","creature_toad":"splash"}
+	"creature_mole":"eruption","creature_bird":"feathers","creature_toad":"splash","marsh_fish":"dive","marsh_boar":"charge"}
 # Provisional routing/combat geometry, not final balance.
 const FOLLOW_DISTANCE := 58.0
 const HERO_LEASH := 340.0
@@ -46,6 +46,18 @@ static func _template(archetype:String)->Dictionary:
 	# Boss entries cannot sneak in through an altered stats table: require
 	# an explicitly supported neutral archetype and return only base data.
 	if archetype not in Human.SUMMON_ARCHETYPES or not ARCHETYPES.has(archetype): return {}
+	# Match the marsh's ordinary base health and damage. Movement and
+	# attack cadence are inherited from the authored regular templates.
+	if archetype in ["marsh_fish","marsh_boar"]:
+		var fish:=archetype=="marsh_fish"
+		var e:Dictionary=Stats.NEUTRALS[0 if fish else 1].duplicate()
+		e.sprite=archetype
+		e.hp=240.0 if fish else 390.0
+		e.damage_min=39.0
+		e.damage_max=49.0
+		e.hover=0.0
+		e.range=145.0
+		return e
 	for e:Dictionary in Stats.NEUTRALS:
 		if e.sprite==archetype: return e
 	return {}

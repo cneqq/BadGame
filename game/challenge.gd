@@ -7,7 +7,8 @@ const NOTES:=[
 	"Стандартные параметры героев и врагов  ·  2 предмета",
 	"Враги атакуют на 20% быстрее  ·  Урон +10%  ·  Точный прицел  ·  Бег −15%  ·  HP −20%  ·  Золото −25%  ·  Прыжок 1,1 с"
 ]
-var file:="user://challenge.cfg"
+const LEGACY_FILE:="user://challenge.cfg"
+var file:="user://challenge_campaign5.cfg"
 var data:=ConfigFile.new()
 var selected:=NORMAL
 var saved:=true
@@ -15,6 +16,12 @@ var saved:=true
 func load_data()->void:
 	if data.load(file)==OK:
 		selected=clampi(int(data.get_value("game","mode",NORMAL)),EASY,HARD)
+	elif file=="user://challenge_campaign5.cfg":
+		# Preserve the previous selected difficulty, but not legacy times:
+		# older versions have both four-chapter and swamp wins in one file.
+		var old:=ConfigFile.new()
+		if old.load(LEGACY_FILE)==OK:
+			selected=clampi(int(old.get_value("game","mode",NORMAL)),EASY,HARD)
 
 func choose(mode:int)->void:
 	selected=mode
@@ -28,7 +35,7 @@ func record(r)->void:
 	var mode:int=r.difficulty
 	var section:=str(mode)
 	var best:=get_stat("time",mode)
-	if r.state=="won" and (best<=0 or r.elapsed<best):
+	if r.state=="won" and r.swamp!=null and r.swamp.done and r.hp>0.0 and r.mine_boss_defeated and r.boss_defeated and r.final_boss_defeated and (best<=0 or r.elapsed<best):
 		data.set_value(section,"time",r.elapsed)
 	data.set_value(section,"kills",maxi(int(get_stat("kills",mode)),r.run_kills))
 	data.set_value(section,"worth",maxi(int(get_stat("worth",mode)),r.shop.net_worth()))

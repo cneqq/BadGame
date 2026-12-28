@@ -6,6 +6,7 @@ signal impact_cue(heavy: bool)
 const Spawn := preload("res://game/foe_spawn.gd")
 const CreepContact := preload("res://game/creep_contact.gd")
 const CreepActions := preload("res://game/creep_behaviors.gd")
+const AllyTargets := preload("res://game/human_ally_enemy.gd")
 const STATS = preload("res://game/stats.gd")
 const World = preload("res://game/world.gd")
 const Shop = preload("res://game/shop.gd")
@@ -275,7 +276,10 @@ func press_attack()->void:
 		diving=true
 		v.y=maxf(840,v.y)
 		audio_cue.emit("swing")
-	elif gear_dash.active(): dash_attack_queued=true
+	elif gear_dash.active():
+		# A Human charge requires a new press, not an already completed or
+		# canceled gesture queued for release after the dash.
+		if hero!=STATS.HUMAN: dash_attack_queued=true
 	else: attack()
 
 func dive_damage()->float:
@@ -360,7 +364,7 @@ func hero_name() -> String: return hero_data().name
 func skill_name(i: int) -> String: return hero_data().skills[i]
 func short_skill(i: int) -> String: return hero_data().shorts[i]
 func mana_cost(i: int) -> float:
-	if hero==STATS.HUMAN: return 65.0 if human.altered and i==1 else 0.0
+	if hero==STATS.HUMAN: return 65.0 if human.altered and i==0 else 0.0
 	var cost: float = hero_data().cost[i]
 	if hero==STATS.SHIELDBEARER and i==1 and passives.has("calm_breath"): cost-=10.0
 	return cost
@@ -383,7 +387,7 @@ func width() -> float: return Chapter.LENGTH if swamp else world.width(stage)
 func floor_y_at(x: float) -> float: return swamp.floor_at(x) if swamp else world.floor_y_at(stage,x)
 func rocks() -> Array: return [] if swamp else world.rocks(stage)
 func scaffolds() -> Array:
-	if swamp: return swamp.decks
+	if swamp: return swamp.solids()
 	var gap=world.short_gap(stage)
 	if gap and gap.solid_deck(): return world.scaffolds(stage)+[gap.deck()]
 	if stage!=2: return world.scaffolds(stage)
@@ -396,6 +400,7 @@ func scaffolds() -> Array:
 	return decks
 
 func _escape_steps() -> Array[Rect2]:
+	if swamp: return []
 	var steps:Array[Rect2]=world.crossing(stage).escape_steps()
 	var gap=world.short_gap(stage)
 	if gap: steps.append_array(gap.escape_steps())
@@ -599,13 +604,17 @@ func refresh_equipped_caps() -> void:
 	max_hp = health_cap()
 	max_mana = stats().mana + shop.bonus("max_mana")
 	hp = minf(max_hp,hp+maxf(0.0,max_hp-cap_hp))
-	mana = minf(max_mana,mana+maxf(0.0,max_mana-cap_mana))
+	if hero==STATS.HUMAN:
+		human.configure_mana_cap(max_mana)
+		mana=human.usable_mana()
+	else:
+		mana = minf(max_mana,mana+maxf(0.0,max_mana-cap_mana))
 
 func use_item(slot: int) -> Vector2i:
 	last_supply_effect=""
 	if state != "combat" or night_controls_locked(): return Vector2i.ZERO
 	var hp_missing:=maxi(0,ceili(max_hp-hp))
-	var mana_missing:=maxi(0,ceili(max_mana-mana))
+	var mana_missing:=0 if hero==STATS.HUMAN and not human.altered else maxi(0,ceili(max_mana-mana))
 	var effect := Vector2i.ZERO
 	if next_shop:
 		if slot<0 or slot>=shop.consumables.size(): return effect
@@ -626,7 +635,10 @@ func use_item(slot: int) -> Vector2i:
 		hp = minf(max_hp,hp+effect.x)
 		effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":effect.x})
 	if effect.y > 0:
-		mana = minf(max_mana,mana+effect.y)
+		if hero==STATS.HUMAN:
+			human.restore_mana(effect.y)
+			mana=human.usable_mana()
+		else: mana = minf(max_mana,mana+effect.y)
 		effects.append({"pos":p-Vector2(0,112 if effect.x > 0 else 84),"kind":"mana","life":0.76,"amount":effect.y})
 	if effect!=Vector2i.ZERO or not last_supply_effect.is_empty(): audio_cue.emit("drink")
 	return effect
@@ -982,7 +994,7 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 		e.peaceful=false
 		e.aggro_time=3.8
 		e.alert=true
-	if not e.get("elite_add",false) and (shot_kind=="attack" or shot_kind=="") and real_loss>0.0:
+	if not e.get("elite_add",false) and (shot_kind in ["attack",""] or (hero==STATS.HUMAN and shot_kind in ["fist","charged_fist","snap"])) and real_loss>0.0:
 		hp=minf(max_hp,hp+real_loss*gear_modifier("lifesteal"))
 	if not e.get("elite_add",false) and shot_kind in ["frost","volley","blood_mark","butcher_hook","butcher_cleave"] and real_loss>0.0:
 		mana=minf(max_mana,mana+real_loss*gear_modifier("ability_damage_to_mana"))
@@ -990,6 +1002,7 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 	if e.hp <= 0.0:
 		e.slain_by_hero=shot_kind!="loot_blast"
 		e.slain_by_kind=shot_kind
+		if hero==STATS.HUMAN: human.record_kill(e)
 		if shot_kind not in ["passive_mark_burst","loot_blast"] and not e.get("elite_add",false) and passives.has("mark_burst") and float(e.get("marked",0.0))>0.0:
 			e.pending_mark_burst=true
 	if shot_kind!="passive_bleed":
@@ -1100,7 +1113,7 @@ func attack() -> void:
 	if diving or gear_dash.active(): return
 	if state != "combat" or night_controls_locked() or hit_cd > 0.0 or archer_release > 0.0: return
 	if hero==STATS.HUMAN:
-		human.begin_attack()
+		if not phases.cinematic and not (swamp and swamp.locked()): human.begin_attack()
 		return
 	if hero == 2:
 		if not butcher.action.is_empty(): return
@@ -1246,10 +1259,11 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	if swamp:
 		swamp.tick(self,dt)
 		if swamp.locked():
-			ghost_trace.capture(self)
 			if swamp.done:
 				state="won"
 				ghost_trace.finish(self)
+			else:
+				ghost_trace.capture(self)
 			return
 	if phases.cinematic:
 		phases.scene(self,dt)
@@ -1276,7 +1290,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	for i in range(cooldowns.size()): cooldowns[i] = maxf(0.0,cooldowns[i]-dt)
 	var planting := archer_plant > 0.0001
 	archer_plant = maxf(0.0,archer_plant-dt)
-	var return_time:=maxf(path.return_fx,gap.return_fx if gap else 0.0)
+	var return_time:=0.0 if swamp else maxf(path.return_fx,gap.return_fx if gap else 0.0)
 	if planting or diving or night_controls_locked() or return_time>.19: _ice_slide.reset()
 	var before_move:=p
 	var controlled:=not planting and not night_controls_locked()
@@ -1289,7 +1303,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		# The bank reset is not voluntary travel and cannot trigger rupture
 		# damage merely by teleporting. Preserve the existing fall hit.
 		before_move=p
-	if maxf(path.return_fx,gap.return_fx if gap else 0.0)>.40 or night_hook_latched:
+	if (not swamp and maxf(path.return_fx,gap.return_fx if gap else 0.0)>.40) or night_hook_latched:
 		reset_dive()
 	elif grounded or climbing:
 		jumped=false
@@ -1356,7 +1370,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		if delete: arrows.remove_at(i)
 	if hero==STATS.HUMAN: human.step(self,dt,striking)
 	if hero==2: butcher.tick(self,dt)
-	if striking or (dash_attack_queued and not gear_dash.active()):
+	if hero!=STATS.HUMAN and (striking or (dash_attack_queued and not gear_dash.active())):
 		if not gear_dash.active(): dash_attack_queued=false
 		attack()
 	for i in range(marks.size()-1,-1,-1):
@@ -1398,8 +1412,9 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 				foes.remove_at(i)
 				continue
 			if stage==ArenaChallenge.STAGE and e.mini_boss: _arena_challenge.settle(self,e)
-			if swamp and e.has("swamp_mutant"): swamp.story.confirm_defeat(swamp.token,e)
-			if hero==STATS.HUMAN: human.record_kill(e)
+			if swamp and e.has("swamp_mutant"):
+				var confirmed:bool=swamp.story.confirm_defeat(swamp.token,e)
+				if confirmed and swamp.story.phase==swamp.story.Phase.SINKING: bolts.clear()
 			elites.on_drop(self,e)
 			if stage==1 and e.style=="seeker_boss":
 				mine_boss_defeated=true
@@ -1464,7 +1479,10 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		var tail: Vector2 = bolt.pos
 		bolt.pos += bolt.vel*dt
 		bolt.life -= dt
-		var goal := p-Vector2(0,30)
+		var goal := AllyTargets.point(self,bolt)
+		if AllyTargets.id(bolt)>0 and not goal.is_finite():
+			bolts.remove_at(i)
+			continue
 		if bolt.get("kind","")=="gust":
 			if bolt.source.hp<=0 or not clear_line(tail,bolt.pos) or bolt.life<=0:
 				bolts.remove_at(i)
@@ -1483,7 +1501,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		if not clear_line(tail,bolt.pos):
 			bolts.remove_at(i)
 		elif goal.distance_to(Geometry2D.get_closest_point_to_segment(goal,tail,bolt.pos)) < 24 and clear_line(tail,goal):
-			take_hit(bolt.source)
+			AllyTargets.hit(self,bolt.source,bolt)
 			bolts.remove_at(i)
 		elif bolt.life <= 0 or bolt.pos.y > floor_y_at(bolt.pos.x): bolts.remove_at(i)
 	CreepActions.tick_pools(self,dt)
@@ -1513,8 +1531,12 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		_crumble.detach(self)
 		_swing.detach(self)
 		creep_ride.leave(self)
+		# The chapter reuses the Night world's stage internally. Seat the
+		# Night endpoint before changing logical trace stage (same clock).
+		ghost_trace.capture(self,true)
 		swamp=Chapter.new()
 		swamp.enter(self)
+		ghost_trace.enter(self)
 	if state=="combat":
 		tools.preview(self)
 		ghost_trace.capture(self)
@@ -1772,7 +1794,7 @@ func segment_limit(a: Vector2, b: Vector2, rocks_only:=false) -> float:
 				break
 		if not impossible and hit_end >= 0.0 and hit_start < near:
 			near = hit_start
-	near=minf(near,world.terrain_segment_limit(stage,a,b))
+	near=minf(near,swamp.terrain_segment_limit(a,b) if swamp else world.terrain_segment_limit(stage,a,b))
 	return near
 
 func clear_line(a: Vector2,b: Vector2) -> bool:
@@ -2023,7 +2045,15 @@ func update_foe(e: Dictionary, dt: float) -> void:
 		if e.falling: foe_air(e,e.x,dt,false)
 		elif e.rooted<=0.0: CreepRoam.step_idle(self,e,dt)
 		return
-	var gap: float = p.x-e.x
+	if not AllyTargets.choose(self,e):
+		if e.has("creep_cast"): CreepActions.cancel(self,e)
+		e.wind=0.0
+		e.charge_timer=0.0
+		e.cooldown=maxf(e.cooldown,e.recovery)
+		e.erase(AllyTargets.KEY)
+		return
+	var focus:=AllyTargets.feet(self,e)
+	var gap: float = focus.x-e.x
 	var rooted: bool = e.rooted > 0.0
 	e.motion_vx = 0.0
 	e.flash = maxf(0.0,e.flash-dt)
@@ -2034,9 +2064,9 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	e.landing_pause = maxf(0.0,e.landing_pause-dt)
 	e.aggro_time = maxf(0.0,e.aggro_time-dt)
 	var origin := foe_center(e)
-	var target := p-Vector2(0,30)
+	var target := AllyTargets.point(self,e)
 	var line := clear_line(origin,target)
-	var p_home_gap: float = absf(p.x-e.home)
+	var p_home_gap: float = absf(focus.x-e.home)
 	var too_far: bool = p_home_gap > FOE_RETURN_TRIGGER or absf(e.x-e.home) >= FOE_RETURN_TRIGGER or absf(gap)>FOE_ALERT_RANGE
 	if e.is_boss and elapsed<e.get("pursue_until",0.0):
 		too_far=false
@@ -2056,13 +2086,13 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	# Optional additions form small local encounters, not a second pack
 	# pulled from the next room by ordinary fights. Being hit still aggroes.
 	var notice: float = minf(float(e.range)+105.0,125.0) if e.get("optional_spawn",false) else float(e.range)+105.0
-	if memory_allowed and absf(gap)<=notice and absf(p.y-e.y)<=144 and (line or absf(p.y-e.y)<=62 or absf(gap)<=82.0):
+	if memory_allowed and absf(gap)<=notice and absf(focus.y-e.y)<=144 and (line or absf(focus.y-e.y)<=62 or absf(gap)<=82.0):
 		e.aggro_time = maxf(e.aggro_time,3.8)
 	e.alert = memory_allowed and e.aggro_time > 0.0
 	if e.is_boss and not e.alert and not e.returning and absf(e.x-e.home)<30 and elapsed>=e.get("pursue_until",0.0):
 		e.hp=minf(e.max_hp,e.hp+e.max_hp*.025*dt)
-	var dest: float = p.x if e.alert else e.home
-	var dest_y: float = p.y if e.alert else e.home_y
+	var dest: float = focus.x if e.alert else e.home
+	var dest_y: float = focus.y if e.alert else e.home_y
 	if e.has("mine_cast") and (not e.alert or rooted or e.falling or not is_nan(e.ladder_exit)):
 		Mine.cancel(e)
 	if e.has("creep_cast") and (e.returning or e.falling or not is_nan(e.ladder_exit)): CreepActions.cancel(self,e)
@@ -2096,15 +2126,15 @@ func update_foe(e: Dictionary, dt: float) -> void:
 			e.motion_vy = 0.0
 			e.drop_y = e.y
 			e.drop_dir = e.aim
-		if not e.falling and not e.charge_hit and absf(e.x-p.x)<34.0*float(e.get("body_scale",1.0)) and absf(p.y-e.y)<44.0 and clear_line(foe_center(e),target):
+		if not e.falling and not e.charge_hit and absf(e.x-focus.x)<34.0*float(e.get("body_scale",1.0)) and absf(focus.y-e.y)<44.0 and clear_line(foe_center(e),target):
 			e.charge_hit = true
-			take_hit(e)
+			AllyTargets.hit(self,e,e)
 		return
 	if e.wind > 0.0:
 		if difficulty==Challenge.HARD and e.wind>.20 and e.turn_lock<=0:
 			e.aim=1 if gap>=0 else -1
 			if e.style in ["bolt","archer_boss"]:
-				e.aim_point=aimed_point(origin,440 if e.boss_mode=="volley" else 510)
+				e.aim_point=AllyTargets.aimed(self,e,origin,440 if e.boss_mode=="volley" else 510)
 		e.wind = maxf(0.0,e.wind-attack_clock(dt)*(bow_rate if e.style=="archer_boss" and e.boss_mode in ["aim","volley"] else 1.0))
 		if e.wind <= 0.0:
 			match e.style:
@@ -2114,21 +2144,22 @@ func update_foe(e: Dictionary, dt: float) -> void:
 					e.boss_cast_timer=Mine.SWING_ART
 					audio_cue.emit("swing")
 					var forward:float = gap*e.aim
-					if forward>=-18.0 and forward<e.range+9.0 and absf(p.y-e.y)<43.0 and line:
-						take_hit(e)
+					if forward>=-18.0 and forward<e.range+9.0 and absf(focus.y-e.y)<43.0 and line:
+						AllyTargets.hit(self,e,e)
 				"bolt":
 					var vel := (Vector2(e.aim_point)-origin).normalized()*(360.0 if stage==0 else 398.0)
 					bolts.append({"pos":origin,"vel":vel,"source":e,"life":1.02})
+					AllyTargets.stamp(bolts.back(),e)
 				"charge":
 					if not rooted:
 						e.charge_timer = 0.32
 						e.charge_hit = false
-					elif absf(gap)<40.0*float(e.get("body_scale",1.0)) and absf(p.y-e.y)<44.0 and line:
-						take_hit(e)
+					elif absf(gap)<40.0*float(e.get("body_scale",1.0)) and absf(focus.y-e.y)<44.0 and line:
+						AllyTargets.hit(self,e,e)
 				_:
 					var fwd: float = gap*e.aim
-					if fwd>=-18.0 and fwd<e.range+9.0 and absf(p.y-e.y)<(53.0 if e.style=="slam" else 43.0) and line:
-						take_hit(e)
+					if fwd>=-18.0 and fwd<e.range+9.0 and absf(focus.y-e.y)<(53.0 if e.style=="slam" else 43.0) and line:
+						AllyTargets.hit(self,e,e)
 			e.cooldown = Mine.FURY_REST if e.style=="seeker_boss" and Mine.enraged(e) else e.recovery+(0.32 if e.style=="archer_boss" and e.boss_mode=="volley" else 0.0)
 		return
 	if not rooted and not e.alert and not e.returning and CreepRoam.step_idle(self,e,dt): return
@@ -2138,7 +2169,7 @@ func update_foe(e: Dictionary, dt: float) -> void:
 		if foe_change_tier(e,dest,dest_y,dt): return
 	var dist: float = dest-e.x
 	if absf(dist)>1.0: e.facing = 1 if dist>0 else -1
-	var height_ok: bool = absf(p.y-e.y)<(114.0 if e.style in ["bolt","archer_boss"] else 48.0)
+	var height_ok: bool = absf(focus.y-e.y)<(114.0 if e.style in ["bolt","archer_boss"] else 48.0)
 	if e.alert and height_ok and line and absf(gap)<=e.range:
 		if e.cooldown <= 0.0:
 			if CreepActions.begin(self,e,target): return

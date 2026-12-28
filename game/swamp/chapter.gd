@@ -1,9 +1,14 @@
 extends RefCounted
+const AllyTargets=preload("res://game/human_ally_enemy.gd")
 const Water=preload("res://game/swamp/swamp_water.gd")
 const Spawn=preload("res://game/foe_spawn.gd")
 const LENGTH:=4060.0
 const BANK:=407.0
 const ARENA:=Vector2(2050,2990)
+const BED:=459.0
+const LAYOUT_REVISION:=2
+const ARENA_WATER:=Rect2(2030,418,980,100)
+const ORIGINAL_POOLS:=[420,1240,3120]
 var story
 var token:int
 var water:=Water.new()
@@ -14,15 +19,77 @@ var sink:=0.0
 var caption:=""
 var until:=0.0
 var done:=false
+var _sink_from:=Vector2.ZERO
+var _sink_to:=Vector2.ZERO
 
 func say(line:String,seconds:float)->void:
 	caption=line
 	until=age+seconds
 
+# Canonical layout for both the live chapter and record compatibility. The
+# original three pools retain their exact RNG sequence; the arena is additional.
+static func geometry(seed:int)->Dictionary:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=hash([seed,"marsh"])
+	var pools:Array[Rect2]=[]
+	var islands:Array[Rect2]=[]
+	var platforms:Array[Rect2]=[]
+	for x in ORIGINAL_POOLS:
+		pools.append(Rect2(x,418,546,100))
+		for j in 3:
+			islands.append(Rect2(x+42+174*j,380+rng.randi_range(-12,10),110,15))
+		var y:=rng.randi_range(305,325)
+		platforms.append(Rect2(x+133,y,263,18))
+	pools.append(ARENA_WATER)
+	pools.sort_custom(func(a:Rect2,b:Rect2)->bool: return a.position.x<b.position.x)
+	# The whole fight is over water. Even the slowest form can reach the
+	# next island, and the bed is shallow enough to jump out without gear.
+	for j in 6:
+		islands.append(Rect2(2044+160*j,381+rng.randi_range(-3,4),112,15))
+	# Two small fixed refuges, not a continuous bridge across the arena.
+	platforms.append(Rect2(2302,353,102,18))
+	platforms.append(Rect2(2622,353,102,18))
+	return {"revision":LAYOUT_REVISION,"width":LENGTH,"bank":BANK,"bed":BED,"arena":ARENA,
+		"pools":pools,"islands":islands,"decks":platforms}
+
 func floor_at(x:float)->float:
 	for pool in water.pools:
-		if x>pool.position.x and x<pool.end.x: return 459
+		if x>pool.position.x and x<pool.end.x: return BED
 	return BANK
+
+func solids()->Array[Rect2]:
+	var result:Array[Rect2]=decks.duplicate()
+	for i in water.islands.size():
+		if water.solid(i): result.append(water.deck(i))
+	return result
+
+func surface_at(x:float,target_y:float)->float:
+	var best:=floor_at(x)
+	for rect in solids():
+		if x>=rect.position.x and x<=rect.end.x and absf(rect.position.y-target_y)<absf(best-target_y):
+			best=rect.position.y
+	return best
+
+# Preserve actual line-of-sight in the chapter's shallow pools; the former
+# Night terrain must never invisibly block arrows/melee here.
+func terrain_segment_limit(a:Vector2,b:Vector2)->float:
+	if a.y>floor_at(a.x)+.06: return 0.0
+	var length:=a.distance_to(b)
+	if length<.001: return 1.0
+	var cursor:=0.0
+	var edges:Array[Vector2]=[]
+	edges.append(Vector2(cursor,BANK))
+	for pool in water.pools:
+		edges.append(Vector2(pool.position.x,BANK))
+		edges.append(Vector2(pool.position.x,BED))
+		edges.append(Vector2(pool.end.x,BED))
+		edges.append(Vector2(pool.end.x,BANK))
+	edges.append(Vector2(LENGTH,BANK))
+	var result:=1.0
+	for i in range(1,edges.size()):
+		var point=Geometry2D.segment_intersects_segment(a,b,edges[i-1],edges[i])
+		if point!=null: result=minf(result,a.distance_to(point)/length)
+	return result
 
 func enter(r)->void:
 	story=load("res://game/swamp/swamp_story.gd").new()
@@ -42,9 +109,12 @@ func enter(r)->void:
 	r.elites=r.EliteCreeps.new()
 	r.butcher.reset()
 	r.human.room()
-	r.cancel_dash()
-	r.reset_dive()
+	# The Night boss can die while his chain is still latched. That
+	# latch/projectile belongs to the old arena and must not lock this one.
+	r._interrupt_for_night_stun()
+	r.night_hook_latched=false
 	r.climbing=false
+	r.dropping_through=false
 	r.ascent_rail=Rect2()
 	r.p=Vector2(108,BANK)
 	r.v=Vector2.ZERO
@@ -54,20 +124,15 @@ func enter(r)->void:
 	r.night_stun_left=0
 	r.combat_solids=[]
 	r.route_edges.clear()
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=hash([r.world.run_seed,"marsh"])
-	var pools:Array[Rect2]=[]
-	var islands:Array[Rect2]=[]
-	for x in [420,1240,3120]:
-		pools.append(Rect2(x,418,546,100))
-		for j in 3:
-			islands.append(Rect2(x+42+174*j,380+rng.randi_range(-12,10),110,15))
-		var y:=rng.randi_range(305,325)
-		decks.append(Rect2(x+133,y,263,18))
-	water.configure(pools,islands)
+	var layout:=geometry(r.world.run_seed)
+	decks.assign(layout.decks)
+	water.configure(layout.pools,layout.islands)
+	r.combat_solids=solids()
 	var templates:Array[Dictionary]=[]
 	Spawn.populate(r.world,0,templates)
-	for x in [630,1090,1520,1910,2630,3350,3810]:
+	# Keep the original three fish/four boars and rewards. The boar that
+	# used to stand in the dry arena now patrols the bank immediately beyond.
+	for x in [630,1090,1520,1910,3052,3350,3810]:
 		var e:=templates[0].duplicate(true)
 		var fish:=floor_at(x)>BANK
 		e.x=float(x)
@@ -98,7 +163,11 @@ func locked()->bool:
 
 func move(r,dt:float,axis:float)->void:
 	var rider:=water.support_at(r.p,11) if r.grounded else -1
-	r.p.y+=water.advance(dt,rider,[Rect2(r.p-Vector2(12,65),Vector2(24,65))])
+	var bodies:Array[Rect2]=[Rect2(r.p-Vector2(12,65),Vector2(24,65))]
+	for foe in r.foes:
+		if foe.hp>0: bodies.append(Rect2(Vector2(foe.x-16,foe.y-45),Vector2(32,45)))
+	r.p.y+=water.advance(dt,rider,bodies)
+	r.combat_solids=solids()
 	var start:Vector2=r.p
 	if axis!=0: r.face=int(signf(axis))
 	var dx:float=axis*r.human.speed(r.PLAYER_SPEEDS[r.hero]+r.shop.bonus("speed"))*dt
@@ -129,6 +198,7 @@ func move(r,dt:float,axis:float)->void:
 	if r.grounded:
 		r.p.y=floor_y
 		r.v.y=0
+		r.dropping_through=false
 	if start.y<418 and r.p.y>=418: r.effects.append({"kind":"creep_spit_splash","pos":r.p,"life":.30,"amount":0})
 	water.apply_to_run(r,dt)
 
@@ -153,22 +223,58 @@ func tick(r,dt:float)->void:
 				r.foes.clear()
 				r.bolts.clear()
 				r.butcher.reset()
-				if story.meet_seeker(token,Vector2(2200,BANK),ARENA):
+				if story.meet_seeker(token,Vector2(2256,surface_at(2256,BANK-35)),ARENA):
 					mutant(r.foes.back())
 					say("Мутант-Сикер",1.5)
 		story.Phase.DUO_PENDING:
-			if story.spawn_duo(token,Vector2(2510,BANK),360,Vector2(2840,BANK),ARENA):
+			var b_x:=clampf(r.p.x,ARENA.x+20,ARENA.y-20)
+			var d_x:=clampf(b_x+(320 if b_x<ARENA.x+(ARENA.y-ARENA.x)*.5 else -320),ARENA.x+35,ARENA.y-35)
+			if story.spawn_duo(token,Vector2(b_x,surface_at(b_x,r.p.y)),360,Vector2(d_x,surface_at(d_x,r.p.y)),ARENA):
 				for e in r.foes: mutant(e)
 				say("Мутанты  ·  Мясник и Дровка",1.6)
 		story.Phase.SINKING:
 			r.bolts.clear()
+			if sink<=0:
+				_sink_from=r.p
+				_sink_to=Vector2(_open_water_lane(r.p.x),maxf(r.p.y+16,ARENA_WATER.position.y+52))
+				r._interrupt_for_night_stun()
+				r.tools.stop()
+				r.butcher.reset()
+				r.v=Vector2.ZERO
+				r.grounded=false
 			sink+=dt
+			# Drag the actual world-space actor into an open stretch of the
+			# pool, then below its surface. No further combat or water damage
+			# is applied during the cliffhanger.
+			r.p.x=lerpf(_sink_from.x,_sink_to.x,smoothstep(0,.52,sink))
+			r.p.y=lerpf(_sink_from.y,_sink_to.y,smoothstep(.35,1.30,sink))
 			if sink>=2.4: done=story.finish_sink(token)
+
+func _open_water_lane(x:float)->float:
+	var lane:=ARENA.x
+	var closest:=INF
+	for column in range(ceili(ARENA.x),floori(ARENA.y)+1,4):
+		var blocked:=false
+		for rect in decks+water.islands:
+			if column+19>rect.position.x and column-19<rect.end.x:
+				blocked=true
+				break
+		if not blocked and absf(x-column)<closest:
+			lane=float(column)
+			closest=absf(x-column)
+	return lane
 
 func mutant(e:Dictionary)->void:
 	e.style=String(e.swamp_mutant)
-	e.wind=0
-	e.cooldown=1
+	# The opening shot has a visible tell from the moment the duo
+	# appears. Cap that first windup so even Easy's longer preparation
+	# releases it before the falling Butcher lands on a high platform.
+	if e.style=="drow":
+		e.windup=minf(float(e.windup),.48)
+		e.wind=e.windup
+	else:
+		e.wind=0
+		e.cooldown=1
 	e.hover=0
 	e.alert=true
 	e.peaceful=false
@@ -179,26 +285,59 @@ func mutant(e:Dictionary)->void:
 func enemy(r,e:Dictionary,dt:float)->void:
 	e.flash=maxf(0,e.flash-dt)
 	if e.falling:
-		e.motion_vy+=1050*dt
-		e.y=minf(BANK,e.y+e.motion_vy*dt)
-		if e.y>=BANK: e.falling=false
+		r.foe_air(e,e.x,dt,false)
 		return
 	if e.get("stun",0)>0:
 		e.stun-=dt
 		e.wind=0
 		return
-	var dx:float=r.p.x-e.x
+	if not AllyTargets.choose(r,e):
+		e.wind=0.0
+		e.surge=0.0
+		e.cooldown=maxf(e.cooldown,e.recovery)
+		if e.style=="marsh_fish" and e.y<floor_at(e.x):
+			e.falling=true
+			e.motion_vy=0.0
+			e.drop_y=NAN
+		e.erase(AllyTargets.KEY)
+		return
+	var focus:=AllyTargets.feet(r,e)
+	var target:=AllyTargets.point(r,e)
+	var dx:float=focus.x-e.x
 	var fish:bool=e.style=="marsh_fish"
 	var archer:bool=e.style=="drow"
+	if e.is_boss:
+		# Mutants can emerge onto a nearby island or dive into the shallow
+		# bed; their feet never hang on the old arena's nonexistent bank.
+		# Use their committed aim height during the cast/surge.
+		var desired:float=r.p.y if e.wind<=0 and e.get("surge",0)<=0 else float(e.aim_point.y)+32
+		e.y=move_toward(float(e.y),surface_at(e.x,desired),220.0*dt)
+		e.y=minf(float(e.y),floor_at(e.x))
 	var reach:=495.0 if archer else (145.0 if fish else (285.0 if e.is_boss else 145.0))
 	if e.get("surge",0)>0:
+		var old_center:Vector2=r.foe_center(e)
+		var old_feet:=Vector2(e.x,e.y)
 		e.surge=maxf(0,e.surge-dt)
 		var t:float=1-e.surge/.43
 		e.x=lerpf(e.from_x,e.to_x,t)
 		if fish: e.y=459-172*sin(PI*t)
-		if not e.spent and r.foe_center(e).distance_to(r.p-Vector2(0,30))<58:
+		if e.is_boss: e.y=minf(float(e.y),floor_at(e.x))
+		var contact:Vector2=r.foe_center(e)
+		if AllyTargets.id(e)>0:
+			if not r.clear_line(old_center,contact):
+				e.x=old_feet.x
+				e.y=old_feet.y
+				e.surge=0.0
+				if fish and e.y<floor_at(e.x):
+					e.falling=true
+					e.motion_vy=0.0
+					e.drop_y=NAN
+				return
+			if old_center.distance_squared_to(contact)>.00001:
+				contact=Geometry2D.get_closest_point_to_segment(target,old_center,contact)
+		if not e.spent and contact.distance_to(target)<58 and r.clear_line(contact,target):
 			e.spent=true
-			r.take_hit(e)
+			AllyTargets.hit(r,e,e)
 		if fish and e.surge<=0: e.y=459
 		return
 	e.cooldown-=r.attack_clock(dt)
@@ -222,9 +361,13 @@ func enemy(r,e:Dictionary,dt:float)->void:
 		e.windup=.78
 		e.wind=e.windup
 		e.aim=e.facing
-		e.aim_point=r.p-Vector2(0,32)
-		e.to_x=clampf(r.p.x+e.aim*24,e.home-110,e.home+110) if fish else clampf(r.p.x,e.home-125,e.home+125)
+		e.aim_point=r.p-Vector2(0,32) if AllyTargets.id(e)==0 else target
+		e.to_x=clampf(focus.x+e.aim*24,e.home-110,e.home+110) if fish else clampf(focus.x,e.home-125,e.home+125)
 		if e.is_boss: e.to_x=clampf(r.p.x,ARENA.x,ARENA.y)
 	elif not fish and absf(dx)>reach*.75 and (e.is_boss or absf(dx)<310):
 		var next:float=e.x+e.facing*dt*(150 if e.is_boss else 84)
-		if floor_at(next)==BANK: e.x=next
+		if e.is_boss:
+			e.x=clampf(next,ARENA.x,ARENA.y)
+			e.y=minf(float(e.y),floor_at(e.x))
+		elif floor_at(next)==BANK:
+			e.x=next

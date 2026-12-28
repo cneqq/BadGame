@@ -3,10 +3,12 @@ extends RefCounted
 ## serialized objects. The clock comes from Run.elapsed, not a wall clock.
 const Stats := preload("res://game/stats.gd")
 const MAGIC := 0x42474854
-const FORMAT := 1
+const FORMAT := 2
 # Bump this if movement or the map's compatibility contract changes.
-const MAP_REVISION := 2
-const DIRECTORY := "user://speedrun_ghosts"
+const MAP_REVISION := 3
+const LEGACY_MAP_REVISION := 2
+const DIRECTORY := "user://speedrun_ghosts_campaign5"
+const FINAL_STAGE := 4
 const INTERVAL := 1.0/15.0
 const MAX_SECONDS := 1800.0
 const MAX_FRAMES := 29000
@@ -17,6 +19,7 @@ const MAX_BYTES := HEADER+MAX_FRAMES*FRAME+DIGEST
 const POSES := ["idle","run","air","climb","attack","skill"]
 const FLAG_FACE := 8
 const FLAG_BREAK := 16
+const FLAG_ALTERED := 32
 const POS_SCALE := 8.0
 
 var directory := DIRECTORY
@@ -41,10 +44,10 @@ static func _sha(bytes:PackedByteArray)->PackedByteArray:
 	sha.update(bytes)
 	return sha.finish()
 
-static func _layout_signature(world)->PackedByteArray:
+static func _legacy_layout_signature(world)->PackedByteArray:
 	# The generated geometry/encounters, including optional routes, is part
 	# of the contract. Calculate once, before a run may mutate any room.
-	var layout:Array=["badgame-map-v3",MAP_REVISION,world.run_seed]
+	var layout:Array=["badgame-map-v3",LEGACY_MAP_REVISION,world.run_seed]
 	for i:int in range(4):
 		var path=world.crossing(i)
 		var gap=world.short_gap(i)
@@ -61,6 +64,20 @@ static func _layout_signature(world)->PackedByteArray:
 			world.ice_slide_layout(i),world.ice_bridge_layout(i),world.secret_room_layout(i),
 			world.timed_room_layout(i),world.bridge_flag_override() if i==0 else null])
 	return _sha(var_to_bytes(layout))
+
+static func _chapter():
+	return load("res://game/swamp/chapter.gd")
+
+static func _layout_signature(world)->PackedByteArray:
+	return _sha(var_to_bytes(["badgame-campaign5",MAP_REVISION,
+		_legacy_layout_signature(world),_chapter().geometry(world.run_seed)]))
+
+static func stage_of(r)->int:
+	return FINAL_STAGE if r.swamp != null else r.stage
+
+static func completed(r)->bool:
+	return (r.state=="won" and stage_of(r)==FINAL_STAGE and r.swamp.done and r.hp>0.0
+		and r.mine_boss_defeated and r.boss_defeated and r.final_boss_defeated)
 
 static func _slot(hero:int,mode:int)->String:
 	return "%d-%d"%[hero,mode]
@@ -81,7 +98,15 @@ func _stored(hero:int,mode:int)->Dictionary:
 	if not _allowed_slot(hero,mode): return {}
 	var key:=_slot(hero,mode)
 	if not _cache.has(key):
-		_cache[key]=_read(_path(hero,mode),hero,mode)
+		var entry:=_read(_path(hero,mode),hero,mode)
+		# Never advertise a stale record or use its time as the new threshold,
+		# even before a run has chosen a seed. Keep its file until a valid win.
+		if not entry.is_empty():
+			var world=load("res://game/world.gd").new()
+			world.generate(entry.seed)
+			if entry.map!=_layout_signature(world) or not _within_world(entry.frames,world):
+				entry={}
+		_cache[key]=entry
 	return _cache[key]
 
 func best(hero:int,mode:int)->Dictionary:
@@ -121,11 +146,11 @@ func begin_run(r,show:bool)->bool:
 
 func enter(r)->void:
 	if not _recording: return
-	if r.stage!=_stage+1:
+	if stage_of(r)!=_stage+1:
 		_recording=false
 		_frames=PackedByteArray()
 		return
-	_stage=r.stage
+	_stage=stage_of(r)
 	_append(r,true)
 	_last_tick=r.p
 	_last_time=r.elapsed
@@ -140,11 +165,11 @@ func _pose(r)->int:
 	return 0
 
 func _flags(r)->int:
-	return _pose(r) | (FLAG_FACE if r.face>=0 else 0)
+	return _pose(r) | (FLAG_FACE if r.face>=0 else 0) | (FLAG_ALTERED if r.hero==Stats.HUMAN and r.human.altered else 0)
 
 func capture(r,force:=false)->void:
 	if not _recording: return
-	if r.hero!=_hero or r.difficulty!=_mode or r.stage!=_stage or r.elapsed>MAX_SECONDS or not is_finite(r.elapsed) or r.elapsed+0.00001<_last_time or not r.p.is_finite():
+	if r.hero!=_hero or r.difficulty!=_mode or stage_of(r)!=_stage or r.elapsed>MAX_SECONDS or not is_finite(r.elapsed) or r.elapsed+0.00001<_last_time or not r.p.is_finite():
 		_recording=false
 		_frames=PackedByteArray()
 		return
@@ -153,7 +178,7 @@ func capture(r,force:=false)->void:
 	# displacements also must not draw a streak through walls or scenery.
 	var crossing=r.world.crossing(r.stage)
 	var gap=r.world.short_gap(r.stage)
-	var reset:bool=(crossing.return_fx>.40 or (gap and gap.return_fx>.40)) and r.p.distance_to(_last_tick)>32.0
+	var reset:bool=not r.swamp and (crossing.return_fx>.40 or (gap and gap.return_fx>.40)) and r.p.distance_to(_last_tick)>32.0
 	var discontinuity:bool=reset or r.p.distance_to(_last_tick)>maxf(48.0,dt*1400.0+4.0)
 	if discontinuity and not _frames.is_empty():
 		# Seat the old side at the preceding physical tick before jumping.
@@ -167,7 +192,7 @@ func capture(r,force:=false)->void:
 
 func _append(r,cut:bool)->void:
 	_last_flags=_flags(r)
-	_write(r.elapsed,r.p,r.stage,_last_flags,cut)
+	_write(r.elapsed,r.p,stage_of(r),_last_flags,cut)
 
 func _write(time:float,pos:Vector2,stage:int,flags:int,cut:bool)->void:
 	if not _recording: return
@@ -195,13 +220,13 @@ func finish(r)->void:
 	# Detached starts, abandoned runs, losses and incomplete stages never
 	# become records. The existing per-difficulty numeric stats are separate.
 	if not _recording: return
-	if r.state=="won" and _stage==3 and r.mine_boss_defeated and r.boss_defeated and r.final_boss_defeated and r.hp>0.0:
+	if _stage==FINAL_STAGE and completed(r):
 		capture(r,true)
 		var duration:=roundi(r.elapsed*1000.0)
 		var old:=_stored(_hero,_mode)
 		if _recording and duration>0 and (old.is_empty() or duration<int(old.duration)):
 			var entry:={"seed":_seed,"duration":duration,"map":_map,"frames":_frames}
-			if _valid_frames(_frames,duration) and _save(_hero,_mode,entry):
+			if _valid_frames(_frames,duration,_hero) and _save(_hero,_mode,entry):
 				_cache[_slot(_hero,_mode)]=entry
 	_recording=false
 	_frames=PackedByteArray()
@@ -211,7 +236,7 @@ func replay_active()->bool:
 
 func sample(r)->Dictionary:
 	if not r.ghost_enabled or r.state!="combat" or _playback.is_empty() or r.hero!=_hero or r.difficulty!=_mode or r.world.run_seed!=_seed: return {}
-	return _sample_entry(_playback,r.hero,r.stage,r.elapsed)
+	return _sample_entry(_playback,r.hero,stage_of(r),r.elapsed)
 
 static func _point(frames:PackedByteArray,offset:int)->Vector2:
 	return Vector2(frames.decode_s32(offset+4),frames.decode_s16(offset+8))/POS_SCALE
@@ -230,7 +255,7 @@ static func _sample_entry(entry:Dictionary,hero:int,stage:int,elapsed:float)->Di
 		if float(data.decode_u32(mid*FRAME))<=ms+.01: lo=mid+1
 		else: hi=mid
 	var offset:=maxi(0,lo-1)*FRAME
-	if data.decode_u8(offset+10)!=stage: return {}
+	if lo==0 or data.decode_u8(offset+10)!=stage: return {}
 	var flags:=data.decode_u8(offset+11)
 	var pos:=_point(data,offset)
 	if lo<count:
@@ -240,10 +265,15 @@ static func _sample_entry(entry:Dictionary,hero:int,stage:int,elapsed:float)->Di
 			var b:=float(data.decode_u32(other))
 			if b>a: pos=pos.lerp(_point(data,other),clampf((ms-a)/(b-a),0.0,1.0))
 	return {"pos":pos,"hero":hero,"face":1 if flags&FLAG_FACE else -1,
-		"pose":POSES[flags&7],"stage":stage,"time":elapsed}
+		"pose":POSES[flags&7],"stage":stage,"time":elapsed,"altered":(flags&FLAG_ALTERED)!=0}
 
-static func _valid_frames(data:PackedByteArray,duration:int)->bool:
-	if duration<=0 or duration>roundi(MAX_SECONDS*1000.0) or data.size()<4*FRAME or data.size()%FRAME!=0 or data.size()>MAX_FRAMES*FRAME: return false
+static func _valid_frames(data:PackedByteArray,duration:int,hero:int=-1)->bool:
+	return _valid_prefix(data,duration,FINAL_STAGE,hero) and duration>0
+
+# Checkpoint prefixes may stop at any entrance/portal; they do not have to
+# be full wins, but must have valid entry cuts, clock, and hero-specific flags.
+static func _valid_prefix(data:PackedByteArray,duration:int,last_stage:int,hero:int=-1)->bool:
+	if last_stage<0 or last_stage>FINAL_STAGE or duration<0 or duration>roundi(MAX_SECONDS*1000.0) or data.size()<(last_stage+1)*FRAME or data.size()%FRAME!=0 or data.size()>MAX_FRAMES*FRAME: return false
 	var previous_time:=-1
 	var previous_stage:=-1
 	for offset:int in range(0,data.size(),FRAME):
@@ -251,7 +281,8 @@ static func _valid_frames(data:PackedByteArray,duration:int)->bool:
 		var stage:=int(data.decode_u8(offset+10))
 		var flags:=int(data.decode_u8(offset+11))
 		var cut:=(flags&FLAG_BREAK)!=0
-		if stage>3 or time>duration or time<previous_time or (flags&7)>=POSES.size() or (flags&(~31))!=0: return false
+		if stage>last_stage or time>duration or time<previous_time or (flags&7)>=POSES.size() or (flags&(~63))!=0: return false
+		if hero>=0 and hero!=Stats.HUMAN and (flags&FLAG_ALTERED)!=0: return false
 		if stage!=previous_stage:
 			if stage!=previous_stage+1 or not cut or (previous_stage>=0 and time!=previous_time): return false
 		elif time==previous_time or time-previous_time>500: return false
@@ -260,13 +291,15 @@ static func _valid_frames(data:PackedByteArray,duration:int)->bool:
 		if offset==0 and time!=0: return false
 		previous_time=time
 		previous_stage=stage
-	return previous_stage==3 and previous_time==duration
+	return previous_stage==last_stage and previous_time==duration
 
 static func _within_world(frames:PackedByteArray,world)->bool:
+	var swamp_width:float=_chapter().LENGTH
 	for offset:int in range(0,frames.size(),FRAME):
 		var stage:=frames.decode_u8(offset+10)
+		if stage>FINAL_STAGE: return false
 		var x:=float(frames.decode_s32(offset+4))/POS_SCALE
-		var extent: float = world.width(stage)
+		var extent: float = swamp_width if stage==FINAL_STAGE else world.width(stage)
 		if stage==2:
 			extent+=preload("res://game/boss_phases.gd").EXTRA_WIDTH-world.crossing(2).widening
 		if x>extent+.13: return false
@@ -276,17 +309,17 @@ static func _read(path:String,hero:int,mode:int)->Dictionary:
 	var file:=FileAccess.open(path,FileAccess.READ)
 	if not file: return {}
 	var length:=file.get_length()
-	if length<HEADER+FRAME*4+DIGEST or length>MAX_BYTES: return {}
+	if length<HEADER+FRAME*(FINAL_STAGE+1)+DIGEST or length>MAX_BYTES: return {}
 	var raw:=file.get_buffer(length)
 	file.close()
 	if raw.size()!=length or raw.decode_u32(0)!=MAGIC or raw.decode_u16(4)!=FORMAT or raw.decode_u8(6)!=hero or raw.decode_u8(7)!=mode or raw.decode_u32(56)!=MAP_REVISION: return {}
 	var count:=int(raw.decode_u32(20))
-	if count<4 or count>MAX_FRAMES or HEADER+count*FRAME+DIGEST!=length: return {}
+	if count<FINAL_STAGE+1 or count>MAX_FRAMES or HEADER+count*FRAME+DIGEST!=length: return {}
 	if _sha(raw.slice(0,length-DIGEST))!=raw.slice(length-DIGEST): return {}
 	var seed:=raw.decode_u64(8)
 	var duration:=int(raw.decode_u32(16))
 	var frames:=raw.slice(HEADER,length-DIGEST)
-	if seed<0 or not _valid_frames(frames,duration): return {}
+	if seed<0 or not _valid_frames(frames,duration,hero): return {}
 	return {"seed":seed,"duration":duration,"map":raw.slice(24,56),"frames":frames}
 
 func _save(hero:int,mode:int,entry:Dictionary)->bool:
