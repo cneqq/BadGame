@@ -92,8 +92,8 @@ func restore(data: Dictionary, show_ghost: bool) -> Run:
 	r.ghost_enabled = show_ghost
 	r.prepare_run(data.hero,data.seed)
 	var campaign:=int(data.get("ghost_campaign",0))
-	var signature:=Run.GhostTrace._legacy_layout_signature(r.world) if campaign==0 else r.ghost_trace._map
-	if signature!=data.map or not r.shop.restore(data.shop): return null
+	if data.map is not PackedByteArray or data.map.size()!=Run.GhostTrace.DIGEST: return null
+	if not r.shop.restore(data.shop): return null
 	if data.get("cursed",false) is not bool or data.get("blessing","") not in ["","armor","speed"]: return null
 	if r.hero==2:
 		r.butcher_growth=data.get("growth",0)
@@ -129,13 +129,14 @@ func restore(data: Dictionary, show_ghost: bool) -> Run:
 	r.tools.held = tool
 	r.tools.ready_at = data.get("tool_ready",0.0)
 	r.rng.state = data.rng
-	# Legacy records mix maps/chapters. Restore compatible gameplay without
-	# promoting their partial ghost to the new campaign. New valid prefixes
-	# may continue from the same clock, including from the swamp entry.
+	# Stage entrances are regenerated from the seed. A layout update can
+	# invalidate the recorded route without invalidating the saved run.
 	var in_swamp:bool=data.get("swamp",false)
 	var logical_stage:int=Run.GhostTrace.FINAL_STAGE if in_swamp else r.stage
-	var recording:bool=campaign==5 and Run.GhostTrace._valid_prefix(data.frames,roundi(r.elapsed*1000),logical_stage,r.hero)
-	if recording: recording=Run.GhostTrace._within_world(data.frames,r.world)
+	var recording:bool=campaign==5 and data.map==r.ghost_trace._map
+	if recording:
+		recording=Run.GhostTrace._valid_prefix(data.frames,roundi(r.elapsed*1000),logical_stage,r.hero) \
+			and Run.GhostTrace._within_world(data.frames,r.world)
 	r.ghost_trace._frames = data.frames if recording else PackedByteArray()
 	r.ghost_trace._recording = recording
 	if data.portal:

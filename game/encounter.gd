@@ -100,10 +100,15 @@ func options(r) -> Array:
 		Kind.MERCHANT:
 			return [["Стальная кожа","−12%% входящего урона · %d золота"%PRICE,"armor"],
 				["Быстрые руки","+15%% к скорости атак · %d золота"%PRICE,"speed"]]
-		Kind.CHESTS: return [["Золотой","+%d золота"%payout(r)],["Лунный","+%d маны"%ceili(minf(120,r.max_mana-r.mana))],["Рубиновый","+%d здоровья"%ceili(minf(220,r.max_hp-r.hp))]]
+		Kind.CHESTS:
+			return [["Золотой","+%d золота"%payout(r)],
+				["Лунный","+%d маны"%ceili(minf(120,r.missing_mana()))],
+				["Рубиновый","+%d здоровья"%ceili(minf(220,r.max_hp-r.hp))]]
 		Kind.VAULT:
 			if r.tools.held=="": return []
-			return [["Забрать клад","+%d золота и полное восстановление маны"%payout(r)]]
+			var reward := "+%d золота"%payout(r)
+			if r.missing_mana()>0.0: reward+=" и полное восстановление маны"
+			return [["Забрать клад",reward]]
 	return []
 
 func description(r) -> String:
@@ -124,7 +129,9 @@ func description(r) -> String:
 func unavailable(r,index: int) -> String:
 	if kind==Kind.MERCHANT and r.shop.gold<PRICE: return "Не хватает золота"
 	if kind==Kind.CHESTS:
-		if index==1 and r.mana>=r.max_mana: return "Мана полна"
+		if index==1:
+			if not r.has_mana_pool(): return "Только во второй форме"
+			if r.missing_mana()<=0.0: return "Мана полна"
 		if index==2 and r.hp>=r.max_hp: return "Здоровье полное"
 	return ""
 
@@ -148,10 +155,10 @@ func choose(r,index: int) -> bool:
 		Kind.CHESTS:
 			match index:
 				0: r.shop.add_gold(payout(r))
-				1: r.mana=minf(r.max_mana,r.mana+120)
+				1: r.restore_mana(120.0)
 				2: r.hp=minf(r.max_hp,r.hp+220)
 		Kind.VAULT:
-			r.mana=r.max_mana
+			r.restore_mana(r.missing_mana())
 			r.shop.add_gold(payout(r))
 		Kind.MIRROR,Kind.WAVES:
 			start_wave(r)

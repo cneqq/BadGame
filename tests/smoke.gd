@@ -13,6 +13,8 @@ func test_game() -> void:
 	for hero in Run.STATS.HEROES.size():
 		for mode in 3:
 			test_route(hero,mode,54321+hero*10+mode)
+	test_previous_layout_checkpoint()
+	test_swamp_movement()
 	test_human_and_balance()
 	test_transformed_dash()
 	test_damage()
@@ -167,6 +169,55 @@ func finish_marsh_dialogue(r,frames:int)->void:
 	assert(r.p==p and r.swamp.line_index==line and r.swamp.dialogue_ready())
 	while r.swamp.dialogue_ready(): r.swamp.advance_dialogue()
 	r.advance(1./60,0,false)
+
+func test_previous_layout_checkpoint() -> void:
+	var r := Run.new(true)
+	r.prepare_run(2,1234)
+	assert(r.begin_prepared_stage())
+	r.shop.add_gold(50)
+	assert(slot.save(r))
+	var data := slot.read()
+	assert(not data.frames.is_empty())
+	var current := slot.restore(data,false)
+	assert(current!=null and current.ghost_trace._recording)
+	# Simulate a checkpoint written before the stage geometry changed.
+	data.map[0] = int(data.map[0]) ^ 1
+	var old := slot.restore(data,false)
+	assert(old!=null and old.world.run_seed==1234 and old.hero==r.hero)
+	assert(old.shop.snapshot()==r.shop.snapshot() and old.hp==r.hp)
+	assert(not old.ghost_trace._recording and old.ghost_trace._frames.is_empty())
+
+func test_swamp_movement() -> void:
+	var r := Run.new(true)
+	r.start(1,123)
+	r.stage=3
+	r.swamp=r.Chapter.new()
+	r.swamp.enter(r)
+	r.foes.clear()
+	r.fury=1.0
+	r.slow=1.0
+	var start := r.p
+	r.move(1.0/60,1.0,0.0)
+	assert(is_equal_approx(r.p.x-start.x,r.player_run_speed()/60.0))
+	r.shop.add_gold(r.ShopNext.DASH_PRICE)
+	assert(r.shop.buy(r.ShopNext.DASH_SIGIL))
+	start=r.p
+	assert(not r.press_gear_dash(1))
+	assert(r.press_gear_dash(1))
+	for step in 24:
+		r.move(1.0/60,0.0,0.0)
+		if not r.gear_dash.active(): break
+	assert(not r.gear_dash.active())
+	assert(is_equal_approx(r.p.x-start.x,r.GearDash.DISTANCE) and r.dash_resolved_guard)
+	r.move(1.0/60,0.0,0.0)
+	assert(not r.dash_resolved_guard and not r.dash_contact_frame)
+	r.gear_dash.reset()
+	assert(not r.press_gear_dash(1))
+	assert(r.press_gear_dash(1))
+	r.night_stun_left=.5
+	start=r.p
+	r.move(1.0/60,0.0,0.0)
+	assert(r.p==start and not r.gear_dash.active() and not r.dash_resolved_guard)
 
 func test_transformed_dash() -> void:
 	var r:=Run.new(true)
@@ -478,6 +529,69 @@ func test_encounter_balance() -> void:
 	r.elapsed+=2.1
 	event.step(r)
 	assert(event.complete and event.fighters.is_empty() and r.shop.gold==gold)
+
+	var human_run := Run.new(true)
+	human_run.start(Run.STATS.HUMAN,123)
+	var human_event := Run.Encounter.new()
+	human_event.foot=human_run.p
+	human_event.kind=Run.Encounter.Kind.CHESTS
+	assert(not human_event.unavailable(human_run,1).is_empty())
+	assert(not human_event.choose(human_run,1) and not human_event.complete and human_run.mana==0)
+	human_run.tools.held="lamp"
+	human_event.kind=Run.Encounter.Kind.VAULT
+	gold=human_run.shop.gold
+	assert(human_event.options(human_run)[0][1]=="+45 золота")
+	assert(human_event.choose(human_run,0) and human_run.shop.gold==gold+45)
+	assert(human_run.human.usable_mana()==0 and human_run.mana==0)
+	human_run.mana_well.present=true
+	human_run.mana_well.foot=human_run.p
+	assert(human_run.mana_well.status(human_run)==Run.ManaWell.NO_FORM)
+	assert(not human_run.mana_well.use(human_run) and human_run.mana_well.used_at<0.0)
+
+	human_run.human.altered=true
+	human_run.human.restore_mana(25.0)
+	human_run.mana=human_run.human.usable_mana()
+	human_event.complete=false
+	human_event.kind=Run.Encounter.Kind.CHESTS
+	assert(human_event.options(human_run)[1][1]=="+120 маны")
+	assert(human_event.choose(human_run,1) and not human_event.choose(human_run,1))
+	assert(human_run.human.usable_mana()==145 and human_run.mana==145)
+	human_event.complete=false
+	human_event.kind=Run.Encounter.Kind.VAULT
+	assert(human_event.choose(human_run,0))
+	assert(human_run.human.usable_mana()==human_run.max_mana and human_run.mana==human_run.max_mana)
+
+	human_run.human._mana=50.0
+	human_run.mana=human_run.human.usable_mana()
+	assert(human_run.mana_well.use(human_run))
+	assert(human_run.human.usable_mana()==human_run.max_mana and human_run.mana==human_run.max_mana)
+	assert(not human_run.mana_well.use(human_run))
+
+	for which in [Run.STATS.HUMAN,Run.STATS.SHIELDBEARER]:
+		var damage_run := Run.new(true)
+		damage_run.start(which,123)
+		var inventory:Variant=damage_run.shop
+		inventory.add_gold(205)
+		assert(inventory.buy("well") and inventory.upgrade("well"))
+		assert(inventory.upgrade("well",3,2,Run.ShopNext.ALTERNATE))
+		if which==Run.STATS.HUMAN:
+			damage_run.human.altered=true
+			damage_run.human.restore_mana(50.0)
+		damage_run.mana=50.0
+		var target:Dictionary=damage_run.foes.front()
+		damage_run.harm(target,30.0,false,"snap" if which==Run.STATS.HUMAN else "attack")
+		assert(damage_run.mana==50.0)
+		var before:float=target.hp
+		var source:String=Run.HumanPlayer.SUMMON_DAMAGE_SOURCE if which==Run.STATS.HUMAN else "shield_bash"
+		damage_run.harm(target,50.0,false,source)
+		var refunded:=50.0+(before-float(target.hp))*.2
+		assert(refunded>50.0 and is_equal_approx(damage_run.mana,refunded))
+		if which==Run.STATS.HUMAN:
+			assert(is_equal_approx(damage_run.human.usable_mana(),refunded))
+			damage_run.human.altered=false
+			damage_run.mana=0.0
+			damage_run.harm(target,30.0,false,source)
+			assert(damage_run.mana==0.0 and is_equal_approx(damage_run.human._mana,refunded))
 
 func test_encounters() -> void:
 	var r := Run.new(true)

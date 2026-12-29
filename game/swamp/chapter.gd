@@ -205,27 +205,25 @@ func move(r,dt:float,axis:float)->void:
 	r.p.y+=water.advance(dt,rider,bodies)
 	r.combat_solids=solids()
 	var start:Vector2=r.p
-	if axis!=0: r.face=int(signf(axis))
-	var dx:float=axis*r.human.speed(r.PLAYER_SPEEDS[r.hero]+r.shop.bonus("speed"))*dt
-	if r.difficulty==r.Challenge.HARD: dx*=.85
-	var dash:float=r.gear_dash.request_dx(dt)
-	if dash!=0: dx=dash
+	if absf(axis)>.05 and not r.gear_dash.active(): r.face=int(signf(axis))
+	var dx:float=axis*r.player_run_speed()*dt
 	var arena:bool=story.phase in [story.Phase.SEEKER,story.Phase.DUO_PENDING,story.Phase.DUO]
-	var pulling:bool=r.tools.active()
-	if pulling:
+	var was_pulling:bool=r.tools.active()
+	if was_pulling:
 		r.tools.pull(r,dt)
 		dx=r.v.x*dt
-	r.p.x=clampf(r.p.x+dx,ARENA.x if arena else 24,ARENA.y if arena else LENGTH-24)
+	var dash:float=r.gear_dash.request_dx(dt)
 	if dash!=0:
-		r.gear_dash.finish_step(dash,r.p.x-start.x)
-		r.strike_dash_path(start,r.p,dash)
-	r.v.x=(r.p.x-start.x)/maxf(dt,.001)
-	if not pulling: r.v.y+=930*dt
+		r.dash_contact_frame=true
+		dx=dash
+	r.p.x=clampf(r.p.x+dx,ARENA.x if arena else 24,ARENA.y if arena else LENGTH-24)
+	if not was_pulling: r.v.y+=930*dt
 	r.p.y+=r.v.y*dt
 	var floor_y:=floor_at(r.p.x)
 	if start.y> BANK+2 and floor_y==BANK and start.y>=floor_at(start.x)-2:
 		r.p.x=start.x
 		floor_y=floor_at(start.x)
+	r.v.x=(r.p.x-start.x)/maxf(dt,.001)
 	if r.v.y>=0:
 		for deck in decks:
 			if start.y<=deck.position.y and r.p.x>=deck.position.x and r.p.x<=deck.end.x: floor_y=minf(floor_y,deck.position.y)
@@ -235,6 +233,8 @@ func move(r,dt:float,axis:float)->void:
 		r.p.y=floor_y
 		r.v.y=0
 		r.dropping_through=false
+	if was_pulling and not r.tools.active(): r.v.y=0.0
+	if dash!=0: r.finish_gear_dash_step(start,dash)
 	if start.y<418 and r.p.y>=418: r.effects.append({"kind":"creep_spit_splash","pos":r.p,"life":.30,"amount":0})
 	water.apply_to_run(r,dt)
 

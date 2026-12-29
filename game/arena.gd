@@ -2094,7 +2094,9 @@ func draw_world() -> void:
 		_world_draw_y=-62.0+sin(model.elapsed*95)*model.swamp.shake*22*appearance.shake
 		actor_transform(Vector2.ZERO)
 		MarshInk.paint(self)
-		if not model.swamp.dialogue_ready(): draw_projectiles_and_hero()
+		if not model.swamp.dialogue_ready():
+			ToolInk.world(self,gutter.area)
+			draw_projectiles_and_hero()
 		MarshInk.surface(self)
 		_world_draw_y=0
 		actor_transform(Vector2.ZERO)

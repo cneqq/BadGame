@@ -250,6 +250,7 @@ static func fixed_controls(v) -> void:
 			if action.is_empty() and board_hint: label="Встаньте на площадку"
 			if action.is_empty() and well_hint=="full": label="Мана уже полная"
 			if action.is_empty() and well_hint=="spent": label="Колодец иссяк"
+			if action.is_empty() and well_hint=="no_form": label="Колодец доступен во второй форме"
 			v.middle(r,label,18,CYAN if action=="well" else (GOLD if not action.is_empty() else CREAM))
 
 static func corners(r:Rect2) -> PackedVector2Array:

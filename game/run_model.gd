@@ -396,6 +396,25 @@ func frost_damage(rank: int) -> float: return FROST_DAMAGE+FROST_RANK_DAMAGE*ran
 func volley_damage(rank: int) -> float: return (VOLLEY_DAMAGE+VOLLEY_RANK_DAMAGE*rank_steps(rank))*(Passives.VOLLEY_MULT if passives.has("sharp_volley") else 1.0)
 func hp_regen() -> float: return stats().hp_regen*(1.0+gear_modifier("hp_regen_bonus"))
 func mana_regen() -> float: return stats().mana_regen*(1.0+gear_modifier("mana_regen_bonus"))+(Passives.COLD_FOCUS_REGEN if passives.has("cold_focus") else 0.0)
+
+func has_mana_pool() -> bool:
+	return hero!=STATS.HUMAN or human.altered
+
+func missing_mana() -> float:
+	if not has_mana_pool(): return 0.0
+	var current:=human.usable_mana() if hero==STATS.HUMAN else mana
+	return maxf(0.0,max_mana-current)
+
+func restore_mana(amount: float) -> float:
+	if amount<=0.0 or not has_mana_pool(): return 0.0
+	if hero==STATS.HUMAN:
+		var before:=human.usable_mana()
+		human.restore_mana(amount)
+		mana=human.usable_mana()
+		return mana-before
+	var before:=mana
+	mana=minf(max_mana,mana+amount)
+	return mana-before
 func width() -> float: return Chapter.LENGTH if swamp else world.width(stage)
 func floor_y_at(x: float) -> float: return swamp.floor_at(x) if swamp else world.floor_y_at(stage,x)
 func rocks() -> Array: return [] if swamp else world.rocks(stage)
@@ -627,7 +646,7 @@ func use_item(slot: int) -> Vector2i:
 	last_supply_effect=""
 	if state != "combat" or night_controls_locked(): return Vector2i.ZERO
 	var hp_missing:=maxi(0,ceili(max_hp-hp))
-	var mana_missing:=0 if hero==STATS.HUMAN and not human.altered else maxi(0,ceili(max_mana-mana))
+	var mana_missing:=ceili(missing_mana())
 	var effect := Vector2i.ZERO
 	if next_shop:
 		if slot<0 or slot>=shop.consumables.size(): return effect
@@ -648,10 +667,7 @@ func use_item(slot: int) -> Vector2i:
 		hp = minf(max_hp,hp+effect.x)
 		effects.append({"pos":p-Vector2(0,84),"kind":"heal","life":0.76,"amount":effect.x})
 	if effect.y > 0:
-		if hero==STATS.HUMAN:
-			human.restore_mana(effect.y)
-			mana=human.usable_mana()
-		else: mana = minf(max_mana,mana+effect.y)
+		restore_mana(effect.y)
 		effects.append({"pos":p-Vector2(0,112 if effect.x > 0 else 84),"kind":"mana","life":0.76,"amount":effect.y})
 	if effect!=Vector2i.ZERO or not last_supply_effect.is_empty(): audio_cue.emit("drink")
 	return effect
@@ -1015,8 +1031,9 @@ func harm(e: Dictionary, amount: float, amplify: bool = true, shot_kind:String="
 		e.alert=true
 	if not e.get("elite_add",false) and (shot_kind in ["attack",""] or (hero==STATS.HUMAN and shot_kind in ["fist","charged_fist","snap"])) and real_loss>0.0:
 		hp=minf(max_hp,hp+real_loss*gear_modifier("lifesteal"))
-	if not e.get("elite_add",false) and shot_kind in ["frost","volley","blood_mark","butcher_hook","butcher_cleave"] and real_loss>0.0:
-		mana=minf(max_mana,mana+real_loss*gear_modifier("ability_damage_to_mana"))
+	if not e.get("elite_add",false) and real_loss>0.0:
+		if shot_kind in ["frost","volley","blood_mark","butcher_hook","butcher_cleave","shield_bash",HumanPlayer.SUMMON_DAMAGE_SOURCE]:
+			restore_mana(real_loss*gear_modifier("ability_damage_to_mana"))
 	# Only harm() represents a hit by the player. A removed/despawned creep is not a kill heal.
 	if e.hp <= 0.0:
 		e.slain_by_hero=shot_kind!="loot_blast"
@@ -1304,7 +1321,7 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 		e.marked = maxf(0.0,e.marked-dt)
 		if e.marked <= 0.0: e.mark_bonus = 0.0
 		e.rooted = maxf(0.0,e.rooted-dt)
-	mana = minf(max_mana,mana+mana_regen()*dt)
+	restore_mana(mana_regen()*dt)
 	if hp>0: hp = minf(max_hp,hp+hp_regen()*dt)
 	for prop in ["fury","hit_cd","attack_anim","immunity","chill_left","slow","mana_flash","gate_flash","haste_left","guard_left"]:
 		set(prop,maxf(0.0,get(prop)-dt))
@@ -1613,15 +1630,16 @@ func timed_support_removed(deck:Rect2)->void:
 		e.drop_y=NAN
 
 func move(dt: float, axis: float, climb_axis: float) -> void:
+	dash_resolved_guard=false
+	dash_contact_frame=false
 	if swamp:
+		if night_controls_locked(): gear_dash.cancel()
 		swamp.move(self,dt,axis)
 		return
-	dash_resolved_guard=false
 	creep_ride.before_move(self)
 	_crumble.step(self)
 	_swing.step(self,dt)
 	_mine_lift.step(self,dt)
-	dash_contact_frame=false
 	if night_controls_locked(): gear_dash.cancel()
 	if not gear_dash.active() and absf(axis) > 0.05: face = 1 if axis > 0 else -1
 	if ascent_rail.has_area():
@@ -1731,26 +1749,29 @@ func move(dt: float, axis: float, climb_axis: float) -> void:
 			grounded=true
 
 	if dash_contact_frame:
-		# A crossed enemy needs a moment to respond to the flank. Normal
-		# walking and future attacks keep their usual body contact.
-		for e in foes:
-			if e.hp>0 and (e.x-old_x)*(e.x-p.x)<0 and absf(e.y-p.y)<65:
-				e.turn_lock=.33
-		if gear_dash.active() and has_dash_sigil():
-			if hero==2: strike_dash_path(old_p,p,dash_dx)
-			elif hero==1:
-				# Combat resolves after finish_step(). Preserve a naturally completed
-				# segment for this tick, not an interrupted/blocked step or a recall.
-				var actual:=p.x-old_x
-				dash_resolved_guard=absf(actual)>.001 and absf(actual-dash_dx)<=GearDash.CONTACT_EPS
-		gear_dash.finish_step(dash_dx,p.x-old_x)
-		if not gear_dash.active() and dash_turn!=0:
-			face=dash_turn
-			dash_turn=0
-		if absf(p.x-old_x)>.04:
-			effects.append({"pos":old_p-Vector2(0,39),"to":p-Vector2(0,39),"kind":"gear_dash","life":.19,"amount":0})
+		finish_gear_dash_step(old_p,dash_dx)
 
 	_ice_slide.finish(self,old_x,v.x*dt,dt)
+
+func finish_gear_dash_step(start: Vector2, requested_dx: float) -> void:
+	var actual_dx := p.x-start.x
+	# A crossed enemy needs a moment to respond to the flank. Normal
+	# walking and future attacks keep their usual body contact.
+	for e in foes:
+		if e.hp>0 and (e.x-start.x)*(e.x-p.x)<0 and absf(e.y-p.y)<65:
+			e.turn_lock=.33
+	if gear_dash.active() and has_dash_sigil():
+		if hero==2: strike_dash_path(start,p,requested_dx)
+		elif hero==1:
+			# Combat resolves after finish_step(). Preserve protection on the
+			# final segment only if movement accepted the requested distance.
+			dash_resolved_guard=absf(actual_dx)>.001 and absf(actual_dx-requested_dx)<=GearDash.CONTACT_EPS
+	gear_dash.finish_step(requested_dx,actual_dx)
+	if not gear_dash.active() and dash_turn!=0:
+		face=dash_turn
+		dash_turn=0
+	if absf(actual_dx)>.04:
+		effects.append({"pos":start-Vector2(0,39),"to":p-Vector2(0,39),"kind":"gear_dash","life":.19,"amount":0})
 
 # Sweep only the displacement accepted by normal movement, never a bank recall,
 # forced correction or the intended distance beyond a wall.

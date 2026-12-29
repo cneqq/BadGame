@@ -7,6 +7,7 @@ const NO_ACTION := ""
 const READY := "well"
 const FULL := "full"
 const SPENT := "spent"
+const NO_FORM := "no_form"
 
 var present := false
 var foot := Vector2.ZERO
@@ -34,13 +35,13 @@ func status(r) -> String:
 	if absf(delta.x)>REACH or absf(delta.y)>LEVEL_TOLERANCE: return NO_ACTION
 	if not r.clear_line(r.p-Vector2(0,30),foot-Vector2(0,28)): return NO_ACTION
 	if used_at>=0.0: return SPENT
-	return FULL if r.mana>=r.max_mana else READY
+	if not r.has_mana_pool(): return NO_FORM
+	return FULL if r.missing_mana()<=0.0 else READY
 
 func use(r) -> bool:
 	if status(r)!=READY: return false
-	var restored:float=r.max_mana-r.mana
+	var restored:float=r.restore_mana(r.missing_mana())
 	used_at=r.elapsed
-	r.mana=r.max_mana
 	r.effects.append({"pos":r.p-Vector2(0,88),"kind":"mana_well","amount":restored,"life":.76})
 	r.audio_cue.emit("drink")
 	return true

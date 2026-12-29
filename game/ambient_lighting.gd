@@ -66,15 +66,23 @@ func rebuild(camera: float, sources: Array, stage: int, lift: float=0.0) -> void
 		var top := clampi(floori(cy-ry),0,GRID.y)
 		var right := clampi(ceili(cx+rx),0,GRID.x)
 		var bottom := clampi(ceili(cy+ry),0,GRID.y)
+		if left>=right or top>=bottom: continue
+		# The horizontal distance is shared by every row of this lamp.
+		var columns := PackedFloat64Array()
+		columns.resize(right-left)
+		for x in range(left,right):
+			var dx := float(x)+.5-cx
+			columns[x-left]=1.0-dx*dx*inv_x
 		for y in range(top,bottom):
-			var yy := (float(y)+.5-cy)*(float(y)+.5-cy)*inv_y
-			for x in range(left,right):
-				var dx := float(x)+.5-cx
-				var reach := 1.0-dx*dx*inv_x-yy
-				if reach<=0.0: continue
-				var alpha_index := 4*(y*GRID.x+x)+3
-				var target_alpha := roundi(shade*(1.0-.96*reach*reach))
-				if target_alpha<_pixels[alpha_index]: _pixels[alpha_index]=target_alpha
+			var dy := float(y)+.5-cy
+			var yy := dy*dy*inv_y
+			var alpha_index := 4*(y*GRID.x+left)+3
+			for column in columns:
+				var reach := column-yy
+				if reach>0.0:
+					var target_alpha := roundi(shade*(1.0-.96*reach*reach))
+					if target_alpha<_pixels[alpha_index]: _pixels[alpha_index]=target_alpha
+				alpha_index+=4
 	var buffer := Image.create_from_data(GRID.x,GRID.y,false,Image.FORMAT_RGBA8,_pixels)
 	if _mask==null:
 		_mask=ImageTexture.create_from_image(buffer)
