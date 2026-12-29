@@ -105,6 +105,16 @@ static func paint(v)->void:
 		soil(v,island.position.x,island.end.x,island.position.y,12,tint)
 	fade(v,Rect2(area.position.x,bank+22,area.size.x,area.end.y-bank-22),Color("#09152200"),Color("#091522ec"))
 
+	for burst in m.eruptions:
+		var area_hint:Rect2=burst.area
+		area_hint.position.x-=v.cam
+		var charge:float=1.0-burst.left/.9
+		fade(v,area_hint,Color(GREEN,.04),Color(GREEN,.22+charge*.38))
+		v.draw_rect(area_hint,Color(GREEN,.65),false,1.5)
+		for j in 6:
+			var phase:=fposmod(charge+j*.28,1)
+			var bubble:=area_hint.position+Vector2(9+j*13,(1-phase)*area_hint.size.y)
+			v.draw_arc(bubble,3+phase*2,0,TAU,12,Color(GREEN,1-phase),1.5,true)
 	for splash in m.aftermath:
 		var at:Vector2=splash.at-Vector2(v.cam,0)
 		var t:float=1.0-splash.life/.58
@@ -159,6 +169,9 @@ static func paint(v)->void:
 			for i in range(3,0,-1):
 				var trail_x:float=signf(e.to_x-e.from_x)*i*20
 				v.creep_picture(pos-Vector2(trail_x,0),-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color(.65,.94,.46,.24/i))
+		if e.is_boss and not e.falling and not moving:
+			var crouch:float=6*smoothstep(0,.8,e.wind) if e.wind>0 else 1.7*sin(m.age*4+e.combat_id)
+			h-=crouch
 		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color("#c7cddd") if e.flash<=0 else Color(1.7,1.7,1.7))
 		if not m.locked(): v.strip(Rect2(pos.x-39,pos.y-h-12,78,6),e.hp,e.max_hp,v.RED)
 static func surface(v)->void:

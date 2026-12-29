@@ -579,7 +579,7 @@ func press_gear_dash(direction: int) -> bool:
 	var cooldown:=GearDash.COOLDOWN*(ShopNext.SEEKER_DASH_FACTOR if hero==0 and has_dash_sigil() else 1.0)
 	if hero==STATS.HUMAN: cooldown*=.45 if passives.has("rift") else .6
 	if has_dash_sigil() and shield_guarding(): cooldown=2.5
-	if not gear_dash.press(direction,elapsed,allowed,cooldown): return false
+	if not gear_dash.press(direction,elapsed,allowed,cooldown,hero==STATS.HUMAN and human.altered): return false
 	dash_hit_ids.clear()
 	var gap=world.short_gap(stage)
 	if gap: gap.note_dash(not grounded)
@@ -1273,6 +1273,8 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	elapsed += dt
 	if swamp:
 		swamp.tick(self,dt)
+		swamp.tick_eruptions(self,dt)
+		if state!="combat": return
 		if swamp.locked():
 			if swamp.done:
 				state="won"
@@ -2185,11 +2187,18 @@ func update_foe(e: Dictionary, dt: float) -> void:
 	var dist: float = dest-e.x
 	if absf(dist)>1.0: e.facing = 1 if dist>0 else -1
 	var height_ok: bool = absf(focus.y-e.y)<(114.0 if e.style in ["bolt","archer_boss"] else 48.0)
-	if e.alert and height_ok and line and absf(gap)<=e.range:
+	var reach:float=e.range
+	var retreating:bool=gap*v.x>0 and elapsed<e.get("pursue_until",0.0)
+	if e.style=="archer_boss" and retreating: reach=maxf(reach,475.0)
+	if e.alert and height_ok and line and absf(gap)<=reach:
 		if e.cooldown <= 0.0:
 			if CreepActions.begin(self,e,target): return
 			if e.style=="archer_boss":
-				DrowBoss.prepare(self,e)
+				if absf(gap)>e.range:
+					e.boss_mode="aim"
+					e.windup=.78
+				else:
+					DrowBoss.prepare(self,e)
 			elif e.style=="seeker_boss":
 				e.windup=Mine.FURY_WINDUP if Mine.enraged(e) else float(Mine.SPEC.windup)
 				e.boss_mode="slash"

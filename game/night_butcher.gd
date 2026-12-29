@@ -139,6 +139,8 @@ static func tick(r,e:Dictionary,dt:float)->void:
 				e.leap_after=r.elapsed+(3.8 if hunt else 6.5)
 		if mode.is_empty() and absf(dx)<=115.0:
 			mode=["knife","hook_swing","slam","knife","mist","hook_swing"][int(e.boss_cast_count)%6]
+		elif mode.is_empty() and pursuing and dx*r.v.x>0 and absf(dx)>=200 and absf(dx)<=e.range:
+			mode="chain"
 		elif mode.is_empty() and not pursuing and absf(dx)<=e.range and (int(e.boss_cast_count)%3==0 or absf(dx)>285.0):
 			mode="chain" if int(e.get("chain_count",0))%2==0 else "seeking_chain"
 	if not mode.is_empty():

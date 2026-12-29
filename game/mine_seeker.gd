@@ -70,7 +70,9 @@ static func special(r,e:Dictionary,dt:float,line:bool)->bool:
 		if not e.alert or e.rooted>0 or e.wind>0 or e.cooldown>0: return false
 		var reborn: bool = e.get("reborn",false)
 		var distance:=absf(r.p.x-e.x)
-		if distance>RUNE_RANGE or absf(r.p.y-e.y)>RUNE_HEIGHT or not line: return false
+		var retreating:bool=(r.p.x-e.x)*r.v.x>0 and r.elapsed<e.get("pursue_until",0.0)
+		var reach:=385.0 if retreating else RUNE_RANGE
+		if distance>reach or absf(r.p.y-e.y)>RUNE_HEIGHT or not line: return false
 		var rune:bool=r.elapsed>=float(e.get("rune_ready",0.0)) and r.rupture_left<=0.0 and (distance>e.range or int(e.boss_cast_count)%3==1)
 		var dash:bool=distance>=(38.0 if reborn else DASH_MIN) and distance<=DASH_RANGE+12 and r.elapsed>=float(e.get("dash_ready",0.0))
 		var direction:int=1 if r.p.x>=e.x else -1

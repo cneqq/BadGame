@@ -33,6 +33,7 @@ func advance_dialogue()->void:
 	if dialogue_ready(): line_index+=1
 var shake:=0.0
 var aftermath:Array[Dictionary]=[]
+var eruptions:Array[Dictionary]=[]
 var sink:=0.0
 var caption:=""
 var until:=0.0
@@ -339,6 +340,20 @@ func mutant(e:Dictionary)->void:
 		e.hp=roundf(e.hp*.65)
 		e.max_hp=e.hp
 
+func tick_eruptions(r,dt:float)->void:
+	for i in range(eruptions.size()-1,-1,-1):
+		var burst:=eruptions[i]
+		var source:Dictionary=burst.source
+		if source.hp<=0 or locked():
+			eruptions.remove_at(i)
+			continue
+		burst.left-=dt
+		if burst.left>0: continue
+		eruptions.remove_at(i)
+		var area:Rect2=burst.area
+		impact(Vector2(area.get_center().x,area.end.y-10),area.size.x*.5)
+		if area.has_point(r.p): r.take_hit(source)
+
 func enemy(r,e:Dictionary,dt:float)->void:
 	e.flash=maxf(0,e.flash-dt)
 	if e.falling:
@@ -396,6 +411,13 @@ func enemy(r,e:Dictionary,dt:float)->void:
 			e.spent=true
 			AllyTargets.hit(r,e,e)
 		if fish and e.surge<=0: e.y=459
+		if e.style=="seeker" and e.surge<=0 and e.get("return_strike",false):
+			e.return_strike=false
+			e.to_x=e.from_x
+			e.aim_point=Vector2(e.to_x,e.y-32)
+			e.facing=1 if e.to_x>e.x else -1
+			e.windup=.68
+			e.wind=e.windup
 		return
 	e.cooldown-=r.attack_clock(dt)
 	if e.wind>0:
@@ -409,6 +431,11 @@ func enemy(r,e:Dictionary,dt:float)->void:
 			if zone.has_point(focus) and r.clear_line(point-Vector2(0,20),target):
 				AllyTargets.hit(r,e,e)
 			e.slam=false
+			for side in [-1,1]:
+				var x:float=point.x+side*136
+				if x<ARENA.x or x>ARENA.y: continue
+				var y:=surface_at(x,point.y)
+				eruptions.append({"area":Rect2(x-42,y-52,84,62),"left":.9,"source":e})
 		elif archer or e.style=="butcher":
 			var origin:Vector2=r.foe_center(e)
 			for angle in (arrow_angles(e) if archer else [0.0]):
@@ -422,6 +449,9 @@ func enemy(r,e:Dictionary,dt:float)->void:
 	if e.rooted>0: return
 	e.facing=1 if dx>0 else -1
 	if absf(dx)<=reach and e.cooldown<=0:
+		if e.style=="seeker":
+			e.boss_cast_count+=1
+			e.return_strike=int(e.boss_cast_count)%2==0 and absf(dx)>65
 		e.precise=archer and not e.get("precise",false)
 		e.slam=e.style=="butcher" and absf(dx)<154
 		if e.slam: e.impact_at=Vector2(e.x+e.facing*48,e.y)

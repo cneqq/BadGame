@@ -14,11 +14,12 @@ var _tap_time := 0.0
 var _ready_at := 0.0
 var _dir := 0
 var _remaining := 0.0
+var _speed := SPEED
 
 ## Call once per fresh direction press, never on a held key/touch, key echo or axis poll.
 ## now is monotonic GAME time, in seconds; pauses don't recharge the dash.
 ## The first press doesn't consume gameplay input: walk normally on the same tick.
-func press(direction: int, now: float, allowed: bool, cooldown: float=COOLDOWN) -> bool:
+func press(direction: int, now: float, allowed: bool, cooldown: float=COOLDOWN, transformed:=false) -> bool:
 	if not allowed or direction not in [-1, 1] or not is_finite(now) or now < 0.0 or active() or now < _ready_at:
 		clear_taps()
 		return false
@@ -27,6 +28,7 @@ func press(direction: int, now: float, allowed: bool, cooldown: float=COOLDOWN) 
 		clear_taps()
 		_dir = direction
 		_remaining = DISTANCE
+		_speed = DISTANCE/.17 if transformed else SPEED
 		_ready_at = now + cooldown
 		return true
 	_tap_dir = direction
@@ -41,7 +43,7 @@ func active() -> bool:
 func request_dx(dt: float) -> float:
 	if not active() or not is_finite(dt) or dt <= 0.0:
 		return 0.0
-	return _dir * minf(SPEED * dt, _remaining)
+	return _dir * minf(_speed * dt, _remaining)
 
 ## Call ONCE per resolved move. A partially or fully blocked step ends the dash on contact;
 ## no remaining distance is stored up to teleport the hero later. Gravity/stun take precedence.

@@ -14,6 +14,7 @@ func test_game() -> void:
 		for mode in 3:
 			test_route(hero,mode,54321+hero*10+mode)
 	test_human_and_balance()
+	test_transformed_dash()
 	test_damage()
 	test_supports()
 	test_economy()
@@ -149,6 +150,22 @@ func finish_marsh_dialogue(r,frames:int)->void:
 	assert(r.p==p and r.swamp.line_index==line and r.swamp.dialogue_ready())
 	while r.swamp.dialogue_ready(): r.swamp.advance_dialogue()
 	r.advance(1./60,0,false)
+
+func test_transformed_dash() -> void:
+	var r:=Run.new(true)
+	r.start(4,123)
+	for altered in [false,true]:
+		r.gear_dash.reset()
+		if altered: r.ability(1)
+		assert(not r.press_gear_dash(1))
+		assert(r.press_gear_dash(1))
+		var moved:=0.0
+		for i in 17:
+			var dx:float=r.gear_dash.request_dx(.01)
+			r.gear_dash.finish_step(dx,dx)
+			moved+=dx
+		assert(r.gear_dash.active()!=altered)
+		if altered: assert(is_equal_approx(moved,156.0))
 
 func test_human_and_balance() -> void:
 	var r:=Run.new(true)

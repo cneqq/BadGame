@@ -60,15 +60,34 @@ static func live(v,pos:Vector2,tint:Color)->void:
 	if h._held>=0: pose=5
 	if h.action_left>0: pose=h.pose
 	var center:=pos-Vector2(0,42)
+	var transition:float=1.0-h.switch_fx/.55
 	if h.switch_fx>0:
-		var t:float=h.switch_fx/.55
-		for i in 3:
-			v.draw_arc(center,14+65*(1-t),i*TAU/3+t*4,i*TAU/3+t*4+1.6,22,Color(ACCENT,t),5,true)
+		var pulse:=sin(PI*transition)
+		var hue:=ACCENT if h.altered else Color("#ffbe74")
+		v.Venom.glow(v,center,140,175,hue,.69*pulse)
+		var old_pose:=pose+(0 if h.altered else 8)
+		paint(v,pos,r.face,old_pose,78,Color(tint,1.0-smoothstep(.15,.55,transition)))
+		tint.a*=smoothstep(.22,.62,transition)
+		for i in 12:
+			var angle:=i*TAU/12+transition*2.7
+			var radius:=14+50*absf(transition*2-1)
+			var tip:=center+Vector2(cos(angle)*radius,sin(angle)*(radius+16))
+			v.draw_line(tip,tip+Vector2.from_angle(angle+.85)*12,Color(hue,pulse),2,true)
+	if h.altered and r.gear_dash.active():
+		pose=3
+		for i in range(3,0,-1):
+			paint(v,pos-Vector2(r.face*i*14,0),r.face,11,78,Color(.75,.42,1,.42/i))
 	var power:=clampf((h._held-.17)/(h.charge_limit(r)-.17),0,1)
 	if r.grounded: v.Venom.glow(v,pos,74,11,Color("#0b1120"),.82)
 	var height:=78.0
 	if pose==5 and not h.altered: height+=power*6
 	paint(v,pos,r.face,pose+(8 if h.altered else 0),height,tint)
+	if h.switch_fx>0:
+		var ring:=PackedVector2Array()
+		for j in 33:
+			var angle:=j*TAU/32
+			ring.append(pos+Vector2(cos(angle)*45,-82*transition+sin(angle)*9))
+		v.draw_polyline(ring,Color(ACCENT,sin(PI*transition)),3,true)
 	if h._held>.17:
 		var at:=pos+Vector2(1,-34) if h.altered else pos+Vector2(r.face*31,-37)
 		var tone:=ACCENT if h.altered else Color("#ffb453")
