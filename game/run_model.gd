@@ -871,7 +871,11 @@ func close_merchant()->void:
 		state="combat"
 
 func world_action() -> String:
-	if swamp: return ""
+	if swamp:
+		if swamp.locked(): return ""
+		if hall.near(self): return "hall"
+		if encounter.near(self): return "encounter"
+		return ""
 	if phases.cinematic: return ""
 	if tools.nearby(self): return "take_tool"
 	if encounter.near(self): return "encounter"

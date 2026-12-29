@@ -115,6 +115,8 @@ static func paint(v)->void:
 			var phase:=fposmod(charge+j*.28,1)
 			var bubble:=area_hint.position+Vector2(9+j*13,(1-phase)*area_hint.size.y)
 			v.draw_arc(bubble,3+phase*2,0,TAU,12,Color(GREEN,1-phase),1.5,true)
+	v.HallInk.entrance(v)
+	v.EncounterInk.world(v)
 	for splash in m.aftermath:
 		var at:Vector2=splash.at-Vector2(v.cam,0)
 		var t:float=1.0-splash.life/.58

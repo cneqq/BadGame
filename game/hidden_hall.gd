@@ -35,12 +35,13 @@ var buffer:=0.0
 
 func enter(r) -> void:
 	var rng:=RandomNumberGenerator.new()
-	rng.seed=hash([r.world.run_seed,"hidden-halls",r.stage])
+	rng.seed=hash([r.world.run_seed,"hidden-halls",4 if r.swamp else r.stage])
 	layout=rng.randi_range(0,PATHS.size()-1)
 	mirrored=rng.randi_range(0,1)==1
 	for pos:Vector2 in PATHS[layout]:
 		platforms.append(Vector2(960-pos.x,pos.y) if mirrored else pos)
 	marks.assign([0,2,3] if rng.randf()<.5 else [1,2,3])
+	if r.swamp: return
 	var w=r.world
 	var s:int=r.stage
 	var end:=int(minf(r.gate_x()-330,w.crossing(s).left-130))
@@ -134,4 +135,5 @@ func step(r,dt:float,axis:float) -> void:
 		opened=age
 		gold=r.reward_amount(24+4*r.stage)
 		r.shop.add_gold(gold)
+		if r.swamp: r.hp=minf(r.max_hp,r.hp+r.max_hp*.15)
 		r.audio_cue.emit("coin")

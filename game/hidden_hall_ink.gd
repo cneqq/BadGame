@@ -53,6 +53,12 @@ static func entrance(v) -> void:
 	var lamp:bool=r.tools.held=="lamp"
 	var reveal:=1.0-smoothstep(64,345 if lamp else 164,room.door.distance_to(r.p))
 	if room.complete: reveal=1.0
+	if r.swamp:
+		if reveal>0: structure(v,at,0,96,Color(.76,.94,.81,reveal))
+		v.MarshInk.tile(v,3,Rect2(at-Vector2(76,118),Vector2(152,121)))
+		if not room.complete and (reveal>0 or lamp):
+			spark(v,at-Vector2(0,59),v.MarshInk.GREEN,v.clock)
+		return
 	if reveal<1.0: structure(v,at,1,118,Color(.71,.74,.8,.86*(1.0-reveal)))
 	if reveal>0: structure(v,at,0,111,Color(1,1,1,reveal))
 	if not room.complete and (reveal>0 or lamp):
@@ -169,14 +175,29 @@ static func backdrop(v,stage:int,time:float) -> void:
 		v.draw_texture_rect(Ground.MATERIALS[stage],Rect2(i*384,floor_y,384,272),false)
 	v.draw_rect(Rect2(bounds.position.x,floor_y+33,bounds.size.x,90),Color("#1017257a"))
 
+static func chapel(v,floor_y:float,time:float) -> void:
+	var area:Rect2=v.gutter.area
+	var size:=Vector2(maxf(area.size.x,area.size.y*3),area.size.y)
+	v.draw_texture_rect(v.MarshInk.SKY,Rect2(area.get_center()-size*.5,size),false,Color("#819fa1"))
+	v.MarshInk.tile(v,3,Rect2(234,floor_y-366,460,380),Color("#526f69"))
+	v.MarshInk.tile(v,1,Rect2(-112,floor_y-158,341,175),Color("#627f77"))
+	v.MarshInk.tile(v,4,Rect2(186,floor_y-72,96,76),Color("#97ad87"))
+	v.MarshInk.tile(v,4,Rect2(802,floor_y-112,156,118),Color("#729381"))
+	for i in 28:
+		var mote:=Vector2(area.position.x+fposmod(i*173+time*8,area.size.x),floor_y-65-(i*79)%285+sin(time+i)*13)
+		v.draw_circle(mote,1.4,Color(v.MarshInk.GREEN,.45+.25*sin(time*2+i)))
+	for i in range(floori(area.position.x/384),ceili(area.end.x/384)):
+		v.draw_texture_rect(Ground.MATERIALS[0],Rect2(i*384,floor_y,384,272),false,Color("#829e87"))
+
 static func draw(v) -> void:
 	var r=v.model
 	var h=r.hall
 	var s:int=r.stage
-	var hue:Color=HUES[s]
-	backdrop(v,s,h.age)
+	var hue:Color=v.MarshInk.GREEN if r.swamp else HUES[s]
+	if r.swamp: chapel(v,h.FLOOR,h.age)
+	else: backdrop(v,s,h.age)
 	for p:Vector2 in h.platforms:
-		platform_support(v,p,h.FLOOR,s)
+		platform_support(v,p,h.FLOOR,0 if r.swamp else s)
 	for p:Vector2 in h.platforms:
 		var box:=Rect2(p-Vector2(h.WIDTH*.5,0),Vector2(h.WIDTH,20))
 		v.draw_texture_rect(DECKS[s],box,false,Color.WHITE if s!=3 else Color("#9a939b"))
@@ -190,7 +211,7 @@ static func draw(v) -> void:
 	v.GhostInk.paint(v,{"hero":r.hero,"sprite":r.hero_data().sprite,"feet":h.feet,"face":h.face,
 		"time":h.age,"pose":"air" if not h.standing else ("run" if h.walking else "idle")},Color.WHITE)
 	v.ui_face(Rect2(19,15,326,48),Color("#0c111dea"),hue.darkened(.4),10)
-	v.ui_heading(Rect2(19,15,326,48),h.NAMES[s],22,v.LIGHT)
+	v.ui_heading(Rect2(19,15,326,48),"Затопленная часовня" if r.swamp else h.NAMES[s],22,v.LIGHT)
 	for i in 3:
 		var at:=Vector2(389+i*34,39)
 		v.draw_circle(at,13,Color("#0c111d"))
@@ -200,6 +221,7 @@ static func draw(v) -> void:
 	var tip:="Собери три огонька"
 	if h.collected==7: tip="Подойди к сундуку"
 	if h.complete: tip="Сундук открыт  ·  +%d золота"%h.gold
+	if h.complete and r.swamp: tip+="  ·  лечение 15%"
 	v.middle(Rect2(266,460,428,42),tip,17,v.GOLD)
 	for key in ["left","right","jump"]:
 		var box:=button(v,key)

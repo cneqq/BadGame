@@ -95,6 +95,23 @@ func test_marsh(r) -> void:
 	assert(r.swamp and r.state=="combat" and slot.save(r))
 	var saved=slot.restore(slot.read(),false)
 	assert(saved and saved.swamp and saved.hp==r.hp and saved.swamp.decks==r.swamp.decks)
+	assert(saved.hall.door==r.hall.door and saved.encounter.foot==r.encounter.foot and saved.encounter.kind==r.encounter.kind)
+	var marsh_start:Vector2=r.p
+	r.p=r.encounter.foot
+	assert(r.world_action()=="encounter")
+	assert(r.encounter.choose(r,0) and not r.encounter.choose(r,0))
+	r.p=r.hall.door
+	assert(r.world_action()=="hall")
+	r.hall.start()
+	var bank_gold:int=r.shop.gold
+	for mark in r.hall.marks:
+		r.hall.feet=r.hall.platforms[mark]
+		r.hall.step(r,0,0)
+	r.hall.feet=r.hall.platforms.back()
+	r.hall.step(r,0,0)
+	r.hall.step(r,0,0)
+	assert(r.hall.complete and r.shop.gold==bank_gold+r.hall.gold)
+	r.p=marsh_start
 	r.tools.held="harpoon"
 	r.tools.ready_at=0
 	r.face=1

@@ -10,6 +10,7 @@ const RADIUS := 480.0
 const RETURN_TIME := 2.0
 var return_by := -1.0
 var kind := -1
+var marsh := false
 var foot := Vector2.INF
 var complete := false
 var wave := 0
@@ -19,6 +20,11 @@ var message_until := 0.0
 var fighters: Array[Dictionary] = []
 
 func title() -> String:
+	if marsh:
+		match kind:
+			Kind.CHESTS: return "Затонувший груз"
+			Kind.FORGE: return "Кузница у переправы"
+			Kind.VAULT: return "Склеп в трясине"
 	return TITLES[kind] if kind>=0 else ""
 
 func enter(r) -> void:
@@ -75,7 +81,7 @@ func payout(r) -> int:
 		Kind.WAVES: return r.reward_amount(75+10*r.stage)
 		Kind.MIRROR: return r.reward_amount(65+10*r.stage)
 		Kind.FORGE: return r.reward_amount(30)
-		Kind.CHESTS: return r.reward_amount(55)
+		Kind.CHESTS: return r.reward_amount(80 if marsh else 55)
 		Kind.VAULT: return r.reward_amount(45)
 	return 0
 

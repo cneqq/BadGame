@@ -6,7 +6,7 @@ const LENGTH:=4060.0
 const BANK:=407.0
 const ARENA:=Vector2(2050,2990)
 const BED:=459.0
-const LAYOUT_REVISION:=2
+const LAYOUT_REVISION:=3
 const ARENA_WATER:=Rect2(2030,418,980,100)
 const ORIGINAL_POOLS:=[420,1240,3120]
 var story
@@ -58,7 +58,15 @@ static func geometry(seed:int)->Dictionary:
 		for j in 3:
 			islands.append(Rect2(x+42+174*j,380+rng.randi_range(-12,10),110,15))
 		var y:=rng.randi_range(305,325)
-		platforms.append(Rect2(x+133,y,263,18))
+		match posmod(seed+pools.size(),3):
+			0: platforms.append(Rect2(x+133,y,263,18))
+			1:
+				platforms.append(Rect2(x+90,326,154,18))
+				platforms.append(Rect2(x+310,292,154,18))
+			2:
+				platforms.append(Rect2(x+24,340,100,18))
+				platforms.append(Rect2(x+200,274,144,18))
+				platforms.append(Rect2(x+405,340,108,18))
 	pools.append(ARENA_WATER)
 	pools.sort_custom(func(a:Rect2,b:Rect2)->bool: return a.position.x<b.position.x)
 	# The whole fight is over water. Even the slowest form can reach the
@@ -146,6 +154,15 @@ func enter(r)->void:
 	var layout:=geometry(r.world.run_seed)
 	decks.assign(layout.decks)
 	water.configure(layout.pools,layout.islands)
+	r.hall.enter(r)
+	var sites:=[Vector2(1164,BANK),Vector2(1856,BANK)]
+	var side:=hash([r.world.run_seed,"marsh-bank"])%2
+	r.hall.door=sites[side]
+	r.encounter.foot=sites[1-side]
+	var events:=[r.Encounter.Kind.CHESTS,r.Encounter.Kind.FORGE,r.Encounter.Kind.VAULT]
+	if r.tools.held=="": events.pop_back()
+	r.encounter.kind=events[hash([r.world.run_seed,"marsh-event"])%events.size()]
+	r.encounter.marsh=true
 	r.combat_solids=solids()
 	var templates:Array[Dictionary]=[]
 	Spawn.populate(r.world,0,templates)
