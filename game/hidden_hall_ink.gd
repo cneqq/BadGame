@@ -24,7 +24,7 @@ static func structure(v,at:Vector2,column:int,size:float,tint:=Color.WHITE) -> v
 
 static func spark(v,at:Vector2,hue:Color,time:float) -> void:
 	var d:=8+sin(time*4)
-	for i in range(4,0,-1): v.draw_circle(at,d*i*.87,Color(hue,.085))
+	v.Venom.bloom(v,at,d*4.6,Color(hue,.38))
 	v.draw_colored_polygon(PackedVector2Array([at-Vector2(0,d),at+Vector2(d*.65,0),at+Vector2(0,d),at-Vector2(d*.65,0)]),hue)
 	v.draw_circle(at,3,Color.WHITE)
 

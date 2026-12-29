@@ -1709,7 +1709,7 @@ func boss_telegraph(e: Dictionary) -> void:
 		if clip>.99:
 			draw_arc(origin+trace,6.0-t*2.0,0.0,TAU,12,Color(color,opacity*.8),1.6,true)
 	var r := 4.0+6.0*t
-	draw_circle(origin,r+4.0,Color(FX.ICE_EDGE,.11+.14*t),true,-1,true)
+	Venom.bloom(self,origin,r*1.8+5,Color(FX.ICE_EDGE,.25+.25*t))
 	draw_circle(origin,r*.55,Color(FX.ICE_CORE,.59+.38*t),true,-1,true)
 
 func foe_ink_feet(e:Dictionary)->Vector2:
@@ -2074,8 +2074,7 @@ func draw_props(lift:Dictionary={}) -> void:
 			r.position.y+=model.world.crossing(1).descent
 		if id == "prop_lantern":
 			var pulse := .08+.026*sin(clock*2.7+float(prop.x)*.017)
-			draw_circle(r.get_center(),h*1.35,Color(1.0,.62,.31,pulse))
-			draw_circle(r.get_center(),h*.82,Color(1.0,.61,.29,pulse))
+			Venom.glow(self,r.get_center(),h*3.6,h*3.25,Color(1.0,.65,.34),pulse*2.35)
 		draw_texture_rect(art,r,false)
 
 func paint_terrain(scroll:float)->void:
@@ -2280,7 +2279,7 @@ func draw_world() -> void:
 					var dust := Vector2(x-e.aim*(19+i*7),e.y-3-i*2-sin(clock*32+i)*3.0)
 					draw_circle(dust,2+i*.55,Color(.94,.76,.53,.6))
 			elif e.style == "bolt":
-				draw_circle(toe-Vector2(0,ink_h*.46),8+4*sin(clock*19),Color(.95,.83,.50,.55))
+				Venom.bloom(self,toe-Vector2(0,ink_h*.46),16+6*sin(clock*19),Color(.95,.83,.50,.76))
 			if not miniature: txt(toe-Vector2(4,ink_h+40),"!",22,GOLD)
 		var ground_body:=CreepInk.ground(e)
 		var climbing:=not is_nan(float(e.get("ladder_exit",NAN)))

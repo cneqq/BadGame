@@ -210,7 +210,7 @@ func draw(v) -> void:
 	if cinematic and age<.60:
 		var fade := smoothstep(0,.52,age)
 		v.enemy_actor(fallen,Vector2(fallen.x-v.cam,fallen.y-26*fade),Color(1.55,.65,.5,1.0-fade))
-		v.draw_circle(at,44*(1-fade),Color(1,.3,.2,.3))
+		v.Venom.bloom(v,at,64*(1-fade),Color(1,.3,.2,.5))
 	if cinematic and age>=1.12 and age<1.5:
 		var cut := at+Vector2(seeker.aim*58,7)
 		var progress := (age-1.12)/.38

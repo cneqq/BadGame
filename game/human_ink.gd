@@ -33,7 +33,7 @@ static func flare(v,at:Vector2,radius:float,color:Color,time:float)->void:
 		var angle:=time*6+j*TAU/3
 		v.draw_arc(at,radius,angle,angle+1.4,12,color,2,true)
 		v.draw_circle(at+Vector2.from_angle(angle)*radius,2,Color.WHITE)
-	v.draw_circle(at,radius*.58,Color(color,.68))
+	v.Venom.bloom(v,at,radius,Color(color,.84))
 	v.draw_circle(at,radius*.32,Color("#fff6e3"))
 
 static func shot(v,at:Vector2,velocity:Vector2,time:float)->void:

@@ -176,7 +176,7 @@ func paint(c,cam:float,ink) -> void:
 		var key:=key_foot()-Vector2(cam,0)
 		var view:Rect2=c.gutter.area
 		if key.x>=view.position.x-32 and key.x<=view.end.x+32:
-			c.draw_circle(key-Vector2(0,14),18,Color(Color("#f4d293"),.19),true,-1,true)
+			preload("res://game/venom_ink.gd").bloom(c,key-Vector2(0,14),29,Color(Color("#f4d293"),.34))
 			KEY_ART.icon(c,key,24)
 	var start:=deck().position-Vector2(cam,0)
 	if start.x>1500 or start.x+WIDTH < -510: return

@@ -100,8 +100,7 @@ static func product(v,i:int,it:Dictionary,upgrading:bool) -> void:
 	v.ui_face(Rect2(at+Vector2(0,3),r.size),Color("#111b22"),Color("#111b22"),11)
 	v.ui_face(r,SURFACE,LINE,11)
 	var center:=at+Vector2(100,65)
-	for j in range(5,0,-1):
-		v.draw_circle(center,22+j*6,Color(tone,.025),true,-1,true)
+	v.Venom.bloom(v,center,70,Color(tone,.15))
 	v.draw_arc(center,43,0,TAU,58,Color("#a6afb12e"),1,true)
 	v.draw_arc(center,37,-2.9,-1.7,20,Color("#a5afab55"),1.3,true)
 	v.draw_arc(center,37,.4,1.42,20,Color("#a5afab55"),1.3,true)

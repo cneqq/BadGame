@@ -54,7 +54,7 @@ func play(c:CanvasItem, kind:String, p:Vector2, t:float, sample_reward:=true) ->
 				c.draw_texture_rect_region(textures.loot,Rect2(corner,Vector2(50,bottom_h)),base)
 				c.draw_texture_rect_region(textures.loot,Rect2(corner-Vector2(0,lid_h),Vector2(50,lid_h)),top)
 				if k<1:
-					c.draw_circle(p-Vector2(0,30),12+20*k,Color(1,.8,.25,.55*(1-k)))
+					Venom.bloom(c,p-Vector2(0,30),18+30*k,Color(1,.8,.25,.55*(1-k)))
 				if sample_reward: reward(c,p-Vector2(0,35),t-.14)
 		"crate","barrel":
 			var bomb:=kind=="barrel"
@@ -122,7 +122,7 @@ func well(c:CanvasItem,p:Vector2,age:float,time:float) -> void:
 	var water:=Color("#73d9ff")
 	if ready:
 		var pulse:=sin(time*2.7)*.5+.5
-		c.draw_circle(p-Vector2(0,24),23.0+4.0*pulse,Color(water,.09+.07*pulse))
+		Venom.bloom(c,p-Vector2(0,24),38+6*pulse,Color(water,.16+.12*pulse))
 	sprite(c,"events",8,p,51.0,1.0,1.0,Color.WHITE if ready else Color("#77848e"))
 	if ready:
 		var y:=p.y-64.0+2.6*sin(time*2.5)
@@ -182,7 +182,7 @@ func scenery(c:CanvasItem, stage:int, cam:float, time:float, world_width:float, 
 			var foot:=Vector2(594-cam,float(floor_at.call(594.0))+.5)
 			sprite(c,"ice",10,foot,41,.76)
 			var pulse:=.5+.5*sin(time*3)
-			c.draw_circle(foot-Vector2(0,14),14+6*pulse,Color(.42,.91,1,.1*pulse))
+			Venom.bloom(c,foot-Vector2(0,14),23+9*pulse,Color(.42,.91,1,.21*pulse))
 		3:
 			var foot:=Vector2(1160-cam,201+sin(time*1.6)*8)
 			sprite(c,"night",11,foot,40,.38+.1*cos(time*2))

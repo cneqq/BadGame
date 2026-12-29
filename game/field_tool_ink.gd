@@ -38,7 +38,7 @@ static func icon(v,kind: String,p: Vector2) -> void:
 	var light := c.lightened(.55)
 	if kind==Tools.LAMP:
 		v.draw_arc(p+Vector2(0,-10),6,PI,TAU,14,c,2,true)
-		v.draw_circle(p,14,Color(c,.18))
+		v.Venom.bloom(v,p,22,Color(c,.34))
 		v.draw_rect(Rect2(p-Vector2(7,7),Vector2(14,16)),c)
 		v.draw_circle(p,4,light)
 		for y in [-10,12]: v.draw_line(p+Vector2(-10,y),p+Vector2(10,y),light,3,true)
@@ -63,7 +63,7 @@ static func world(v,bounds: Rect2) -> void:
 		var tint: Color = TINT[t.offer]
 		var at := site-Vector2(0,39+3*sin(v.clock*3))
 		v.draw_line(site-Vector2(17,2),site+Vector2(17,-2),tint,3,true)
-		v.draw_circle(at,32,Color(tint,.13))
+		v.Venom.bloom(v,at,54,Color(tint,.30))
 		v.draw_circle(at,23,Color("#172432"))
 		v.draw_circle(at,23,tint,false,2,true)
 		icon(v,t.offer,at)
@@ -74,7 +74,7 @@ static func world(v,bounds: Rect2) -> void:
 			var p: Vector2 = obj.foot-offset
 			var c: Color = TINT[Tools.LAMP]
 			var size: Vector2 = Loot.SIZES[obj.kind]
-			v.draw_circle(p-Vector2(0,size.y*.5),35,Color(c,.16))
+			v.Venom.bloom(v,p-Vector2(0,size.y*.5),56,Color(c,.33))
 			var tip := p-Vector2(0,size.y+10+sin(v.clock*4)*2)
 			v.draw_polyline(PackedVector2Array([tip-Vector2(7,6),tip,tip+Vector2(7,-6)]),c,3,true)
 			v.draw_line(p-Vector2(size.x*.5,2),p+Vector2(size.x*.5,-2),c,2,true)

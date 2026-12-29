@@ -14,7 +14,7 @@ static func paint(canvas: Node2D, model: Run, cam: float, clock: float, x: float
 		var src:=Vector2(interior.get_size())
 		canvas.draw_texture_rect_region(interior,rect,Rect2(src*Vector2(.205,.391),src*Vector2(.59,.36)),Color(1,1,1,fade))
 		canvas.draw_line(rect.position,rect.position+Vector2(348,0),Color(.14,.08,.07,fade),7)
-		canvas.draw_circle(Vector2(x,floor_y-91),26+sin(clock*5)*3,Color(1,.72,.24,.065*fade))
+		preload("res://game/venom_ink.gd").bloom(canvas,Vector2(x,floor_y-91),42+sin(clock*5)*4,Color(1,.72,.24,.14*fade))
 	# Side-on doors pivot outwards. Only the approaching leaf opens.
 	for side:float in [-1.0,1.0]:
 		var threshold:=x+side*Run.CABIN_SIDE

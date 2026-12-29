@@ -5,7 +5,7 @@ const Move=preload("res://game/creep_behaviors.gd")
 const Night=preload("res://game/night_butcher.gd")
 const ACID:=Color("#b2f457")
 const HOT:=Color("#f1ffc1")
-static var halo:ImageTexture
+static var halo:CanvasTexture
 static var vapor:ImageTexture
 
 # Bake soft masks once. No fullscreen passes or particle nodes on mobile.
@@ -24,13 +24,20 @@ static func prepare()->void:
 			var a:=1.0-smoothstep(.15,1.0,r+.29*n)
 			soft.set_pixel(x,y,Color(1,1,1,pow(maxf(0,1-r*r),3)))
 			cloud.set_pixel(x,y,Color(1,1,1,a*clampf(.55+n,.06,1)))
-	halo=ImageTexture.create_from_image(soft)
+	halo=CanvasTexture.new()
+	halo.diffuse_texture=ImageTexture.create_from_image(soft)
+	halo.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	halo.texture_repeat=CanvasItem.TEXTURE_REPEAT_DISABLED
 	vapor=ImageTexture.create_from_image(cloud)
 
 static func glow(v,at:Vector2,w:float,h:float,col:Color,alpha:float)->void:
 	if halo==null: prepare()
 	var size:=Vector2(w,h)
 	v.draw_texture_rect(halo,Rect2(at-size*.5,size),false,Color(col,alpha))
+
+static func bloom(v,at:Vector2,radius:float,color:Color)->void:
+	if radius<=0 or color.a<=0: return
+	glow(v,at,radius*2,radius*2,color,color.a)
 
 static func fog(v,e:Dictionary,front:bool)->void:
 	var radius:float=Night.RADII.mist

@@ -6,7 +6,8 @@ const VIEW := Vector2(960,540)
 const DARK := [0.025,0.65,0.54,0.32]
 const MAX_VISIBLE := 12
 var _mask: ImageTexture
-var _glow: ImageTexture
+var _soft_mask: CanvasTexture
+var _glow: CanvasTexture
 var _backgrounds := {}
 var _pixels := PackedByteArray()
 var _key := Vector4i(-1,-1,-1,-1)
@@ -77,6 +78,10 @@ func rebuild(camera: float, sources: Array, stage: int, lift: float=0.0) -> void
 	var buffer := Image.create_from_data(GRID.x,GRID.y,false,Image.FORMAT_RGBA8,_pixels)
 	if _mask==null:
 		_mask=ImageTexture.create_from_image(buffer)
+		_soft_mask=CanvasTexture.new()
+		_soft_mask.diffuse_texture=_mask
+		_soft_mask.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		_soft_mask.texture_repeat=CanvasItem.TEXTURE_REPEAT_DISABLED
 	else:
 		_mask.update(buffer)
 
@@ -110,10 +115,13 @@ func paint(view: CanvasItem, config: Array, stage: int, camera: float, hero_poin
 			_key=key
 			_last_update=clock
 			rebuild(camera,lamps,stage,lift)
-		if _mask!=null: view.draw_texture_rect(_mask,Rect2(Vector2.ZERO,VIEW),false)
+		if _mask!=null: view.draw_texture_rect(_soft_mask,Rect2(Vector2.ZERO,VIEW),false)
 	else:
 		view.draw_rect(Rect2(Vector2.ZERO,VIEW),Color(.20,.20,.25,darkness(stage)))
-	if _glow==null: _glow=make_glow()
+	if _glow==null:
+		_glow=CanvasTexture.new()
+		_glow.diffuse_texture=make_glow()
+		_glow.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	for lamp in lamps:
 		var r := float(lamp.radius)
 		var center := Vector2(float(lamp.x)-camera,float(lamp.y)+lift)

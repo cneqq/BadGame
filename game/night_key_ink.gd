@@ -56,7 +56,7 @@ static func world(v,s:Dictionary) -> void:
 	if f.has("key"):
 		var foot:Vector2=f.key
 		# Tight reflection so a small contact-aligned item remains visible at night.
-		v.draw_circle(foot-Vector2(0,20),15.0,Color(STEEL,.095),true,-1,true)
+		v.Venom.bloom(v,foot-Vector2(0,20),25,Color(STEEL,.2))
 		icon(v,foot,KEY_WIDTH)
 	if f.has("lock"): _padlock(v,f.lock)
 	if f.has("burst"):

@@ -138,7 +138,7 @@ static func air(v,bounds: Rect2) -> void:
 		var y := 96+fposmod(phase*47-t*(5+i%8),330)
 		var p := Vector2(x+9*sin(phase+t),y)
 		var a := (.5+.5*sin(phase+t*1.6))*smoothstep(96,146,y)*smoothstep(0,50,426-y)
-		v.draw_circle(p,4.0,Color(tint,.08*a))
+		v.Venom.bloom(v,p,7,Color(tint,.16*a))
 		v.draw_circle(p,1.3,Color(tint,.72*a))
 
 static func dissolve(v,fx: Dictionary,p: Vector2) -> void:
