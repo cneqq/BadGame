@@ -351,7 +351,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and not event.pressed:
 		if event.keycode==KEY_J: finish_human_attack(-2)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if overlay=="" and (model.boss_line>=0 or (model.swamp and model.swamp.locked())) and event.keycode!=KEY_ESCAPE:
+		if overlay=="" and (model.boss_line>=0 or model.phases.cinematic or (model.swamp and model.swamp.locked())) and event.keycode!=KEY_ESCAPE:
 			if event.keycode in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]: next_dialogue_line()
 			return
 		if event.keycode == KEY_ESCAPE:
@@ -520,6 +520,8 @@ func next_dialogue_line()->void:
 		model.boss_line+=1
 		if model.boss_line>=MarshInk.INTROS[model.stage].size(): model.boss_line=-1
 	elif model.swamp: model.swamp.advance_dialogue()
+	else: model.phases.advance_dialogue()
+	queue_redraw()
 
 func _physics_process(dt: float) -> void:
 	if overlay=="hall":
@@ -550,8 +552,9 @@ func _physics_process(dt: float) -> void:
 		save_boundary()
 	if model.phases.cinematic:
 		clear_control_input()
-		cam=lerpf(cam,clampf((model.p.x+model.phases.seeker.x)*.5-480.0,0,model.width()-960),1-exp(-8*dt))
-		update_camera_lift(model.p.y,dt)
+		if model.stage==1: update_seeker_camera(dt)
+		elif model.stage==2: update_archer_camera(dt)
+		else: update_hunt_camera(dt)
 		return
 	update_bank_jump(bank,bank_lip,before_elapsed)
 	consume_landing_tap()
@@ -605,12 +608,18 @@ func _physics_process(dt: float) -> void:
 		newest_unlock = 2
 		use_note = "Мясник открыт!"
 		use_note_time = 3.1
+	if model.stage==1 and model.phases.seeker_active():
+		update_seeker_camera(dt)
+		return
+	if model.stage==2 and model.phases.archer_active():
+		update_archer_camera(dt)
+		return
+	if model.stage==3 and model.phases.hunt_near(model):
+		update_hunt_camera(dt)
+		return
 	if model.swamp and cam>model.width()-960: cam=0
-	var focus_x:float=model.p.x
-	if model.swamp and model.swamp.scene>0 and not model.foes.is_empty():
-		var foe:=model.foes[-1] as Dictionary
-		focus_x=lerpf(focus_x,float(foe.x),.4)
-	cam = lerpf(cam,clampf(focus_x-410.0,0.0,model.width()-960),1-exp(-8*dt))
+	var target_x:float=model.swamp.camera_target(model) if model.swamp else model.p.x-410.0
+	cam = lerpf(cam,clampf(target_x,0.0,model.width()-960),1-exp(-8*dt))
 	if model.swamp:
 		camera_lift=0
 		return
@@ -623,6 +632,21 @@ func _physics_process(dt: float) -> void:
 	elif crossing.pit() and crossing.inside(model.p.x) and not model.grounded and model.v.y>0:
 		focus=maxf(focus,minf(model.floor_y_at(model.p.x),focus+model.v.y*.14))
 	update_camera_lift(focus,dt)
+
+func update_seeker_camera(dt: float) -> void:
+	var frame:Vector2=model.phases.seeker_frame(model)
+	cam=lerpf(cam,frame.x,1.0-exp(-8.0*dt))
+	camera_lift=lerpf(camera_lift,frame.y,1.0-exp(-12.0*dt))
+
+func update_archer_camera(dt: float) -> void:
+	var frame:Vector2=model.phases.archer_frame(model)
+	cam=lerpf(cam,frame.x,1.0-exp(-8.0*dt))
+	camera_lift=lerpf(camera_lift,frame.y,1.0-exp(-12.0*dt))
+
+func update_hunt_camera(dt: float) -> void:
+	var frame:Vector2=model.phases.hunt_frame(model)
+	cam=lerpf(cam,frame.x,1.0-exp(-8.0*dt))
+	camera_lift=lerpf(camera_lift,frame.y,1.0-exp(-12.0*dt))
 
 func update_camera_lift(foot_y: float, dt: float) -> void:
 	var target := clampf((LIFT_DEAD_Y-foot_y)*0.36,0.0,MAX_CAMERA_LIFT)
@@ -1196,7 +1220,7 @@ func shop_tree_input(point:Vector2) -> void:
 		return
 
 func pointer_down(id: int, point: Vector2) -> void:
-	if overlay=="" and (model.boss_line>=0 or (model.swamp and model.swamp.locked())):
+	if overlay=="" and (model.boss_line>=0 or model.phases.cinematic or (model.swamp and model.swamp.locked())):
 		if MarshInk.NEXT_LINE.has_point(point): next_dialogue_line()
 		return
 	if overlay=="hall":
@@ -1913,12 +1937,16 @@ func _draw() -> void:
 	if model.state!="combat":
 		outcome.draw(self)
 		return
-	if model.boss_line>=0:
+	if model.boss_line>=0 or model.phases.dialogue_ready():
 		MarshInk.dialogue(self)
 		if overlay=="pause": draw_pause()
 		return
 	if model.swamp and model.swamp.locked():
 		MarshInk.overlay(self)
+		if overlay=="pause": draw_pause()
+		return
+	if model.phases.cinematic:
+		draw_seeker_transition()
 		if overlay=="pause": draw_pause()
 		return
 	draw_hud()
@@ -1934,6 +1962,16 @@ func _draw() -> void:
 	if not model.phases.cinematic and not (model.swamp and model.swamp.locked()): draw_controls()
 	if model.swamp: MarshInk.overlay(self)
 	if overlay=="pause": draw_pause()
+
+func draw_seeker_transition() -> void:
+	var region:Rect2=gutter.area
+	draw_rect(Rect2(region.position,Vector2(region.size.x,57)),Color("#0c121c"))
+	draw_rect(Rect2(region.position.x,region.end.y-62,region.size.x,62),Color("#0c121c"))
+	var phase=model.phases
+	var title:String=phase.interlude_title()
+	ui_heading(Rect2(210,10,540,36),"Сикер · Вторая фаза" if title.is_empty() else title,24,LIGHT)
+	if title.is_empty() and phase.age>=phase.DROP_START:
+		middle(Rect2(170,region.end.y-52,620,42),"Пол шахты обрушивается",19,GOLD)
 
 func stat_seconds(value: float) -> String:
 	return ("%.2f" % value).trim_suffix("0").trim_suffix("0").trim_suffix(".").replace(".",",")+" с"
@@ -2233,6 +2271,8 @@ func draw_world() -> void:
 		draw_rect(Rect2(960,0,margin,540),dim)
 	ambient_lighting.paint(self,world_lights,model.stage,cam,model.p,clock,_world_draw_y)
 	draw_set_transform(Vector2(0,_world_draw_y))
+	if (model.stage==1 and model.world.crossing(1).descent>0) or (model.stage==3 and model.phases.hunt_near(model)):
+		model.phases.draw_chamber_wall(self,bounds)
 	Weather.near(self,bounds)
 	ice_bridge_ink.warning(self,bridge,cam,bounds)
 	TimedIceRoomInk.warnings(self,timed_panels,cam,bounds,ice_bridge_ink)
@@ -2251,11 +2291,12 @@ func draw_world() -> void:
 	CreepCombatInk.pools(self)
 	EliteInk.field(self,model.elites,model.elapsed,cam)
 	model.phases.draw(self)
-	if model.boss_line>=0: return
+	if model.boss_line>=0 or model.phases.dialogue_ready(): return
 	for e in model.foes:
 		var x: float = e.x-cam
 		if x < -110-margin or x > 1070+margin: continue
-		if model.phases.cinematic and model.phases.age<.32 and (e.get("reborn",false) or e.get("elite_add",false)): continue
+		var visibility:float=model.phases.appearance_alpha(e)
+		if visibility<=.01: continue
 		var frost := FX.root_part(e,Run.FROST_ROOT)
 		var mark := FX.timer_part(float(e.get("marked",0.0)),float(e.get("mark_total",Run.MARK_DURATION)))
 		var toe := foe_ink_feet(e)-Vector2(cam,0)
@@ -2292,7 +2333,9 @@ func draw_world() -> void:
 		elif not e.get("falling",false) and not (ground_body and climbing):
 			actor_shadow(Vector2(x,e.y-1),ink_h*.31,.22)
 			if ground_body: actor_shadow(Vector2(x,e.y+.45),ink_h*.23,.32)
+		tint.a*=visibility
 		enemy_actor(e,toe,CreepCombatInk.actor_tint(e,tint))
+		if model.phases.cinematic: continue
 		EliteInk.body(self,e,toe,ink_h,model.elapsed,_world_draw_y)
 		if frost>0.0: FX.root_feet(self,toe-Vector2(0,1),maxf(19.0,ink_h*.31),frost)
 		var bar_w := 105.0 if boss else 74.0

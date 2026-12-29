@@ -937,6 +937,7 @@ func interact_world() -> bool:
 	return World.MineSecretRoom.use(self) or mana_well.use(self) or loot.interact(self) or _blood_altar.use(self) or _arena_challenge.use(self) or _mine_lift.use(self)
 
 func near_gate() -> bool:
+	if (stage==1 and phases.seeker_active()) or (stage==2 and phases.archer_active()): return false
 	return stage+1 < World.NAMES.size() and absf(p.x-gate_x()) < 126.0 and absf(p.y-(FLOOR+world.crossing(stage).depth() if stage==2 else floor_y_at(gate_x())))<100.0
 
 func gate_open() -> bool:
@@ -1290,7 +1291,7 @@ func ability(i: int) -> void:
 		cooldowns[1] = 6.8
 
 func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) -> void:
-	if state != "combat": return
+	if state!="combat" or phases.dialogue_ready(): return
 	elapsed += dt
 	if swamp:
 		swamp.tick(self,dt)
@@ -1439,8 +1440,14 @@ func advance(dt: float, axis: float, striking: bool, climb_axis: float = 0.0) ->
 	for i in range(foes.size()-1,-1,-1):
 		var e := foes[i]
 		if e.get("mirror",false): continue
-		if e.style=="archer_boss" and phases.archer.is_empty() and e.hp>0 and e.hp<=e.max_hp*.4:
-			phases.split(self,e)
+		if not swamp and hp>0 and e.hp>0:
+			if e.style=="archer_boss" and phases.archer.is_empty() and e.hp<=e.max_hp*.4:
+				phases.begin_interlude(self,e)
+				return
+			if e.style=="night_butcher" and not e.get("hunt_started",false) and e.hp<=e.max_hp*.5:
+				e.hunt_started=true
+				phases.begin_interlude(self,e)
+				return
 		if e.hp <= 0:
 			if stage==1 and e.style=="seeker_boss" and not e.get("reborn",false) and hp>0:
 				phases.begin(self,e)

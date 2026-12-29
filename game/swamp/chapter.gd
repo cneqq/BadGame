@@ -197,6 +197,30 @@ func enter(r)->void:
 func locked()->bool:
 	return scene>0 or sink>0
 
+func camera_target(r) -> float:
+	var hero_x:float=r.p.x
+	if scene>0:
+		# Frame the entire entrance while the controls are hidden.
+		var left:=hero_x
+		var right:=hero_x
+		for e in r.foes:
+			if not e.is_boss or e.hp<=0: continue
+			left=minf(left,e.x)
+			right=maxf(right,e.x)
+		return (left+right)*.5-480.0
+	if story.phase in [story.Phase.SEEKER,story.Phase.DUO]:
+		var nearest:=INF
+		var focus:=hero_x
+		for e in r.foes:
+			if not e.is_boss or e.hp<=0: continue
+			var distance:=absf(e.x-hero_x)
+			if distance<nearest:
+				nearest=distance
+				focus=e.x
+		# Favour the player if the bosses spread out during the fight.
+		return hero_x+clampf((focus-hero_x)*.40,-125.0,125.0)-480.0
+	return hero_x-410.0
+
 func move(r,dt:float,axis:float)->void:
 	var rider:=water.support_at(r.p,11) if r.grounded else -1
 	var bodies:Array[Rect2]=[Rect2(r.p-Vector2(12,65),Vector2(24,65))]
@@ -297,7 +321,8 @@ func tick(r,dt:float)->void:
 				r.butcher.reset()
 				if story.meet_seeker(token,Vector2(2256,surface_at(2256,BANK-35)),ARENA):
 					mutant(r.foes.back())
-					begin_scene(r,Cutscene.SEEKER,1.05,"Мутант-Сикер выбирается из воды")
+					begin_scene(r,Cutscene.SEEKER,1.18,"Мутант-Сикер выбирается из воды")
+					impact(Vector2(2256,ARENA_WATER.position.y),86.0)
 		story.Phase.DUO_PENDING:
 			var b_x:=clampf(r.p.x,ARENA.x+20,ARENA.y-20)
 			var d_x:=clampf(b_x+(320 if b_x<ARENA.x+(ARENA.y-ARENA.x)*.5 else -320),ARENA.x+35,ARENA.y-35)

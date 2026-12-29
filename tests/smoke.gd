@@ -141,6 +141,8 @@ func test_marsh(r) -> void:
 	assert(r.swamp.water._return_started and r.foes.size()==1)
 	assert(r.foes[0].swamp_mutant=="seeker" and r.swamp.locked())
 	var start:Vector2=r.p
+	var scene_cam:float=r.swamp.camera_target(r)
+	assert(absf(r.foes[0].x-scene_cam-480.0)<440.0 and absf(r.p.x-scene_cam-480.0)<440.0)
 	for frame in 30: r.advance(1./60,1,true)
 	assert(r.p==start and r.arrows.is_empty())
 	finish_marsh_dialogue(r,42)
@@ -781,13 +783,27 @@ func test_second_phases() -> void:
 	r.stage=1
 	r.enter_stage()
 	var boss: Dictionary = r.foes.filter(func(e): return e.style=="seeker_boss")[0]
-	r.p=Vector2(boss.x-115,boss.y)
+	# Reproduce triggering the second phase near the east portal on mobile.
+	r.p=Vector2(r.gate_x(),boss.y)
 	var gold: int = r.shop.gold
 	r.harm(boss,99999)
 	r.advance(.016,0,false)
 	assert(r.phases.cinematic and not r.gate_open() and r.shop.gold==gold)
 	var x := r.p.x
-	for i in 200: r.advance(1.0/60,0,false)
+	for i in 270:
+		if r.phases.dialogue_ready():
+			var age:float=r.phases.age
+			var line:int=r.phases.phase_line
+			var time:=r.elapsed
+			r.advance(.1,1.0,true)
+			assert(r.elapsed==time)
+			assert(r.p.x==x and r.phases.age==age and r.phases.phase_line==line)
+			r.phases.advance_dialogue()
+		r.advance(1.0/60,0,false)
+		if not r.phases.cinematic: break
+	var frame:Vector2=r.phases.seeker_frame(r)
+	assert(r.p.x-frame.x>250.0 and r.p.x-frame.x<700.0)
+	assert(r.p.y+frame.y<370.0 and not r.near_gate())
 	assert(not r.phases.cinematic and r.p.x==x and r.p.y>Run.FLOOR+150)
 	assert(is_equal_approx(r.p.y,r.floor_y_at(x)) and r.phases.protected(r,boss))
 	r.harm(boss,99999)
@@ -825,7 +841,10 @@ func test_second_phases() -> void:
 	var health: float = boss.hp
 	r.harm(copy,99999)
 	assert(copy.hp==health and boss.hp==health)
-	for i in 70: r.advance(1.0/60,0,false)
+	assert(r.phases.cinematic)
+	finish_boss_interlude(r)
+	var ice_frame:Vector2=r.phases.archer_frame(r)
+	assert(r.p.y+ice_frame.y<370.0 and not r.near_gate())
 	assert(path.span()>1100 and is_equal_approx(boss.x+copy.x,path.left*2+path.span()))
 	var old_x: float = boss.x
 	var reflected_x: float = copy.x
@@ -849,6 +868,11 @@ func test_second_phases() -> void:
 	boss=r.foes.filter(func(e): return e.style=="night_butcher")[0]
 	r.p=Vector2(boss.x-300,boss.y)
 	boss.hp=boss.max_hp*.5
+	r.advance(.016,0.0,false)
+	assert(r.phases.cinematic and boss.hunt_started)
+	finish_boss_interlude(r)
+	r.advance(.016,0.0,false)
+	assert(not r.phases.cinematic)
 	boss.alert=true
 	boss.cooldown=0.0
 	r.Night.tick(r,boss,.016)
@@ -864,6 +888,20 @@ func test_second_phases() -> void:
 	health=boss.hp
 	r.harm(boss,100)
 	assert(is_equal_approx(health-boss.hp,145))
+
+func finish_boss_interlude(r:Run) -> void:
+	var count:=0
+	var pos:=r.p
+	for frame in 100:
+		r.advance(1.0/60,0.0,false)
+		if r.phases.dialogue_ready():
+			var age:float=r.phases.age
+			r.advance(.2,1.0,true)
+			assert(r.p==pos and r.phases.age==age)
+			r.phases.advance_dialogue()
+			count+=1
+		if not r.phases.cinematic: break
+	assert(count==2 and not r.phases.cinematic)
 
 func test_sound() -> void:
 	var sound := preload("res://game/soundscape.gd").new()

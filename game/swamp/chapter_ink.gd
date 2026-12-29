@@ -153,10 +153,17 @@ static func paint(v)->void:
 		if (e.is_boss and (e.wind>0 or moving)) or (moving and frame==5): frame+=1
 		var src:Rect2=SOURCE[frame] if frame<8 else Rect2((frame%4)*313.5+3,(frame>>2)*313.5+3,307,307)
 		var h:=112.0 if e.is_boss else 60.0
+		var visibility:=1.0
 		if m.cutscene==m.Cutscene.SEEKER and e.style=="seeker":
-			var rise:=smoothstep(0,.84,1.0-m.scene/m.scene_duration)
-			pos.y+=42*(1-rise)
-			v.Venom.glow(v,pos-Vector2(0,20),178,89,GREEN,.42*(1-rise))
+			var rise:=smoothstep(.06,.88,1.0-m.scene/m.scene_duration)
+			pos.y+=88*(1.0-rise)
+			visibility=rise
+			v.Venom.glow(v,Vector2(pos.x,418),162,63,GREEN,.52*sin(PI*rise))
+		elif m.cutscene==m.Cutscene.DUO and e.style=="drow":
+			var rise:=smoothstep(.16,.85,1.0-m.scene/m.scene_duration)
+			pos.y+=13*(1.0-rise)
+			visibility=rise
+			v.Venom.glow(v,pos-Vector2(0,23),141,89,Color("#aab7ec"),.36*sin(PI*rise))
 		if e.wind>0 and not m.locked():
 			var a:Vector2=r.foe_center(e)-Vector2(v.cam,0)
 			var b:Vector2=e.aim_point-Vector2(v.cam,0)
@@ -186,7 +193,8 @@ static func paint(v)->void:
 		if e.is_boss and not e.falling and not moving:
 			var crouch:float=6*smoothstep(0,.8,e.wind) if e.wind>0 else 1.7*sin(m.age*4+e.combat_id)
 			h-=crouch
-		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color("#e2dfd3") if e.flash<=0 else Color(1.7,1.7,1.7))
+		var tint:=Color("#e2dfd3") if e.flash<=0 else Color(1.7,1.7,1.7)
+		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color(tint,visibility))
 		if not m.locked(): v.strip(Rect2(pos.x-39,pos.y-h-12,78,6),e.hp,e.max_hp,v.RED)
 static func surface(v)->void:
 	var m=v.model.swamp
@@ -259,8 +267,18 @@ static func lettering(v,text:String,y:float,size:int,color:Color)->void:
 
 static func dialogue(v)->void:
 	var m=v.model.swamp
-	var lines:Array=m.lines if m else INTROS[v.model.stage]
-	var current:int=m.line_index if m else v.model.boss_line
+	var phase=v.model.phases
+	var lines:Array
+	var current:int
+	if m:
+		lines=m.lines
+		current=m.line_index
+	elif phase.dialogue_ready():
+		lines=phase.phase_lines
+		current=phase.phase_line
+	else:
+		lines=INTROS[v.model.stage]
+		current=v.model.boss_line
 	var row:Array=lines[current]
 	var speaker:String=row[0]
 	var other:=""
@@ -268,7 +286,11 @@ static func dialogue(v)->void:
 		if lines[i][0]!="hero":
 			other=lines[i][0]
 			break
-	if other=="" and m and m.cutscene==m.Cutscene.SEEKER: other="seeker"
+	if other=="":
+		for line in lines:
+			if line[0]!="hero":
+				other=line[0]
+				break
 	var area:Rect2=v.gutter.area
 	var edge:=minf(76,-area.position.x)
 	portrait(v,"hero",Rect2(-edge,63,365,365),speaker=="hero")

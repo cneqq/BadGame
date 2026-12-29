@@ -106,7 +106,8 @@ static func boss_health(v, center: Vector2) -> void:
 	var tint := GOLD if boss.mini_boss else (CYAN if v.model.stage==2 else CORAL)
 	var box := Rect2(center+Vector2(303,14),Vector2(354,44))
 	panel(v,box)
-	v.txt(box.position+Vector2(12,21),boss.name,17,CREAM)
+	var reborn:bool=boss.get("reborn",false)
+	v.txt(box.position+Vector2(12,21),"Сикер · Вторая фаза" if reborn else boss.name,17,CREAM)
 	var hp := "%d / %d" % [ceili(boss.hp),ceili(boss.max_hp)]
 	if v.model.phases.protected(v.model,boss): hp="Неуязвим"
 	var size: Vector2 = v.font.get_string_size(hp,HORIZONTAL_ALIGNMENT_LEFT,-1,15)
@@ -117,7 +118,12 @@ static func boss_health(v, center: Vector2) -> void:
 	v.draw_rect(trail,tint.lightened(.42))
 	var fill := Rect2(track.position,Vector2(track.size.x*v.battle.boss_ratio(boss),track.size.y))
 	v.draw_rect(fill,tint)
-	if v.overlay=="": v.battle.boss_title(v,center,tint)
+	if v.overlay=="":
+		if reborn and v.model.phases.protected(v.model,boss):
+			var hint:=Rect2(box.get_center().x-115.0,box.end.y+4,230,27)
+			panel(v,hint)
+			v.middle(hint,"Убей приспешников",14,CREAM)
+		elif not reborn: v.battle.boss_title(v,center,tint)
 
 # Same text and priority rules for the two contextual states. A different
 # action (e.g. a nearby chest) takes precedence over a disabled altar hint.
