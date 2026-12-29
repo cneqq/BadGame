@@ -311,7 +311,8 @@ static func battle_controls(v,edit:bool) -> void:
 			for point in shape: uv.append((point-image_box.position)/image_box.size)
 			if hero==4:
 				for i in uv.size(): uv[i]=v.HumanInk.icon_uv(2-idx,m.human.altered,uv[i])
-			v.draw_polygon(shape,PackedColorArray([color]),uv,v.HumanInk.ICONS if hero==4 else skill_icon(hero,idx))
+			v.draw_polygon(shape,PackedColorArray([color*Color("#eedfc9")]),uv,v.HumanInk.ICONS if hero==4 else skill_icon(hero,idx))
+			v.draw_polyline(corners(image_box),Color("#aa9169b0"),1.25,true)
 			for j in v.Run.MAX_SKILL_RANK:
 				v.draw_circle(Vector2(c.x+(j-(v.Run.MAX_SKILL_RANK-1)*.5)*5.5,r.end.y-10),1.45,accent(hero) if j<m.skill_ranks[idx] else Color("#676260"),true,-1,true)
 			if cd>0:

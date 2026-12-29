@@ -9,9 +9,21 @@ const GOLD := Color("#e8bf79")
 
 static func plate(v, points: Array[Vector2], color: Color, tint: Color) -> void:
 	var border := PackedVector2Array(points)
-	v.draw_colored_polygon(border,color*tint)
+	var center:=Vector2.ZERO
+	for point in points: center+=point
+	center/=points.size()
+	var shades:=PackedColorArray()
+	for point in points:
+		var light:float=(center-point).normalized().dot(Vector2(.55,.835))
+		shades.append((color.lightened(.36*light) if light>0 else color.darkened(-.55*light))*tint)
+	v.draw_polygon(border,shades)
 	border.append(border[0])
 	v.draw_polyline(border,OUTLINE*tint,1.8,true)
+	for i in points.size():
+		var a:=points[i]
+		var b:=points[(i+1)%points.size()]
+		if (a+b).y<center.y*2-3:
+			v.draw_line(a.lerp(center,.16),b.lerp(center,.16),Color("#ffe6b785")*tint,1,true)
 
 static func skill_icon(v, center: Vector2, width: float, bash: bool, tint: Color) -> void:
 	v.draw_set_transform(center,0.0,Vector2.ONE*width/48.0)
@@ -26,12 +38,16 @@ static func skill_icon(v, center: Vector2, width: float, bash: bool, tint: Color
 	v.draw_set_transform(Vector2.ZERO)
 
 static func helmet(v, at: Vector2, tint: Color) -> void:
+	var crest:=at+Vector2(-4,-13)
+	plate(v,[crest,crest+Vector2(-8,-6),crest+Vector2(-20,-4),crest+Vector2(-27,4),crest+Vector2(-13,0),crest+Vector2(-7,4)],CLOTH,tint)
 	plate(v,[at+Vector2(-12,10),at+Vector2(-14,-4),at+Vector2(-7,-13),
 		at+Vector2(7,-14),at+Vector2(16,-6),at+Vector2(15,9),at+Vector2(6,15)],STEEL,tint)
 	plate(v,[at+Vector2(-9,-7),at+Vector2(4,-11),at+Vector2(12,-5),
 		at+Vector2(11,-1),at+Vector2(-5,1)],MAIL,tint)
 	v.draw_line(at+Vector2(2,2),at+Vector2(15,0),OUTLINE*tint,3.8,true)
 	v.draw_line(at+Vector2(8,1),at+Vector2(13,0),GOLD*tint,1.1,true)
+	for i in 3:
+		v.draw_line(at+Vector2(3+i*3,5),at+Vector2(3+i*3,10-i),OUTLINE*tint,1.4,true)
 	v.draw_line(at+Vector2(-7,-11),at+Vector2(-10,6),CLOTH*tint,4,true)
 
 static func boot(v, hip: Vector2, foot: Vector2, tint: Color) -> void:
@@ -69,6 +85,8 @@ static func paint(v, feet: Vector2, height: float, facing: int, tint: Color,
 	var tip := hand+Vector2(lerpf(-24,40,strike),lerpf(22,-6,strike))
 	v.draw_line(hand,tip,OUTLINE*tint,7,true)
 	v.draw_line(hand,tip,STEEL*tint,3.5,true)
+	plate(v,[hand+Vector2(-7,-6),hand+Vector2(-4,-12),hand+Vector2(6,-13),hand+Vector2(10,-6),hand+Vector2(3,-3)],STEEL,tint)
+	v.draw_circle(hand,5,OUTLINE*tint,true,-1,true)
 	v.draw_circle(hand,4,GOLD*tint,true,-1,true)
 	helmet(v,lean+Vector2(2,-70),tint)
 	var shield := lean+Vector2(17+strike*(20.0 if bash else -5.0),-44.0 if not guarding else -55.0)
@@ -80,6 +98,10 @@ static func paint(v, feet: Vector2, height: float, facing: int, tint: Color,
 	v.draw_polyline(PackedVector2Array([shield+Vector2(-4,1),shield+Vector2(3,-7),
 		shield+Vector2(10,1)]),GOLD*tint,2.4,true)
 	v.draw_line(shield+Vector2(-6,-13),shield+Vector2(-4,7),ACCENT.darkened(.28)*tint,1.2,true)
+	v.draw_line(shield+Vector2(3,-6),shield+Vector2(3,14),GOLD*tint,2,true)
+	v.draw_circle(shield+Vector2(3,2),5,OUTLINE*tint)
+	v.draw_circle(shield+Vector2(3,2),3.7,GOLD*tint)
+	v.draw_circle(shield+Vector2(2,1),2,ACCENT*tint)
 	for stud in [Vector2(-5,-17),Vector2(12,-17),Vector2(4,20)]:
 		v.draw_circle(shield+stud,1.4,GOLD*tint,true,-1,true)
 	if bash and strike>.33:

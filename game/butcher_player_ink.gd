@@ -35,7 +35,7 @@ static func install(textures:Dictionary)->bool:
 	if art==null or art.get_size()!=CELL*8.0: return false
 	var canvas:=CanvasTexture.new()
 	canvas.diffuse_texture=art
-	canvas.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	canvas.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	canvas.texture_repeat=CanvasItem.TEXTURE_REPEAT_DISABLED
 	textures[KEY]=canvas
 	return true

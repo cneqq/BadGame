@@ -88,6 +88,9 @@ static func brickwork(v,area:Rect2,stone:Color) -> void:
 			if not block.has_area(): continue
 			var shade:=.13*sin(row*19+column*31)
 			v.draw_rect(block,stone.lightened(shade))
+			var vein:=Rect2(posmod(column*63+row*17,300),48+posmod(row*21,100),block.size.x,block.size.y)
+			v.draw_texture_rect_region(Ground.MATERIALS[v.model.stage],block,vein,Color(1,.97,.9,.42))
+			v.draw_line(Vector2(block.position.x,block.end.y-1),block.end-Vector2(0,1),stone.darkened(.37),2)
 			v.draw_line(block.position,Vector2(block.end.x,block.position.y),stone.lightened(.13),1)
 
 static func building(v,stage:int,floor_y:float) -> void:
@@ -115,12 +118,16 @@ static func building(v,stage:int,floor_y:float) -> void:
 			v.draw_rect(Rect2(195,330,126,floor_y-330),Color("#241b1e"))
 			v.Venom.glow(v,Vector2(257,395),197,102,Color("#e27942"),.51)
 		2:
-			for x in [126,340,603,823]:
+			for x in [126,356,586,816]:
 				brickwork(v,Rect2(x,136,35,floor_y-136),stone)
 				v.draw_rect(Rect2(x-8,400,51,19),stone.lightened(.15))
-			for x in [250,489,730]:
-				v.draw_arc(Vector2(x,230),105,PI,TAU,42,stone,18,true)
-				v.draw_arc(Vector2(x,230),97,PI,TAU,42,stone.lightened(.17),3,true)
+			for x in [258,488,718]:
+				v.draw_arc(Vector2(x,230),115,PI,TAU,42,stone,18,true)
+				v.draw_arc(Vector2(x,230),107,PI,TAU,42,stone.lightened(.17),3,true)
+				for k in range(1,12):
+					var ray:=Vector2.from_angle(PI+k*PI/12)
+					v.draw_line(Vector2(x,230)+ray*109,Vector2(x,230)+ray*124,stone.darkened(.32),2,true)
+				v.draw_texture_rect(v.tex.prop_ice_crystal,Rect2(x-21,85,42,38),false,Color("#a3bdcd"))
 		3:
 			brickwork(v,Rect2(342,184,275,floor_y-184),stone)
 			var dome:=PackedVector2Array()
@@ -146,7 +153,8 @@ static func platform_support(v,p:Vector2,floor_y:float,stage:int) -> void:
 			brickwork(v,Rect2(x-9,p.y+16,18,floor_y-p.y-16),stone[stage])
 		else:
 			var tone:Color=stone[stage]
-			beam(v,Vector2(x,floor_y),Vector2(x,p.y+12),14,tone)
+			var post:Texture2D=v.WoodInk.for_stage(stage).prop_timber_support
+			v.draw_texture_rect(post,Rect2(x-12,p.y+10,24,floor_y-p.y-10),false,Color("#c1b399"))
 			beam(v,Vector2(x,p.y+55),Vector2(x-side*32,p.y+15),9,tone)
 		v.draw_rect(Rect2(x-11,floor_y-9,22,9),Color(stone[stage]).darkened(.14))
 
@@ -156,10 +164,15 @@ static func backdrop(v,stage:int,time:float) -> void:
 	v.draw_texture_rect(v.tex[BACKGROUNDS[stage]],bounds,false)
 	v.draw_rect(bounds,Color("#15223140"))
 	var tone:=Color("#6f7a7f")
-	for x in [-42,115,472,810,1010]:
+	for x in [-20,735,1030]:
 		var height:=168.0+38.0*sin(x)
 		v.draw_texture_rect(v.tex[ARCHES[stage]],Rect2(x-105,floor_y-height,210,height),false,tone)
 	building(v,stage,floor_y)
+	for x in [57,670,895]:
+		var prop:String=["prop_crates","prop_crystal","prop_ice_crystal","prop_night_ruin"][stage]
+		var size:=62.0+18*sin(x)
+		v.draw_texture_rect(v.tex[prop],Rect2(x-size*.5,floor_y-size,size,size),false,Color("#9fa2a8"))
+	v.MarshInk.fade(v,Rect2(bounds.position.x,140,bounds.size.x,floor_y-140),Color("#19213100"),Color("#18263870"))
 	if stage==0:
 		var hub:=Vector2(184,282)
 		v.Venom.glow(v,hub,305,295,Color("#fac47f"),.28)
@@ -179,7 +192,8 @@ static func chapel(v,floor_y:float,time:float) -> void:
 	var area:Rect2=v.gutter.area
 	var size:=Vector2(maxf(area.size.x,area.size.y*3),area.size.y)
 	v.draw_texture_rect(v.MarshInk.SKY,Rect2(area.get_center()-size*.5,size),false,Color("#819fa1"))
-	v.MarshInk.tile(v,3,Rect2(234,floor_y-366,460,380),Color("#526f69"))
+	v.MarshInk.fade(v,area,Color("#56667c36"),Color("#8fae9e9c"))
+	v.MarshInk.tile(v,3,Rect2(282,floor_y-298,360,306),Color("#516663"))
 	v.MarshInk.tile(v,1,Rect2(-112,floor_y-158,341,175),Color("#627f77"))
 	v.MarshInk.tile(v,4,Rect2(186,floor_y-72,96,76),Color("#97ad87"))
 	v.MarshInk.tile(v,4,Rect2(802,floor_y-112,156,118),Color("#729381"))
@@ -198,6 +212,10 @@ static func draw(v) -> void:
 	else: backdrop(v,s,h.age)
 	for p:Vector2 in h.platforms:
 		platform_support(v,p,h.FLOOR,0 if r.swamp else s)
+	for i in [0,3]:
+		var lamp:Vector2=h.platforms[i]+Vector2(-39,19)
+		v.Venom.glow(v,lamp+Vector2(0,16),112,112,Color("#ffc075"),.36+.035*sin(h.age*3+i))
+		v.draw_texture_rect(v.tex.prop_lantern,Rect2(lamp-Vector2(10,0),Vector2(20,32)),false)
 	for p:Vector2 in h.platforms:
 		var box:=Rect2(p-Vector2(h.WIDTH*.5,0),Vector2(h.WIDTH,20))
 		v.draw_texture_rect(DECKS[s],box,false,Color.WHITE if s!=3 else Color("#9a939b"))

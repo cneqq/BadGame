@@ -196,6 +196,9 @@ var ui_styles: Dictionary = {}
 var title_font := FontVariation.new()
 
 func _ready() -> void:
+	var field_ink:=ShaderMaterial.new()
+	field_ink.shader=preload("res://game/field_ink.gdshader")
+	material=field_ink
 	challenge.load_data()
 	Venom.prepare()
 	get_tree().quit_on_go_back = false
@@ -1535,14 +1538,24 @@ func draw_hero_picker() -> void:
 		var locked:=not hero_unlocks.available(i)
 		ui_face(box,Color("#263449") if i==hero_focus else Color("#142232"),Color(accent,.95 if i==hero_focus else .4),14,2)
 		var feet:=at+Vector2(88,121)
-		var tint:=Color("#788393") if locked else Color.WHITE
-		draw_arc(feet-Vector2(0,53),53,0,TAU,48,Color(accent,.25),1.5,true)
+		var tint:=Color("#9aa4ac") if locked else Color.WHITE
+		var region:int=[1,2,3,1,0][i]
+		var landscape:Texture2D=tex[HallInk.BACKGROUNDS[region]]
+		var scene_box:=Rect2(at+Vector2(7,8),Vector2(162,114))
+		var crop:=Vector2(landscape.get_size())
+		crop.x=minf(crop.x,crop.y*scene_box.size.aspect())
+		var source:=Rect2((Vector2(landscape.get_size())-crop)*.5,crop)
+		draw_texture_rect_region(landscape,scene_box,source,Color(tint,.54 if locked else .86))
+		MarshInk.fade(self,scene_box,Color("#17233126"),Color("#111c2c88"))
+		Venom.glow(self,feet-Vector2(0,45),138,124,accent,.22)
+		draw_texture_rect(HallInk.DECKS[region],Rect2(feet-Vector2(77,1),Vector2(154,13)),false,tint)
+		Venom.glow(self,feet,86,10,Color("#0c101b"),.85)
 		if i==4:
 			HumanInk.paint(self,feet,1,8 if sin(clock*1.6)<0 else 0,106)
 		elif i==3: ShieldInk.paint(self,feet,98,1,tint,0,false,false,clock)
 		elif i==2: ButcherInk.paint(self,feet,105,1,tint,ButcherInk.loop_pose(ButcherInk.IDLE,clock/1.76))
 		else: hero_actor(data.sprite,feet,102,1,tint,Vector4i.ZERO,1,Vector2.ONE,HeroInk.loop_pose(data.sprite,HeroInk.IDLE,clock*.68))
-		ui_heading(Rect2(at+Vector2(2,128),Vector2(172,30)),data.name,15 if i==1 else 18,LIGHT)
+		ui_heading(Rect2(at+Vector2(2,132),Vector2(172,30)),data.name,15 if i==1 else 18,LIGHT)
 		for j in 2:
 			var line:String=data.skills[j]
 			if locked: line=["Победи босса",["в Шахте","в Ледяной пещере","на Ночной равнине","в Шахте"][i]][j]
@@ -2082,7 +2095,7 @@ func draw_world() -> void:
 		_world_draw_y=-62.0+sin(model.elapsed*95)*model.swamp.shake*22*appearance.shake
 		actor_transform(Vector2.ZERO)
 		MarshInk.paint(self)
-		draw_projectiles_and_hero()
+		if not model.swamp.dialogue_ready(): draw_projectiles_and_hero()
 		MarshInk.surface(self)
 		_world_draw_y=0
 		actor_transform(Vector2.ZERO)
@@ -2237,6 +2250,7 @@ func draw_world() -> void:
 	CreepCombatInk.pools(self)
 	EliteInk.field(self,model.elites,model.elapsed,cam)
 	model.phases.draw(self)
+	if model.boss_line>=0: return
 	for e in model.foes:
 		var x: float = e.x-cam
 		if x < -110-margin or x > 1070+margin: continue

@@ -1,7 +1,7 @@
 extends RefCounted
 const Filter=preload("res://game/sprite_filter.gd")
-static var ART:=Filter.smooth(preload("res://assets/human_forms.png"))
-static var ICONS:=Filter.smooth(preload("res://assets/human_icons.png"))
+static var ART:=Filter.sprite(preload("res://assets/human_forms.png"))
+static var ICONS:=Filter.sprite(preload("res://assets/human_icons.png"))
 const ACCENT=Color("#d699ff")
 const RUN=[1,2,3,2]
 # Sheet coordinates of the body's weight-bearing point, independent of extended limbs.

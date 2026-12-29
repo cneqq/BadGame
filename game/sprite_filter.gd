@@ -1,6 +1,11 @@
 extends RefCounted
 
-# Same sampler as IllustratedHeroes, including for atlas regions in the HUD.
+# Small sprites share the crisp edges of the original regional props.
+static func sprite(art:Texture2D)->CanvasTexture:
+	var canvas:=smooth(art)
+	canvas.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	return canvas
+
 static func smooth(art:Texture2D)->CanvasTexture:
 	var canvas:=CanvasTexture.new()
 	canvas.diffuse_texture=art

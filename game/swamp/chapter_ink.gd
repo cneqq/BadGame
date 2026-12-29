@@ -3,7 +3,7 @@ const Filter=preload("res://game/sprite_filter.gd")
 const Ground=preload("res://game/terrain_ink.gd")
 const BEAM=preload("res://assets/wood/forest/scaffold_deck.png")
 static var SKY:=Filter.smooth(preload("res://assets/swamp_view.png"))
-static var ART:=Filter.smooth(preload("res://assets/swamp_sprites.png"))
+static var ART:=Filter.sprite(preload("res://assets/swamp_sprites.png"))
 const GREEN=Color("#b8f453")
 const NEXT_LINE:=Rect2(699,460,201,47)
 const PORTRAIT_INDEX={"hero":0,"seeker":1,"butcher":2,"drow":3}
@@ -40,10 +40,14 @@ static func bridge(v,deck:Rect2)->void:
 		var direction:=1 if x<a.x+50 else -1
 		v.actor_transform(Vector2(x,a.y+49),-.71 if direction==1 else PI+.71)
 		v.draw_texture_rect(BEAM,Rect2(0,-5,60,10),false,Color("#8c846e"))
-		v.actor_transform(Vector2(x,a.y),PI*.5)
-		v.draw_texture_rect(BEAM,Rect2(-29,-7,495-a.y,14),false,Color("#938873"))
 		v.actor_transform(Vector2.ZERO)
+		var post:Texture2D=v.WoodInk.for_stage(0).prop_timber_support
+		v.draw_texture_rect(post,Rect2(x-11,a.y-29,22,495-a.y),false,Color("#a3aa96"))
 		for j in 3: v.draw_line(Vector2(x-6,a.y-24+j*3),Vector2(x+6,a.y-23+j*3),Color("#ccac79"),2)
+	if deck.size.x>=140:
+		var lantern:=a+Vector2(34,deck.size.y)
+		v.Venom.glow(v,lantern+Vector2(0,15),118,112,Color("#ffc276"),.4+.04*sin(v.clock*2+a.y))
+		v.draw_texture_rect(v.tex.prop_lantern,Rect2(lantern,Vector2(19,31)),false)
 	var rope:=PackedVector2Array()
 	for i in 25:
 		rope.append(Vector2(lerpf(a.x+12,b.x-12,i/24.0),a.y-22+13*sin(PI*i/24)))
@@ -59,7 +63,8 @@ static func paint(v)->void:
 	area.size.y-=v._world_draw_y
 	var size:=Vector2(maxf(area.size.x+260,area.size.y*3),area.size.y)
 	var offset:=clampf(v.cam/(m.LENGTH-960),0,1)
-	v.draw_texture_rect(SKY,Rect2(area.position-Vector2((size.x-area.size.x)*offset,0),size),false,Color("#c1d3d5"))
+	v.draw_texture_rect(SKY,Rect2(area.position-Vector2((size.x-area.size.x)*offset,0),size),false,Color("#a2b9bc"))
+	fade(v,Rect2(area.position.x,0,area.size.x,m.BANK),Color("#56667c36"),Color("#8fae9e9c"))
 	fade(v,Rect2(area.position.x,150,area.size.x,area.end.y-150),Color("#7fa8a500"),Color("#7fa8a5f0"))
 	for i in 7:
 		var x:float=fposmod(i*276-v.cam*.4-m.age*13,1740)-350
@@ -67,6 +72,12 @@ static func paint(v)->void:
 	var left:float=area.position.x+v.cam
 	var right:float=area.end.x+v.cam
 	var bank:float=m.BANK
+	for i in [0,2,5,7]:
+		var x:float=i*381.0-v.cam*.63
+		if x<area.position.x-250 or x>area.end.x: continue
+		var height:=102.0+32*sin(i*7.8)
+		var ruin:Texture2D=v.tex["prop_ruin" if i%2==0 else "prop_night_ruin"]
+		v.draw_texture_rect(ruin,Rect2(x,bank-height,1.28*height,height),false,Color(.48,.64,.59,.31))
 	for i in range(floori(left/173),ceili(right/173)+1):
 		var x:=i*173.0+34
 		if m.floor_at(x)!=bank: continue
@@ -128,6 +139,7 @@ static func paint(v)->void:
 			var angle:=j*TAU/32
 			wave.append(at+Vector2(cos(angle),sin(angle)*.18)*splash.radius*t)
 		v.draw_polyline(wave,Color(GREEN,(1-t)*.72),2,true)
+	if m.dialogue_ready(): return
 	for e in r.foes:
 		var pos:=Vector2(e.x-v.cam,e.y)
 		if pos.x<area.position.x-200 or pos.x>area.end.x+200: continue
@@ -174,7 +186,7 @@ static func paint(v)->void:
 		if e.is_boss and not e.falling and not moving:
 			var crouch:float=6*smoothstep(0,.8,e.wind) if e.wind>0 else 1.7*sin(m.age*4+e.combat_id)
 			h-=crouch
-		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color("#c7cddd") if e.flash<=0 else Color(1.7,1.7,1.7))
+		v.creep_picture(pos,-e.facing,ART,Rect2(-h*.5,-h*.97,h,h),src,Color("#e2dfd3") if e.flash<=0 else Color(1.7,1.7,1.7))
 		if not m.locked(): v.strip(Rect2(pos.x-39,pos.y-h-12,78,6),e.hp,e.max_hp,v.RED)
 static func surface(v)->void:
 	var m=v.model.swamp
@@ -214,7 +226,7 @@ const BOSS_NAMES=["","Сикер","Ледяная лучница","Ночной 
 static var typeface:=SystemFont.new()
 
 static func portrait(v,id:String,box:Rect2,lit:bool)->void:
-	var tint:=Color.WHITE if lit else Color("#646473")
+	var tint:=Color("#fff2db") if lit else Color("#64697a")
 	var index:int=PORTRAIT_INDEX[id]
 	var flip:=false
 	if id=="hero":

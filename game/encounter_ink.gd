@@ -9,7 +9,13 @@ const LEAVE := Rect2(371,407,218,49)
 static func art(v,index: int,box: Rect2) -> void:
 	var column := index%3
 	var row := floori(index/3.0)
-	v.draw_texture_rect_region(Art,box,Rect2(column*420+3,row*415+3,414,409))
+	var shape:PackedVector2Array=v.HudInk.corners(box)
+	var uv:=PackedVector2Array()
+	for point in shape.slice(0,8):
+		var local:Vector2=(point-box.position)/box.size
+		uv.append((Vector2(column*420+3,row*415+3)+local*Vector2(414,409))/Vector2(Art.get_size()))
+	v.draw_polygon(shape.slice(0,8),PackedColorArray([Color("#e9dfcd")]),uv,Art)
+	v.draw_polyline(shape,Color("#ad9471"),2,true)
 
 static func world(v) -> void:
 	var event=v.model.encounter
@@ -55,7 +61,7 @@ static func modal(v) -> void:
 	v.middle(Rect2(138,130,684,33),ev.description(r),17,v.MUTED)
 	if not chests:
 		var picture := Rect2(176,178,205,205)
-		v.ui_face(picture.grow(3),Color("#192330"),hue.darkened(.38),5)
+		v.Venom.glow(v,picture.get_center(),280,275,hue,.21)
 		art(v,ev.kind,picture)
 		if rows.is_empty():
 			v.middle(Rect2(407,248,389,62),"Нет доступных действий",19,v.MUTED)
@@ -64,7 +70,13 @@ static func modal(v) -> void:
 		var reason: String=ev.unavailable(r,i)
 		var color: Color=hue if reason.is_empty() else v.MUTED
 		v.ui_face(box,Color("#223344"),color.darkened(.32),10)
-		if chests: art(v,[4,7,8][i],Rect2(box.get_center().x-58,195,116,116))
+		if chests:
+			var foot:=Vector2(box.get_center().x,290)
+			var hue_chest:Color=[Color("#efb358"),Color("#78cff5"),Color("#f67a77")][i]
+			v.Venom.glow(v,foot-Vector2(0,27),155,114,hue_chest,.38)
+			v.draw_texture_rect(v.HallInk.DECKS[1],Rect2(foot-Vector2(66,2),Vector2(132,15)),false)
+			var finish:Color=[Color("#ffdd8e"),Color.WHITE,Color("#ff7272")][i]
+			v.expansion_motion.sprite(v,"loot",[0,2,8][i],foot,82,1,1,finish)
 		var y := box.end.y-60
 		v.ui_heading(Rect2(box.position.x,y,box.size.x,32),rows[i][0],18,color)
 		v.middle(Rect2(box.position.x,y+28,box.size.x,25),rows[i][1] if reason.is_empty() else reason,14,v.LIGHT)
